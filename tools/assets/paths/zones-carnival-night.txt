@@ -13832,7 +13832,16 @@ zones/carnival-night/assets/sounds/carnival-night-act2.wav
 zones/carnival-night/assets/sounds/knuckles-intro.wav
 zones/carnival-night/assets/sounds/knuckles.wav
 zones/carnival-night/assets/tables/bosses-end_boss.json
+zones/carnival-night/assets/tables/bosses-miniboss.json
+zones/carnival-night/assets/tables/events-act2_story.json
+zones/carnival-night/assets/tables/events-end.json
+zones/carnival-night/assets/tables/events-story.json
+zones/carnival-night/assets/tables/objects-badniks.json
+zones/carnival-night/assets/tables/objects-barriers.json
+zones/carnival-night/assets/tables/objects-bouncers.json
 zones/carnival-night/assets/tables/objects-carriers.json
+zones/carnival-night/assets/tables/world-presentation.json
+zones/carnival-night/assets/tables/world-world.json
 zones/carnival-night/assets/terrain/c2-cell-0000.png
 zones/carnival-night/assets/terrain/c2-cell-0001.png
 zones/carnival-night/assets/terrain/c2-cell-0002.png

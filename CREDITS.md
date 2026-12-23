@@ -2,7 +2,7 @@
 
 MSIS3&K (Modern Sonic in Sonic 3 & Knuckles, `https://github.com/ggfincke/MSIS3K`) is a non-commercial fan project. This public source preview covers the current six Sonic 3 zones and twelve acts only (Angel Island, Hydrocity, Marble Garden, Carnival Night, IceCap, and Launch Base); the & Knuckles campaign is not part of this preview.
 
-Sonic the Hedgehog, its characters, and all original game art, music, sound effects, and voices belong to SEGA and Sonic Team (with Sega Technical Institute and Dimps where credited below). This public source repository contains source code and documentation only: game art, audio recordings, ROM renders, donor archives, mixed game-data modules, and playable builds are excluded from this repository and from the MIT license in [LICENSE](LICENSE) (see [NOTICE.md](NOTICE.md)). Listing a source, rip, or tool here is for attribution only and assumes no permission, endorsement, or redistribution rights from any rights holder or author.
+Sonic the Hedgehog, its characters, and all original game art, music, sound effects, and voices belong to SEGA and Sonic Team (with Sega Technical Institute and Dimps where credited below). This public source repository contains source code, documentation, zone settings, replay inputs with expected results, and lists of private file names. Game art, audio recordings, ROM renders, donor archives, extracted game tables, and playable builds are excluded from this repository and from the MIT license in [LICENSE](LICENSE) (see [NOTICE.md](NOTICE.md)). Listing a source, rip, or tool here is for attribution only and assumes no permission, endorsement, or redistribution rights from any rights holder or author.
 
 ## Where the project started
 
@@ -43,17 +43,17 @@ Sonic Adventure 3's engine is a fork of this one. Scratch lists SA3's direct par
 
 [Scratch project 188852550](https://scratch.mit.edu/projects/188852550/), "Tolu18944's Sonic Pyramid Panic" V2.8. The game is by Tolu18944, and sfgarrettf preserved it as a remix in 2020. Its notes say that all credit goes to Tolu18944. They also say sfgarrettf built the game's scrolling engine ([project 90620945](https://scratch.mit.edu/projects/90620945/)), added the homing attack, boost, and stomp to it, and made the Frosty Endeavor and Tropical Trouble stages. Scratch lists its remix parents (157770082, root 63383840) as no longer public.
 
-**Used in MSIS3&K:** no assets. Pyramid Panic was the second starting point of the SA3 campaign, providing its opening, dialogue, voices, and two of its stages. Full MSIS3&K builds take only the SA3 sprites listed above, and no donor archive is included in this repository.
+**Used in MSIS3&K:** no assets. Pyramid Panic was the second starting point of the SA3 campaign, providing its opening, dialogue, voices, and two of its stages. Full MSIS3&K builds take only the SA3 sprites listed above and the HUD and skid dust art listed below, and no donor archive is included in this repository.
 
 ### The Sonic Adventure 3 TurboWarp campaign
 
-The `sonic-adventure-3` project (2026) rebuilt both Scratch projects into a four-stage TurboWarp campaign with typed authoring code, and MSIS3&K split out of it.
+The `sonic-adventure-3` project (2026), also by Garrett Fincke, rebuilt both Scratch projects into a four-stage TurboWarp campaign with typed authoring code, and MSIS3&K split out of it.
 
-**Used in MSIS3&K:** the Scratch DSL, view settings, and base player physics in `engine/`; the toolkit loader and TurboWarp settings transform in `tools/`; and the HUD panel, HUD digits, and skid dust generated for the donor archive (used in private build inputs, not committed here). Its other content, including Fresh Hill, the Sunset Hill art, and the Pyramid Panic scenes, is not in MSIS3&K builds and is credited in that project.
+**Used in MSIS3&K:** the view settings and base player physics in `engine/`, and the original Scratch block DSL, which Agentic Scratch's block builders have since replaced; the toolkit loader and TurboWarp settings transform in `tools/`; and the HUD panel, HUD digits, and skid dust generated for the donor archive (used in private build inputs, not committed here). The gameplay HUD labels, digits, and lives badge come from the compact edition's HUD art, which is also a private build input. Its other content, including Fresh Hill, the Sunset Hill art, and the Pyramid Panic scenes, is not in MSIS3&K builds and is credited in that project.
 
 ## Sonic the Hedgehog 3 zones (six-zone preview)
 
-Original Sonic the Hedgehog 3 game art, level data, and audio belong to SEGA, Sonic Team, and Sega Technical Institute. None of the disassembled game tables, sprite rips, sound effects, ROM files, or rendered music tracks are distributed in this public source repository; they live only in private build inputs.
+Original Sonic the Hedgehog 3 game art, level data, and audio belong to SEGA, Sonic Team, and Sega Technical Institute. The extracted game tables, sprite rips, sound effects, ROM files, and rendered music tracks are not distributed in this public source repository; they live only in private build inputs. Some individual values from the game, such as coordinates, timings, speeds, object numbers, and water heights, remain in the source and zone manifests.
 
 Across all six current Sonic 3 zones (Angel Island, Hydrocity, Marble Garden, Carnival Night, IceCap, and Launch Base):
 
@@ -69,7 +69,7 @@ Zone-specific supplementary art used in private build inputs:
 - **Marble Garden Zone:** uses Sonic Advance 3 Sonic and Tails poses for the pulley, carried pose, spinning-top ride, twisting-loop twirl, and Act 2 Tails carry.
 - **Carnival Night Zone:** uses Sonic Advance 3 Sonic and Tails poses for the Act 1 carry-in, wire-cage turn, hover-fan rotation, carried hang, and spinning-column twirl.
 - **IceCap Zone:** uses Sonic's snowboard poses from the [Sonic Advance 3 Sonic sheet](https://www.spriters-resource.com/game_boy_advance/sonicadv3/asset/7143/) (SEGA / Sonic Team; ripped by Ren "Foxx" Ramos) and the loose red board from the [Sonic Advance special stage sheet](https://www.spriters-resource.com/game_boy_advance/sonicadv/asset/6583/) (SEGA / Sonic Team / Dimps; ripped by AsuharaMoon).
-- **Launch Base Zone:** uses the Sonic 3 & Knuckles disassembly data, Mr Lange sound effects, and Genesis Plus GX lock-on music renders listed above.
+- **Launch Base Zone:** uses a Sonic Advance 3 Sonic pose for the hang, the hand-edited spinning-column twirl for the lift turn, and the twisted-ramp redraws for the rotating drums, along with the Sonic 3 & Knuckles disassembly data, Mr Lange sound effects, and Genesis Plus GX lock-on music renders listed above.
 
 ## Character art, effects, sounds, and voices
 
@@ -79,7 +79,7 @@ Custom redraws for the twisted-ramp tumble and vine spin, as well as the hand-ed
 
 | Source | Credit | Use in full builds |
 |---|---|---|
-| [Sonic Advance 3: Sonic the Hedgehog](https://www.spriters-resource.com/game_boy_advance/sonicadv3/asset/7143/) | Original sprites: SEGA / Sonic Team. Sheet ripped by Ren "Foxx" Ramos, as credited in its footer. | Overhead hanging and one-handed grip poses, geyser rises, standing idle loop, delayed idle, act-clear raised-thumb gesture, duck and look-up poses, spin-dash rev ball, drop-dash charge, five-pose hurt tumble, front-facing death fall pose, dry-fan turn poses, wet-fan rotation poses, and horizontal-current poses. In Marble Garden: pulley hang, carried pose, spinning-top ride, and twisting-loop twirl. In Angel Island: vine grip, hollow-tree climb, opening flight and landing poses, Tornado stance and spin ball, and knockout tumble. In Carnival Night: wire-cage turn, hover-fan rotation, and carried hang. In IceCap: snowboard poses. |
+| [Sonic Advance 3: Sonic the Hedgehog](https://www.spriters-resource.com/game_boy_advance/sonicadv3/asset/7143/) | Original sprites: SEGA / Sonic Team. Sheet ripped by Ren "Foxx" Ramos, as credited in its footer. | Overhead hanging and one-handed grip poses, geyser rises, standing idle loop, delayed idle, act-clear raised-thumb gesture, duck and look-up poses, spin-dash rev ball, drop-dash charge, five-pose hurt tumble, front-facing death fall pose, dry-fan turn poses, wet-fan rotation poses, and horizontal-current poses. In Marble Garden: pulley hang, carried pose, spinning-top ride, and twisting-loop twirl. In Angel Island: vine grip, hollow-tree climb, opening flight and landing poses, Tornado stance and spin ball, and knockout tumble. In Carnival Night: wire-cage turn, hover-fan rotation, and carried hang. In IceCap: snowboard poses. In Launch Base: hang. |
 | [Sonic Advance 3: Super Sonic and Dr. Eggman](https://www.sonicgalaxy.net/sprites-gba-sa-3/) | Original sprites: SEGA / Sonic Team / Dimps. Ripped by Bonzai, as credited on the sheet ("Ripped by Bonzai, Credit would be nice"). Sonic Galaxy mirror. | Angel Island opening: Super Sonic's horizontal flight and curled recoil when Knuckles knocks him out. |
 | [Sonic Advance 3: Tails](https://www.sonicgalaxy.net/sprites-gba-sa-3/) | Original sprites: SEGA / Sonic Team / Dimps. Ripped by Ren "Foxx" Ramos. Sonic Galaxy mirror. | Marble Garden Act 2 and Carnival Night Act 1 Tails carry/flight, and playable Tails poses across TurboWarp builds (idle, walk, run, spin ball and trailing tails, spin-dash rev, crouch, look-up, propeller and tired flight, hurt, death, and victory poses). |
 | [Sonic Advance 3: Knuckles (complete sheet)](https://www.sonicgalaxy.net/sprites-gba-sa-3/) | Original sprites: SEGA / Sonic Team. Ripped by Ren "Foxx" Ramos, as credited on the sheet. Sonic Galaxy mirror. | Hydrocity Act 2 and Angel Island Knuckles cutscene poses (walk, folded-arm stand, turn, spin ball, landing crouch, and punch) and playable Knuckles poses. |
@@ -89,7 +89,7 @@ Custom redraws for the twisted-ramp tumble and vine spin, as well as the hand-ed
 | [Sonic Unleashed (Xbox 360): Sonic the Hedgehog voices](https://sounds.spriters-resource.com/xbox_360/sonicunleashed/asset/395240/) | Original voice: Jason Griffith for SEGA / Sonic Team. Ripped by Random Talking Bush with Chaofanatic (The Sounds Resource). | Nineteen English gameplay and results lines (act start, jump grunts, boost shouts, enemy-defeat cheers, defeat streak, hurt and death, beaten boss, Act 2 arrival, and results rank lines). |
 | [Sonic Retro `skdisasm`](https://github.com/sonicretro/skdisasm/tree/044fa46725c71187399e13f5ddb70e11d32dc024) | Original game: SEGA / Sonic Team. Preserved by Sonic Retro disassembly contributors. | Original HCZ wave art and timing; original Dash Dust, elemental shields, lightning sparks, and invincibility stars with their mappings, DPLCs, and native palettes; HUD life icons for Sonic, Tails, and Knuckles. |
 
-The jump highlight, homing reticle, beam, impact ring, sparkles, boost cone rings, and speed lines are original procedurally generated art inspired by Sonic Unleashed; they contain no Unleashed or Advance pixels.
+The jump highlight, homing reticle, beam, impact ring, sparkles, boost cone rings, and speed lines are original procedurally generated art inspired by Sonic Unleashed; they contain no Unleashed or Advance pixels. The drop dash, with faster speeds, and the delayed camera pan when looking up or down follow Sonic Mania (SEGA).
 
 ## Format references, runtime, and TurboWarp extensions
 
@@ -98,12 +98,12 @@ The jump highlight, homing reticle, beam, impact ring, sparkles, boost cone ring
 - **TurboWarp gallery extensions:** TurboWarp builds use three independent [TurboWarp gallery](https://extensions.turbowarp.org/) extensions:
   - `Gamepad` (`gamepad.js`, id `Gamepad`) by GarboMuffin (`MIT AND MPL-2.0`), incorporating MIT-licensed work from `arpruss.github.io/gamepad.js`.
   - `Local Storage` (`local-storage.js`, id `localstorage`) by infernostars and GarboMuffin (`MIT AND MPL-2.0`).
-  - `Clipping & Blending` (`Xeltalliv/clippingblending.js`, id `xeltallivclipblend`) by Vadik1 (`MIT`). Private build inputs retain the upstream script alongside a one-line flipped-scissor correction (`y = height - y2`) used by local tools and exported players. That patch does not relicense the upstream extension, and bare `.sb3` archives opened in ordinary TurboWarp fetch the unpatched upstream gallery script.
-  - Pinned extension scripts live with the private build inputs (`reference/turbowarp-extensions` when restored locally) and are not committed to this public source repository. The standalone Hydrocity Scratch archive uses Scratch's built-in Pen extension only.
+  - `Clipping & Blending` (`Xeltalliv/clippingblending.js`, id `xeltallivclipblend`) by Vadik1 (`MIT`). The local install keeps the upstream script alongside a one-line flipped-scissor correction (`y = height - y2`) used by local tools and exported players. That patch does not relicense the upstream extension, and bare `.sb3` archives opened in ordinary TurboWarp fetch the unpatched upstream gallery script.
+  - Pinned extension scripts are supplied separately from the private asset library, installed into `reference/turbowarp-extensions` by `tools/assets/extensions.py`, and not committed to this public source repository. The standalone Hydrocity Scratch archive uses Scratch's built-in Pen extension only.
 
 ## Optional HFR soundtrack
 
-The HFR web player (`web/soundtrack.ts`) can read a local `audioremaster.bin` copy of SpinnRG's remastered soundtrack for [Sonic 3 A.I.R.](https://github.com/Eukaryot/sonic3air). The package is strictly player-supplied locally in the browser. MSIS3&K includes and distributes no soundtrack files, recordings, or Sonic 3 A.I.R. assets, and assumes no permission or affiliation. Missing or undecodable tracks fall back to the campaign score. Menu navigation also takes inspiration from Sonic 3 A.I.R.
+The HFR web player (`web/soundtrack.ts`) can read a local `audioremaster.bin` copy of SpinnRG's remastered soundtrack for [Sonic 3 A.I.R.](https://github.com/Eukaryot/sonic3air). The package is strictly player-supplied locally in the browser. MSIS3&K includes and distributes no soundtrack files, recordings, or Sonic 3 A.I.R. assets, and assumes no permission or affiliation. Missing or undecodable tracks fall back to the campaign score. Menu navigation takes inspiration from Sonic 3 A.I.R., the Tails Assist in `engine/player/assist.py` follows the rules of its hybrid style, and several zone and boss fixes follow its behavior.
 
 ## Tools and outside dependencies
 

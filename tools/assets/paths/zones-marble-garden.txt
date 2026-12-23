@@ -1327,7 +1327,14 @@ zones/marble-garden/assets/sounds/marble-garden-act1-intro.wav
 zones/marble-garden/assets/sounds/marble-garden-act1.wav
 zones/marble-garden/assets/sounds/marble-garden-act2-intro.wav
 zones/marble-garden/assets/sounds/marble-garden-act2.wav
+zones/marble-garden/assets/tables/bosses-drill.json
+zones/marble-garden/assets/tables/bosses-end_boss.json
 zones/marble-garden/assets/tables/bosses-miniboss.json
+zones/marble-garden/assets/tables/events-story.json
+zones/marble-garden/assets/tables/objects-badniks.json
+zones/marble-garden/assets/tables/objects-gates.json
+zones/marble-garden/assets/tables/objects-machinery.json
+zones/marble-garden/assets/tables/world-world.json
 zones/marble-garden/assets/terrain/cell-0000.png
 zones/marble-garden/assets/terrain/cell-0001.png
 zones/marble-garden/assets/terrain/cell-0002.png

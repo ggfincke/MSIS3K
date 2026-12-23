@@ -4,9 +4,9 @@ Modern Sonic in Sonic 3 & Knuckles (`ggfincke/MSIS3K`) is a public CI preview of
 
 ## Scope and licensing
 
-- This repository contains source code, tooling, web player code, and synthetic tests. It contains no game art, audio, video recordings, donor projects, encoded records, or game downloads.
+- This repository contains source code, tooling, web player code, synthetic tests, replay inputs with expected results, and lists of private file names. It contains no game art, audio, video recordings, donor projects, encoded records, or game downloads.
 - The [MIT license](LICENSE) covers eligible original code only. See [NOTICE.md](NOTICE.md) for exclusions and third-party terms, and [CREDITS.md](CREDITS.md) for provenance and attribution.
-- Mixed source files that embed or depend on game tables are excluded from this preview and listed in `tools/assets/withheld.txt`.
+- The Python generators for the TurboWarp and HFR campaigns are included, but they read private tables, art and audio, so a public checkout cannot build the game. The compact campaign's interpreter and the asset preparation tools are not included.
 - Playable builds remain private and separate. No public asset mirror or live restore is available until release.
 - This preview cannot build from a ROM. Scratch publication is a separate decision.
 - Optional HFR remastered music support uses a player-supplied local remaster package; no soundtrack is included or distributed here.
@@ -57,13 +57,13 @@ npm run verify:scratch -- --list
 
 ## Reviewed changes
 
-Public CI checks a proposed merge with the base branch's policy. For changes to the workflow, source list, asset indexes, license or dependency pins, the owner reviews the complete diff, then adds a line containing `Reviewed policy COMMIT` to the PR description. Replace `COMMIT` with the full head SHA. Editing the description triggers a new check. Review the staged files and Git history locally before pushing to a public remote.
+Public CI checks a proposed merge with the base branch's policy. For changes to the workflow, legal documents, anything under `tools/assets/`, the asset lock, dependency pins or the main check scripts, the owner reviews the complete diff, then adds `Reviewed policy COMMIT` to the PR description on a line by itself. Replace `COMMIT` with the full head SHA. Editing the description triggers a new check. Review the staged files and Git history locally before pushing to a public remote.
 
 `MSIS3K required` passes only when both jobs succeed. Open `Source checks` for policy, documentation and Python failures. Open `Tooling checks` for toolkit setup, TypeScript, Node tests and missing-input diagnostics. A passing PR still needs separate local verification for any gameplay changes.
 
 ## Authorized local development
 
-This preview has no approved manifest. Both restore commands below deliberately refuse to run here, even if you supply credentials. The public path indexes list expected filenames, including logical media paths. Their private file digests and provenance stay outside Git. The project also needs the separately withheld modules. The [compact program inventory](tools/assets/quarantined.txt) lists the interpreted commands still under review. These files stay outside every asset bundle. The [extension inventory](tools/assets/dependencies.txt) lists the separately licensed dependencies.
+This preview has no approved manifest. Both restore commands below deliberately refuse to run here, even if you supply credentials. The public path indexes list expected filenames, including logical media paths. Their private file digests and provenance stay outside Git. The [compact program inventory](tools/assets/quarantined.txt) lists the interpreted commands, traversal data and lookup tables still under review. These files stay outside every asset bundle. The [extension inventory](tools/assets/dependencies.txt) lists the seven TurboWarp extension files that are supplied separately.
 
 On a compatible checkout with a pinned release, select one source. The directory should contain `versions/` and `blobs/`. For Drive, configure rclone locally and point it at the assets folder. Keep the configuration outside the checkout.
 
@@ -73,9 +73,9 @@ npm run assets:restore -- --zone hydrocity --remote NAME:PATH
 npm run assets:verify -- --zone hydrocity
 ```
 
-Omit both source flags to restore from a verified local cache with `MSIS3_ASSETS` unset. The default selection and `--zone multi` cover the nine runtime groups. Each standalone zone needs shared, character and audio data plus its own zone bundle. Compact Scratch restoration is disabled. Its preview index still lists tables under review for embedded instructions. Use a fresh directory to switch versions. An existing file with different bytes blocks installation. Preserve your changes before retrying. Compilation never fetches inputs. Install the seven separately pinned TurboWarp dependency files from a verified local directory with `uv run --no-project python tools/assets/extensions.py install --from DIRECTORY`.
+Omit both source flags to restore from a verified local cache with `MSIS3_ASSETS` unset. The default selection and `--zone multi` cover the nine runtime groups. Each standalone zone needs shared, character and audio data plus its own zone bundle. Compact Scratch restoration is disabled. The nine groups exclude the entire compact edition. Use a fresh directory to switch versions. An existing file with different bytes blocks installation. Preserve your changes before retrying. Compilation never fetches inputs. Install the seven separately pinned TurboWarp dependency files from a verified local directory with `uv run --no-project python tools/assets/extensions.py install --from DIRECTORY`.
 
-Only run private checks on reviewed, fully restored source. Never run outside PR code with private inputs. `npm run test:private` requires genuine compact records and current Hydrocity and IceCap certifications, including IceCap continuation. The public default stays asset-free.
+Only run private checks on reviewed, fully restored source. Never run outside PR code with private inputs. The full `npm run test:private` suite stays unavailable while compact records are quarantined. It also depends on local Hydrocity and IceCap certifications. The public default stays asset-free.
 
 Local verification shares one Linux systemd allocation. A direct `npm run build:multi` defaults to fifteen minutes. A nested job keeps the earlier deadline. The ten-minute focused budget and the thirty-minute maximum for explicit batches include queue time. Use `npm run verify:status` to inspect the queue and `npm run verify:cancel -- PID` to cancel your job. A timeout leaves the batch incomplete. Resume it explicitly by repeating the same command with `--resume`. Completed steps are rechecked before reuse.
 
@@ -87,6 +87,6 @@ This source preview contains input sequences and expected replay results. Playab
 
 ## Architecture
 
-The Python generators author Scratch blocks. The merge tool combines separately generated zones into one campaign. The compact edition uses a separate record encoder and interpreter to fit Scratch save limits. The TypeScript HFR player loads a combined archive, schedules artwork and music, and supports the optional local soundtrack importer.
+The Python generators author Scratch blocks. The merge tool combines separately generated zones into one campaign. The compact edition uses a separate record encoder and interpreter to fit Scratch save limits. The interpreter is not included here. The TypeScript HFR player loads a combined archive, schedules artwork and music, and supports the optional local soundtrack importer.
 
-This first snapshot includes the merge tooling, record encoder, verification tools, player and replay definitions. The [withheld source list](tools/assets/withheld.txt) identifies code that is still under review or needs private tables separated from it. The [authoring guide](engine/AUTHORING.md) describes the generated Scratch style.
+The [withheld source list](tools/assets/withheld.txt) identifies the compact and asset preparation modules that stay private. Builds start from private prepared inputs. Regenerating those inputs from the originals is a separate task that this repository does not cover. Some code comments point to `NOTES.md` and `README.md` files that are not part of this repository. The [authoring guide](engine/AUTHORING.md) describes the generated Scratch style.

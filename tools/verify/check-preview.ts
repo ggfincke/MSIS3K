@@ -14,7 +14,7 @@ assert.equal(status.status, 0, status.stderr)
 const report = JSON.parse(status.stdout)
 assert.equal(report.toolkitPresent, false)
 assert.deepEqual(report.quarantined, [])
-assert.ok(report.withheld.includes('engine/compose.py'))
+assert.deepEqual(report.withheld, [])
 assert.ok(report.missingDependencies.includes('reference/turbowarp-extensions/gamepad.js'))
 assert.deepEqual(Object.keys(report.issues).sort(), ['audio','characters','shared','zones/hydrocity'])
 for (const [key, errors] of Object.entries(report.issues)) {
@@ -35,19 +35,26 @@ for (const suite of ['player', 'scratch']) {
 }
 for (const args of [
   ['tools/build/build.mjs','--zone','hydrocity'],
-  ['tools/verify/local.ts','private'],
   ['tools/verify/run.ts','focused','--zones','hydrocity'],
+]) {
+  const refused = run(args, 2)
+  assert.match(refused.stdout, /zones\/hydrocity.*missing/)
+  assert.match(refused.stdout, /Missing third-party extension files/)
+  assert.doesNotMatch(refused.stdout, /Withheld source modules/)
+}
+for (const args of [
+  ['tools/verify/local.ts','private'],
   ['tools/verify/cases.ts','scratch','--case','all'],
   ['tools/verify/scratch.ts','--case','hydrocity-save-reopen','--case=compact-stock-movement'],
 ]) {
   const refused = run(args, 2)
-  assert.match(refused.stdout, /zones\/hydrocity.*missing/)
-  assert.match(refused.stdout, /Withheld source modules/)
+  assert.match(refused.stderr, /Compact target .* unavailable in runtime-only release/)
 }
 const direct = spawnSync('uv', ['run','--no-project','--offline','python','-B','tools/build/multi_zone.py'],
   {encoding:'utf8', env, timeout:30000})
 assert.equal(direct.status, 2, direct.stderr)
-assert.match(direct.stderr, /Withheld source modules/)
+assert.match(direct.stderr, /Missing third-party extension files/)
+assert.doesNotMatch(direct.stderr, /Withheld source modules/)
 assert.doesNotMatch(direct.stderr, /Cannot enforce local workload limits/)
 
 const bare = mkdtempSync(join(tmpdir(), 'metadata-check-'))
