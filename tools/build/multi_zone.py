@@ -3,7 +3,6 @@
 
 import argparse
 import json
-import os
 import re
 import sys
 from collections import Counter
@@ -13,12 +12,10 @@ from typing import NotRequired, TypedDict
 ROOT = Path(__file__).resolve().parents[2]
 # run as a script, python puts tools/build/ first on the path; the twins import as engine.<module> from the repo root
 if __name__ == '__main__':
-    # a direct invocation must join the same allocation as the node build
-    cgroup = Path('/proc/self/cgroup')
-    if not cgroup.is_file() or not cgroup.read_text().strip().endswith('/msis3.slice/msis3-heavy.scope'):
-        launcher = ROOT / 'tools/verify/coordinator.py'
-        os.execv(sys.executable, [sys.executable, '-B', str(launcher), 'run', sys.executable, *sys.orig_argv[1:]])
     sys.path[0] = str(ROOT)
+    # the workload launcher runs only at the cli boundary, outside the composition import graph
+    from runpy import run_path
+    run_path(str(ROOT / 'tools/verify/coordinator.py'))['guard_python']()
 
 from engine.core.audio_targets import EFFECTS_TARGET, MUSIC_TARGET
 from engine.core.blocks import L, V, block, call, chunked, list_, procedure, receive, repeat, stop, sub, when

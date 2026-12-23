@@ -1,7 +1,7 @@
 // tools/build/zone-host.mjs
 // load a zone's manifest & inert prepared donor art, compose its factories in python (engine/compose.py) & assemble them
 
-import {readFile,writeFile,mkdir,access} from 'node:fs/promises'
+import {readFile,writeFile,mkdir,access,realpath,lstat} from 'node:fs/promises'
 import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {resolve,join,dirname} from 'node:path'
@@ -87,14 +87,20 @@ function checkPreparedPng(bytes,entry,md5ext) {
     ||sha(bytes)!==entry.sha256||md5(bytes)!==entry.md5)throw new Error('Prepared donor asset changed '+entry.path)
 }
 
+async function readDonorFile(root,name) {
+  const path=resolve(root,name)
+  if(await realpath(path)!==path||!(await lstat(path)).isFile())throw new Error('Invalid donor input '+name)
+  return readFile(path)
+}
+
 // read & verify the donor pin and prepared manifest metadata (without reading the original sb3)
 export async function readPreparedDonor(root=repoRoot) {
-  const donorPin=JSON.parse(await readFile(join(root,DONOR_PIN),'utf8'))
+  const donorPin=JSON.parse((await readDonorFile(root,DONOR_PIN)).toString('utf8'))
   if(!isPlainObject(donorPin)||typeof donorPin.path!=='string'||!HEX64.test(donorPin.sha256))throw new Error('Invalid donor-pin.json')
   if(donorPin.prepared?.path!==PREPARED_DONOR_MANIFEST||!donorPin.prepared.sha256)throw new Error('Missing prepared donor pin')
   const manifestPath=PREPARED_DONOR_MANIFEST
   checkSafePreparedPath(manifestPath,PREPARED_ROOT,'prepared donor manifest')
-  const manifestBytes=await readFile(resolve(root,manifestPath))
+  const manifestBytes=await readDonorFile(root,manifestPath)
   const manifestSha256=sha(manifestBytes)
   {
     if(!HEX64.test(donorPin.prepared.sha256)||manifestSha256!==donorPin.prepared.sha256)throw new Error('Prepared donor manifest changed')
@@ -109,7 +115,7 @@ async function loadPreparedAssets(root,manifest) {
   const entries=Object.entries(manifest.assets),assets=[],windowSize=16
   for(let start=0;start<entries.length;start+=windowSize) {
     const window=entries.slice(start,start+windowSize)
-    const reads=await Promise.all(window.map(([,entry])=>readFile(resolve(root,entry.path))))
+    const reads=await Promise.all(window.map(([,entry])=>readDonorFile(root,entry.path)))
     for(const [i,[md5ext,entry]] of window.entries()) {
       checkPreparedPng(reads[i],entry,md5ext)
       assets.push({path:md5ext,bytes:reads[i]})

@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "node tools/build/build.mjs",
-    "build:multi": "npm run build -- --zone multi",
+    "build:multi": "MSIS3_BUDGET_SECONDS=\"${MSIS3_BUDGET_SECONDS-900}\" npm run build -- --zone multi",
     "build:compact": "node tools/verify/local.ts compact",
     "play": "node tools/play/play.mjs",
     "play:multi": "npm run play -- --zone multi",

@@ -144,6 +144,10 @@ class Sprite {
 
 let outcomes: Record<string, Outcome> = {}
 before(() => {
+  const entries = ['tools/build/multi_zone.py']
+  const closure = execFileSync('uv', ['run', 'python', '-B', 'tools/core/py_imports.py', ...entries],
+    {cwd: root, env: pythonEnv, encoding: 'utf8'})
+  assert.deepEqual(JSON.parse(closure).outside, [], 'the CLI guard must stay outside the composition imports')
   const out = execFileSync('uv', ['run', 'python', '-B', 'tools/build/multi_zone_fixture.py'],
     {cwd: root, env: pythonEnv, encoding: 'utf8', maxBuffer: 2 ** 26})
   outcomes = JSON.parse(out) as Record<string, Outcome>

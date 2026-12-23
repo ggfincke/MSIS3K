@@ -1,8 +1,8 @@
 // tools/capacity/capacity.ts
 // reusable phase 13 cli for isolated 14-zone builds, workspace/archive budgets, distinct media, lists, memory & hfr benchmarks
 
-import '../verify/entry.ts'
-import {access, cp, lstat, mkdir, readdir, realpath, symlink, writeFile} from 'node:fs/promises'
+import {preflight} from '../verify/entry.ts'
+import {lstat, mkdir, readdir, realpath, writeFile} from 'node:fs/promises'
 import {basename, dirname, join, resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {parseArgs} from 'node:util'
@@ -107,15 +107,6 @@ Output options:
   --json FILE           Write JSON report to FILE
   --md FILE             Write Markdown report to FILE
   --json-stdout         Print JSON instead of Markdown on stdout`
-
-async function exists(path: string): Promise<boolean> {
-  try {
-    await access(path)
-    return true
-  } catch {
-    return false
-  }
-}
 
 function validateOutputTargets(values: Record<string, any>): void {
   if (values.out) {
@@ -283,12 +274,15 @@ async function readMultiZoneIds(): Promise<string[]> {
   const zones = (raw as {zones: unknown[]}).zones
   if (zones.length === 0) throw new Error('zones/multi/manifest.json zones array must not be empty')
   const ids: string[] = []
+  const seen = new Set<string>()
   for (const [idx, entry] of zones.entries()) {
     if (!entry || typeof entry !== 'object') {
       throw new Error(`zones/multi/manifest.json zones[${idx}] must be an object`)
     }
     const id = assertValidZoneId((entry as {id?: unknown}).id, `zones/multi/manifest.json zones[${idx}]`)
-    await resolveContainedDir(liveZonesDir, CAPACITY_PHYSICAL_LIVE_ZONES_DIR, id, `source zone ${id}`)
+    if (seen.has(id)) throw new Error(`zones/multi/manifest.json contains duplicate zone id "${id}"`)
+    seen.add(id)
+    await resolveContainedDir(liveZonesDir, CAPACITY_PHYSICAL_LIVE_ZONES_DIR, id, `source zone ${id}`, {noSymlinks: true})
     ids.push(id)
   }
   return ids
@@ -307,7 +301,52 @@ async function assertEmptyOrAbsentStage(stageDirInput: string): Promise<void> {
   if (entries.length > 0) throw new Error('--stage directory must be empty or nonexistent: ' + stageDirInput)
 }
 
-// stage an isolated copy of tools/engine/multi manifest while preserving read-only source symlinks
+// delegate single-threaded real-file staging to tools/assets/stage.py via pinned offline uv
+async function runStageMaterializer(stageDir: string, zoneIds: string[], copyFrameCache: boolean): Promise<void> {
+  const args = [
+    'run',
+    '--no-project',
+    '--offline',
+    '--python',
+    '3.14',
+    'python',
+    '-B',
+    join(repoRoot, 'tools', 'assets', 'stage.py'),
+    '--stage',
+    stageDir,
+    ...zoneIds.flatMap(id => ['--zone', id]),
+    ...(copyFrameCache ? ['--copy-frame-cache'] : []),
+  ]
+  const env: NodeJS.ProcessEnv = {...process.env, PYTHONDONTWRITEBYTECODE: '1', PYTHONNOUSERSITE: '1'}
+  await new Promise<void>((resolveRun, rejectRun) => {
+    const child = spawn('uv', args, {cwd: repoRoot, stdio: ['ignore', 'ignore', 'pipe'], env})
+    const stderrChunks: Buffer[] = []
+    let stderrBytes = 0
+    child.stderr.on('data', (chunk: Buffer) => {
+      if (stderrBytes < 65536) {
+        stderrChunks.push(chunk.subarray(0, 65536 - stderrBytes))
+        stderrBytes += chunk.byteLength
+      }
+    })
+    child.on('error', rejectRun)
+    child.on('close', code => {
+      if (code === 0) {
+        resolveRun()
+        return
+      }
+      const detail = Buffer.concat(stderrChunks).toString('utf8').trim()
+      rejectRun(
+        new Error(
+          detail
+            ? `Failed to materialize isolated stage: ${detail}`
+            : `Failed to materialize isolated stage (exit ${code ?? 1})`,
+        ),
+      )
+    })
+  })
+}
+
+// materialize an isolated stage of real allowlisted sources, runtime assets, extensions & pinned manifest
 async function prepareIsolatedStage(
   stageDirInput: string,
   zoneIds: string[],
@@ -317,31 +356,8 @@ async function prepareIsolatedStage(
   await mkdir(stageDirInput, {recursive: true})
   const stageDir = await realpath(stageDirInput)
   assertSafeOutputPath(stageDir, '--stage')
-  for (const dir of ['tools', 'engine']) {
-    await cp(join(repoRoot, dir), join(stageDir, dir), {
-      recursive: true,
-      filter: src => !src.includes('__pycache__'),
-    })
-  }
-  for (const file of ['.nvmrc', '.python-version', 'package.json', 'CREDITS.md']) {
-    if (await exists(join(repoRoot, file))) await cp(join(repoRoot, file), join(stageDir, file))
-  }
-  // preserve required read-only source links for assets, reference & base zones
-  for (const dir of ['assets', 'reference']) {
-    await symlink(join(repoRoot, dir), join(stageDir, dir), 'dir')
-  }
-  await mkdir(join(stageDir, 'zones', 'multi'), {recursive: true})
-  for (const file of ['manifest.json', 'index.py']) {
-    await cp(join(liveZonesDir, 'multi', file), join(stageDir, 'zones', 'multi', file))
-  }
-  for (const id of zoneIds) {
-    await symlink(join(liveZonesDir, id), join(stageDir, 'zones', id), 'dir')
-  }
-  await mkdir(join(stageDir, 'cache', 'compiled'), {recursive: true})
-  await mkdir(join(stageDir, 'cache', 'frames'), {recursive: true})
-  if (copyFrameCache && (await exists(join(repoRoot, 'cache', 'frames')))) {
-    await cp(join(repoRoot, 'cache', 'frames'), join(stageDir, 'cache', 'frames'), {recursive: true})
-  }
+  await assertEmptyOrAbsentStage(stageDir)
+  await runStageMaterializer(stageDir, zoneIds, copyFrameCache)
   return stageDir
 }
 
@@ -364,6 +380,8 @@ async function runIsolatedBuild(values: Record<string, any>): Promise<void> {
   }
   await assertEmptyOrAbsentStage(requestedStageDir)
 
+  // verify live runtime inputs before staging; the guarded stage child re-verifies its materialized copy
+  preflight('multi')
   const beforePointers = await snapshotLivePointers()
   const stageDir = await prepareIsolatedStage(requestedStageDir, zoneIds, Boolean(values['copy-frame-cache']))
 
@@ -391,11 +409,18 @@ async function runIsolatedBuild(values: Record<string, any>): Promise<void> {
     '--archive',
     archiveId,
   ]
+  const childEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    MSIS3_CAPACITY_STAGE: stageDir,
+    PYTHONDONTWRITEBYTECODE: '1',
+  }
+  delete childEnv.MSIS3_VERIFIED_ROOT
+  delete childEnv.MSIS3_VERIFIED_ZONE
   const exitCode = await new Promise<number>((resolveExit, rejectExit) => {
     const child = spawn(process.execPath, buildArgs, {
       cwd: stageDir,
       stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
-      env: {...process.env, MSIS3_CAPACITY_STAGE: stageDir, PYTHONDONTWRITEBYTECODE: '1'},
+      env: childEnv,
     })
     child.on('message', (message: unknown) => {
       if (!message || typeof message !== 'object' || !('stage' in message) || typeof message.stage !== 'string') return

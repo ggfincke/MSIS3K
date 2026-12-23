@@ -38,11 +38,18 @@ for (const args of [
   ['tools/verify/local.ts','private'],
   ['tools/verify/run.ts','focused','--zones','hydrocity'],
   ['tools/verify/cases.ts','scratch','--case','all'],
+  ['tools/verify/scratch.ts','--case','hydrocity-save-reopen','--case=compact-stock-movement'],
 ]) {
   const refused = run(args, 2)
   assert.match(refused.stdout, /zones\/hydrocity.*missing/)
   assert.match(refused.stdout, /Withheld source modules/)
 }
+const direct = spawnSync('uv', ['run','--no-project','--offline','python','-B','tools/build/multi_zone.py'],
+  {encoding:'utf8', env, timeout:30000})
+assert.equal(direct.status, 2, direct.stderr)
+assert.match(direct.stderr, /Withheld source modules/)
+assert.doesNotMatch(direct.stderr, /Cannot enforce local workload limits/)
+
 const bare = mkdtempSync(join(tmpdir(), 'metadata-check-'))
 try {
   // use a disposable module to test missing metadata without modifying the checkout

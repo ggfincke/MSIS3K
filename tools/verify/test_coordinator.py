@@ -109,6 +109,18 @@ class CoordinatorTestBase(unittest.TestCase):
 
 
 class BudgetAndEnforceabilityTests(CoordinatorTestBase):
+    def test_direct_composition_checks_the_requested_zone_before_admission(self):
+        request = self.base / 'request.json'
+        request.write_text('{"zone":"icecap"}')
+        with mock.patch.object(sys, 'argv', ['engine/compose.py', '--input', str(request)]), \
+                mock.patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 2)) as run, \
+                mock.patch.object(os, 'execv') as admit, self.assertRaises(SystemExit) as refused:
+            coordinator.guard_python()
+        self.assertEqual(refused.exception.code, 2)
+        self.assertEqual(run.call_args.args[0][-2:], ['--zone', 'icecap'])
+        admit.assert_not_called()
+
+
     def test_budget_bounds_and_validation(self):
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop('MSIS3_BUDGET_SECONDS', None)
@@ -179,7 +191,8 @@ class BudgetAndEnforceabilityTests(CoordinatorTestBase):
         with self.assertRaisesRegex(RuntimeError, 'unsafe MSIS3 runtime directory'):
             coordinator.ensure_queue_dir(create=False)
         self.queue.unlink()
-        self.queue.mkdir(mode=0o755)
+        self.queue.mkdir()
+        self.queue.chmod(0o755)
         with self.assertRaisesRegex(RuntimeError, 'unsafe MSIS3 runtime directory'):
             coordinator.ensure_queue_dir(create=False)
 

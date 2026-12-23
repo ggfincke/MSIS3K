@@ -3,11 +3,13 @@
 
 import argparse
 from dataclasses import dataclass
+import errno
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import stat
 import sys
 import tempfile
 
@@ -155,6 +157,8 @@ PINS: tuple[ExtensionPin, ...] = (
 )
 PIN_BY_NAME = {pin.filename: pin for pin in PINS}
 RUNTIME_PINS = tuple(pin for pin in PINS if pin.role == 'runtime')
+METADATA_FILES = ('clippingblending.patch', 'downloads.json', 'README.md')
+ALL_FILES = (*(pin.filename for pin in PINS), *METADATA_FILES)
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -207,29 +211,70 @@ def parse_json_strict(raw: bytes) -> object:
     return json.loads(raw.decode('utf-8'), object_pairs_hook=unique_pairs)
 
 
+def _lstat_or_none(path: Path) -> os.stat_result | None:
+    try:
+        return os.lstat(path)
+    except FileNotFoundError:
+        return None
+
+
+def _read_regular_bytes(path: Path) -> bytes:
+    info = _lstat_or_none(path)
+    if info is None:
+        raise FileNotFoundError(path.name)
+    if stat.S_ISLNK(info.st_mode):
+        raise ValueError(f'Refusing symlink in path: {path}')
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError(f'Expected a regular file: {path}')
+    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise ValueError(f'Refusing symlink in path: {path}') from error
+        raise
+    try:
+        fd_info = os.fstat(fd)
+        if not stat.S_ISREG(fd_info.st_mode):
+            raise ValueError(f'Expected a regular file: {path}')
+        with os.fdopen(fd, 'rb') as stream:
+            fd = -1
+            return stream.read()
+    finally:
+        if fd >= 0:
+            os.close(fd)
+
+
 def ensure_safe_path(base: Path, parts: tuple[str, ...]) -> Path:
-    resolved_base = base.resolve()
+    try:
+        resolved_base = base.resolve()
+    except RuntimeError as error:
+        raise ValueError(f'Refusing symlink loop in base directory: {base}') from error
     current = base
-    for part in parts:
+    for index, part in enumerate(parts):
         if not part or part in ('.', '..') or '/' in part or '\\' in part:
             raise ValueError(f'Unsafe path component: {part!r}')
         current = current / part
-        if current.is_symlink():
+        info = _lstat_or_none(current)
+        if info is None:
+            continue
+        if stat.S_ISLNK(info.st_mode):
             raise ValueError(f'Refusing symlink in path: {current}')
-        if current.exists() and current.resolve().parent != current.parent.resolve():
+        if index < len(parts) - 1 and not stat.S_ISDIR(info.st_mode):
+            raise ValueError(f'Expected directory in path: {current}')
+        try:
+            resolved = current.resolve()
+            parent_resolved = current.parent.resolve()
+        except RuntimeError as error:
+            raise ValueError(f'Refusing symlink loop in path: {current}') from error
+        if resolved.parent != parent_resolved or not resolved.is_relative_to(resolved_base):
             raise ValueError(f'Path escapes base directory: {current}')
-    if current.exists() and not current.resolve().is_relative_to(resolved_base):
-        raise ValueError(f'Path escapes base directory: {current}')
     return current
 
 
 def read_regular_file(directory: Path, name: str) -> bytes:
     path = ensure_safe_path(directory, (name,))
-    if not path.exists():
-        raise FileNotFoundError(name)
-    if path.is_symlink() or not path.is_file():
-        raise ValueError(f'Expected a regular file: {path}')
-    return path.read_bytes()
+    return _read_regular_bytes(path)
 
 
 def apply_clipping_patch(upstream_data: bytes) -> bytes:
@@ -260,7 +305,9 @@ def validate_downloads_doc(raw: bytes) -> list[str]:
     files = doc.get('files')
     if not isinstance(files, list) or len(files) != len(RUNTIME_PINS):
         return issues + [f'downloads.json must list exactly {len(RUNTIME_PINS)} runtime files']
-    by_url = {item.get('url'): item for item in files if isinstance(item, dict)}
+    if any(not isinstance(item, dict) or not isinstance(item.get('url'), str) for item in files):
+        return issues + ['downloads.json contains an invalid URL']
+    by_url = {item['url']: item for item in files}
     upstream = PIN_BY_NAME['clippingblending.upstream.js']
     for pin in RUNTIME_PINS:
         entry = by_url.get(pin.url)
@@ -293,15 +340,27 @@ def validate_license_notes(raw: bytes) -> list[str]:
     return []
 
 
-def check_mjs_pins() -> list[str]:
-    mjs_path = ROOT / MJS_REL
-    if not mjs_path.is_file():
-        return []
-    text = mjs_path.read_text(encoding='utf-8')
-    parsed = {match.group('id'): match.groupdict() for match in MJS_ENTRY_RE.finditer(text)}
+def _inspect_mjs_mirror(root: Path) -> tuple[str, str | None]:
+    try:
+        mjs_path = ensure_safe_path(root, tuple(MJS_REL.split('/')))
+    except ValueError as error:
+        return 'invalid', str(error)
+    info = _lstat_or_none(mjs_path)
+    if info is None:
+        return 'missing', f'{MJS_REL} is missing'
+    if stat.S_ISLNK(info.st_mode):
+        return 'symlink', f'{MJS_REL} is a symlink'
+    if not stat.S_ISREG(info.st_mode):
+        return 'invalid', f'{MJS_REL} is not a regular file'
+    try:
+        text = _read_regular_bytes(mjs_path).decode('utf-8')
+    except (OSError, UnicodeDecodeError, ValueError) as error:
+        return 'invalid', f'{MJS_REL} unreadable: {error}'
+    matches = list(MJS_ENTRY_RE.finditer(text))
+    parsed = {match.group('id'): match.groupdict() for match in matches}
     issues = []
-    if len(parsed) != len(RUNTIME_PINS):
-        issues.append(f'{MJS_REL} defines {len(parsed)} extensions, expected {len(RUNTIME_PINS)}')
+    if len(matches) != len(RUNTIME_PINS) or len(parsed) != len(RUNTIME_PINS):
+        issues.append(f'{MJS_REL} defines {len(matches)} extensions, expected {len(RUNTIME_PINS)}')
     for pin in RUNTIME_PINS:
         record = parsed.get(pin.extension_id or '')
         expected_file = f'{TARGET_REL}/{pin.filename}'
@@ -311,7 +370,15 @@ def check_mjs_pins() -> list[str]:
         if (record['url'] != pin.url or record['file'] != expected_file
                 or record['sha256'] != pin.sha256 or record['route'] != pin.route):
             issues.append(f'{MJS_REL} pin mismatch for {pin.extension_id}')
-    return issues
+    if issues:
+        return 'mismatch', '; '.join(issues)
+    return 'ok', None
+
+
+def check_mjs_pins(root: Path | None = None) -> list[str]:
+    base = ROOT if root is None else root
+    _, error = _inspect_mjs_mirror(base)
+    return [error] if error else []
 
 
 def verify_pin_bytes(pin: ExtensionPin, data: bytes) -> str | None:
@@ -431,13 +498,17 @@ def load_source(source_arg: str | None, apply_patch: bool = False) -> dict[str, 
 def _inspect_pin_file(dest: Path, pin: ExtensionPin) -> tuple[dict[str, object], str | None, bytes | None]:
     path = dest / pin.filename
     meta: dict[str, object] = {'sha256': pin.sha256, 'bytes': pin.size}
-    if path.is_symlink():
-        return {**meta, 'status': 'symlink'}, 'symlink', None
-    if not path.exists():
+    info = _lstat_or_none(path)
+    if info is None:
         return {**meta, 'status': 'missing'}, 'missing', None
-    if not path.is_file():
+    if stat.S_ISLNK(info.st_mode):
+        return {**meta, 'status': 'symlink'}, 'symlink', None
+    if not stat.S_ISREG(info.st_mode):
         return {**meta, 'status': 'invalid'}, 'not a regular file', None
-    data = path.read_bytes()
+    try:
+        data = _read_regular_bytes(path)
+    except (OSError, ValueError) as error:
+        return {**meta, 'status': 'invalid'}, str(error), None
     error = verify_pin_bytes(pin, data)
     if error:
         return {**meta, 'status': 'mismatch'}, error, None
@@ -446,13 +517,18 @@ def _inspect_pin_file(dest: Path, pin: ExtensionPin) -> tuple[dict[str, object],
 
 def _inspect_metadata_file(dest: Path, name: str, validator) -> tuple[dict[str, object], str | None]:
     path = dest / name
-    if path.is_symlink():
-        return {'status': 'symlink'}, 'symlink'
-    if not path.exists():
+    info = _lstat_or_none(path)
+    if info is None:
         return {'status': 'missing'}, 'missing'
-    if not path.is_file():
+    if stat.S_ISLNK(info.st_mode):
+        return {'status': 'symlink'}, 'symlink'
+    if not stat.S_ISREG(info.st_mode):
         return {'status': 'invalid'}, 'not a regular file'
-    problems = validator(path.read_bytes())
+    try:
+        raw = _read_regular_bytes(path)
+    except (OSError, ValueError) as error:
+        return {'status': 'invalid'}, str(error)
+    problems = validator(raw)
     if problems:
         return {'status': 'invalid'}, '; '.join(problems)
     return {'status': 'ok'}, None
@@ -462,22 +538,41 @@ def validate_patch_file(raw: bytes) -> list[str]:
     return [] if raw == CLIPPING_PATCH_TEXT.encode('utf-8') else ['differs from documented scissor patch']
 
 
-def inspect_target() -> dict[str, object]:
-    dest = ensure_safe_path(ROOT, ('reference', 'turbowarp-extensions'))
+def _record_file_issue(
+    rel: str,
+    status: object,
+    error: str,
+    missing: list[str],
+    invalid: dict[str, str],
+) -> None:
+    if status == 'missing':
+        missing.append(rel)
+    else:
+        invalid[rel] = error
+
+
+def _inspect_extension_files(
+    dest: Path,
+) -> tuple[dict[str, dict[str, object]], dict[str, str], list[str], dict[str, str]]:
     files: dict[str, dict[str, object]] = {}
     issues: dict[str, str] = {}
+    missing: list[str] = []
+    invalid: dict[str, str] = {}
     js_bytes: dict[str, bytes] = {}
     for pin in PINS:
         entry, error, data = _inspect_pin_file(dest, pin)
         files[pin.filename] = entry
         if error:
             issues[pin.filename] = error
+            _record_file_issue(f'{TARGET_REL}/{pin.filename}', entry['status'], error, missing, invalid)
         elif data is not None:
             js_bytes[pin.filename] = data
     if ('clippingblending.js' in js_bytes and 'clippingblending.upstream.js' in js_bytes
             and apply_clipping_patch(js_bytes['clippingblending.upstream.js']) != js_bytes['clippingblending.js']):
-        issues['clippingblending.js'] = 'differs from documented patch of clippingblending.upstream.js'
+        reason = 'differs from documented patch of clippingblending.upstream.js'
+        issues['clippingblending.js'] = reason
         files['clippingblending.js']['status'] = 'mismatch'
+        invalid[f'{TARGET_REL}/clippingblending.js'] = reason
     for name, validator in (
         ('clippingblending.patch', validate_patch_file),
         ('downloads.json', validate_downloads_doc),
@@ -487,58 +582,108 @@ def inspect_target() -> dict[str, object]:
         files[name] = entry
         if error:
             issues[name] = error
-    mjs_issues = check_mjs_pins()
-    if mjs_issues:
-        issues[MJS_REL] = '; '.join(mjs_issues)
+            _record_file_issue(f'{TARGET_REL}/{name}', entry['status'], error, missing, invalid)
+    return files, issues, missing, invalid
+
+
+def inspect_target(root: Path | None = None) -> dict[str, object]:
+    base = ROOT if root is None else root
+    dest_error: str | None = None
+    dest: Path | None = None
+    try:
+        dest = ensure_safe_path(base, ('reference', 'turbowarp-extensions'))
+        info = _lstat_or_none(dest)
+        if info is not None and not stat.S_ISDIR(info.st_mode):
+            dest_error = f'{TARGET_REL} is not a directory'
+    except ValueError as error:
+        dest_error = str(error)
+
+    if dest_error is not None:
+        files = {name: {'status': 'invalid'} for name in ALL_FILES}
+        issues = {name: dest_error for name in ALL_FILES}
+        missing: list[str] = []
+        invalid = {f'{TARGET_REL}/{name}': dest_error for name in ALL_FILES}
+    else:
+        assert dest is not None
+        files, issues, missing, invalid = _inspect_extension_files(dest)
+
+    mjs_status, mjs_error = _inspect_mjs_mirror(base)
+    if mjs_error:
+        issues[MJS_REL] = mjs_error
+        _record_file_issue(MJS_REL, mjs_status, mjs_error, missing, invalid)
     return {
         'target': TARGET_REL,
         'distinctFromGameAssets': True,
         'envVar': ENV_VAR,
         'files': files,
         'issues': issues,
+        'missing': sorted(missing),
+        'invalid': dict(sorted(invalid.items())),
         'ok': not issues,
     }
+
+
+def _plan_install(
+    dest_dir: Path,
+    payload: dict[str, bytes],
+) -> tuple[list[tuple[str, bytes, Path]], list[str]]:
+    pending: list[tuple[str, bytes, Path]] = []
+    unchanged: list[str] = []
+    conflicts: list[str] = []
+    for name, expected in payload.items():
+        dest = dest_dir / name
+        info = _lstat_or_none(dest)
+        if info is None:
+            pending.append((name, expected, dest))
+        elif stat.S_ISLNK(info.st_mode):
+            conflicts.append(f'{TARGET_REL}/{name} (symlink)')
+        elif not stat.S_ISREG(info.st_mode) or _read_regular_bytes(dest) != expected:
+            conflicts.append(f'{TARGET_REL}/{name}')
+        else:
+            unchanged.append(name)
+    if conflicts:
+        raise ValueError('Existing file differs, left untouched: ' + ', '.join(conflicts))
+    return pending, unchanged
+
+
+def _stage_and_link(dest_dir: Path, pending: list[tuple[str, bytes, Path]]) -> None:
+    # stage in the target directory and hard-link so partial writes or overwrites cannot happen
+    with tempfile.TemporaryDirectory(dir=dest_dir, prefix='.stage-') as stage_name:
+        stage_dir = Path(stage_name)
+        staged: list[tuple[str, bytes, Path, Path]] = []
+        for name, expected, dest in pending:
+            temp_file = stage_dir / name
+            with temp_file.open('xb') as output:
+                output.write(expected)
+            if sha256_file(temp_file) != sha256_bytes(expected):
+                raise ValueError(f'Staging verification failed: {name}')
+            staged.append((name, expected, temp_file, dest))
+        for name, expected, temp_file, dest in staged:
+            try:
+                os.link(temp_file, dest)
+            except FileExistsError:
+                if _lstat_or_none(dest) is None or _read_regular_bytes(dest) != expected:
+                    raise ValueError(f'Existing file differs, left untouched: {TARGET_REL}/{name}') from None
 
 
 def install_from_source(
     source_arg: str | None,
     apply_patch: bool = False,
     dry_run: bool = False,
+    root: Path | None = None,
 ) -> tuple[list[str], list[str]]:
+    base = ROOT if root is None else root
     payload = load_source(source_arg, apply_patch=apply_patch)
-    dest_dir = ensure_safe_path(ROOT, ('reference', 'turbowarp-extensions'))
-    pending: list[tuple[str, bytes, Path]] = []
-    unchanged: list[str] = []
-    conflicts: list[str] = []
-    for name, expected in payload.items():
-        dest = dest_dir / name
-        if dest.is_symlink():
-            conflicts.append(f'{TARGET_REL}/{name} (symlink)')
-        elif dest.exists():
-            if not dest.is_file() or dest.read_bytes() != expected:
-                conflicts.append(f'{TARGET_REL}/{name}')
-            else:
-                unchanged.append(name)
-        else:
-            pending.append((name, expected, dest))
-    if conflicts:
-        raise ValueError('Existing file differs, left untouched: ' + ', '.join(conflicts))
+    dest_dir = ensure_safe_path(base, ('reference', 'turbowarp-extensions'))
+    dest_info = _lstat_or_none(dest_dir)
+    if dest_info is not None and not stat.S_ISDIR(dest_info.st_mode):
+        raise ValueError(f'Existing path is not a directory: {TARGET_REL}')
+    pending, unchanged = _plan_install(dest_dir, payload)
     if dry_run or not pending:
         return [name for name, _, _ in pending], unchanged
     dest_dir.mkdir(parents=True, exist_ok=True)
-    ensure_safe_path(ROOT, ('reference', 'turbowarp-extensions'))
-    # stage in the target directory and hard-link so partial writes or overwrites cannot happen
-    with tempfile.TemporaryDirectory(dir=dest_dir, prefix='.stage-') as stage_name:
-        stage_dir = Path(stage_name)
-        staged: list[tuple[Path, Path]] = []
-        for name, expected, dest in pending:
-            temp_file = stage_dir / name
-            temp_file.write_bytes(expected)
-            if sha256_file(temp_file) != sha256_bytes(expected):
-                raise ValueError(f'Staging verification failed: {name}')
-            staged.append((temp_file, dest))
-        for temp_file, dest in staged:
-            os.link(temp_file, dest)
+    ensure_safe_path(base, ('reference', 'turbowarp-extensions'))
+    _stage_and_link(dest_dir, pending)
     return [name for name, _, _ in pending], unchanged
 
 

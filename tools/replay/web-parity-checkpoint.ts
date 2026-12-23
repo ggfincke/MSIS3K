@@ -1122,13 +1122,14 @@ export async function executeSingleRun(
   } catch (error) {
     if (error instanceof DeadlineError) {
       const partialVerdicts = collectPartialVerdicts(run, run.tapes, stateA, stateB)
-      const hasFailure = partialVerdicts.some(v => v.differences.length > 0 || v.faults.length > 0)
+      const inventory = stateA.inventory && stateB.inventory ? compareInventories(stateA.inventory, stateB.inventory) : []
+      const hasFailure = inventory.length > 0 || partialVerdicts.some(v => v.differences.length > 0)
       const hasFault = partialVerdicts.some(v => v.faults.length > 0)
       const status = hasFault ? 'fault' : hasFailure ? 'failed' : 'incomplete'
       const exitCode = hasFault ? 2 : hasFailure ? 1 : DEADLINE_EXIT_CODE
       const report = buildAggregateReport({
         run, mode: 'single', status, stoppedReason: 'deadline', runtime: runRuntime, groupingPolicy: null,
-        costumes: stateB.inventory?.length ?? null, inventory: stateA.inventory && stateB.inventory ? compareInventories(stateA.inventory, stateB.inventory) : [],
+        costumes: stateB.inventory?.length ?? null, inventory,
         withheld, controlProblem: null, verdicts: partialVerdicts, groups: [],
       })
       await atomicWriteJson(join(run.out, 'report.json'), report, true)

@@ -13,6 +13,8 @@
 /zones/*/*.json*
 !/zones/*/manifest.json
 /cache/
+/.assets-stage-*/
+.assets-tmp-*/
 /output/
 /dev-docs/
 .vscode/

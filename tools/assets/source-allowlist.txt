@@ -37,7 +37,9 @@ tools/assets/paths/zones-launch-base.txt
 tools/assets/paths/zones-marble-garden.txt
 tools/assets/quarantined.txt
 tools/assets/source-allowlist.txt
+tools/assets/stage.py
 tools/assets/test_library.py
+tools/assets/test_runtime.py
 tools/assets/test_source.py
 tools/assets/withheld.txt
 tools/build/build-cache.mjs
