@@ -10,7 +10,7 @@ const [mode,...args] = process.argv.slice(2)
 if (!['compact','private','test'].includes(mode)) throw Error('Choose compact, private or test')
 const toolkit = process.env.SA3_TOOLKIT ?? join(homedir(),'Projects/Tools/agentic-scratch')
 const root = resolve(import.meta.dirname, '../..')
-checkAvailable()
+checkAvailable('compact')
 admit(false)
 if (mode === 'compact') {
   preflight('compact')

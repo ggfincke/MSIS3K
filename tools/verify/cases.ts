@@ -6,7 +6,7 @@ import {randomUUID} from 'node:crypto'
 import {existsSync, readFileSync, readdirSync} from 'node:fs'
 import {join, resolve} from 'node:path'
 import {parseArgs} from 'node:util'
-import {admit, checkAvailable} from './entry.ts'
+import {limitBudget, admit, checkAvailable, scratchScope} from './entry.ts'
 import {atomic, batchDir, digest, hashFile, runTool} from './batch.ts'
 import {artifactDigest, canReuseCase, caseProof} from './case-proof.ts'
 import {probeBrowserRendererIdentity} from '../gate/checkpoints.ts'
@@ -38,7 +38,7 @@ const options = Object.fromEntries([...inputs,...flags,'gl','batch','minutes','o
 const {values:{resume,...raw}} = parseArgs({args:argv,options:{...options,resume:{type:'boolean'}}})
 const values:Record<string,string> = raw
 if (!values.case) throw Error('Choose --case ID[,ID] or --case all. Use --list for required inputs.')
-checkAvailable()
+checkAvailable(suite === 'scratch' ? scratchScope(argv) : undefined)
 const gl = values.gl ?? 'gl-egl'
 if (!['gl-egl','swiftshader'].includes(gl)) throw Error('Unknown --gl')
 const minutes = Number(values.minutes ?? 10)
@@ -48,7 +48,7 @@ const id = values.batch ?? suite+'-'+digest(values.case).slice(0,12)
 if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(id)) throw Error('Invalid batch id')
 process.env.MSIS3_BATCH_ID = id
 process.env.MSIS3_PROGRESS = join(out,'batches',id,'progress.json')
-process.env.MSIS3_BUDGET_SECONDS = String(minutes*60)
+limitBudget(minutes*60)
 admit(gl==='gl-egl')
 const started = Date.now()
 type Spec = {id:string, requiredFlags?:string[], requirements?:{inputs:string[]}}

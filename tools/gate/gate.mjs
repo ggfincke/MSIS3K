@@ -28,7 +28,7 @@ import {bindZonesReceipt, bindCompareMap, MAX_DIFFERENCES, POLICY_DEFAULTS, POLI
 const USAGE = 'Use --freeze DIR [--zones a,b], or --label NAME with optional --pre, --out, --new, --zones, --tapes, --lanes, --tier, --jobs, --class, --ignore-pattern, --ignore-kind, --ignore-target, --rename-map, --trace-sounds, --tie-neighbours, --tie-match, --tie-tolerance, --tie-share, --tie-run, --jitter, --trace-cache and --run-timeout pairs and the --final, --tier-check, --allow-stale and --no-skip-identical switches'
 const args = {}
 const allowed = new Set(['freeze', 'label', 'out', 'pre', 'new', 'zones', 'tapes', 'lanes', 'tier', 'jobs', 'class', 'ignore-pattern', 'ignore-kind', 'ignore-target', 'rename-map', 'trace-sounds', 'tie-neighbours', 'tie-match', 'tie-tolerance', 'tie-share', 'tie-run', 'jitter', 'trace-cache', 'run-timeout'])
-const switches = new Set(['build-focused', 'final', 'tier-check', 'allow-stale', 'no-skip-identical'])
+const switches = new Set(['build-focused', 'comparison-controls', 'final', 'tier-check', 'allow-stale', 'no-skip-identical'])
 for (let i = 2; i < process.argv.length; i += 2) {
   const name = process.argv[i]?.slice(2), value = process.argv[i + 1]
   if (process.argv[i]?.startsWith('--') && switches.has(name) && !Object.hasOwn(args, name)) { args[name] = true; i--; continue }
@@ -390,6 +390,11 @@ if (!(TIE_SHARE >= 0 && TIE_SHARE <= 1) || !(Number.isInteger(TIE_RUN) && TIE_RU
 if (!args.pre && !args.out) throw new Error('--label needs --pre or --out')
 const out = resolve(args.out ?? join(args.pre, '..', '..')), pre = resolve(args.pre ?? join(out, 'pre', 'g0'))
 const newSource = args.new === undefined || args.new === 'latest' ? 'latest' : resolve(args.new)
+const comparisonControls = Boolean(args['comparison-controls'])
+if (comparisonControls && (!args.final || !args.zones || !multis.length || !tier ||
+    newSource !== 'latest' || args['allow-stale'])) {
+  throw new Error('--comparison-controls requires a final tier check on fresh campaign inputs')
+}
 const runDir = join(out, 'gate', args.label)
 // a run folder holds one run, so reach-check never reads an older run's traces
 if ((await readdir(runDir).catch(() => [])).length) throw new Error(runDir + ' already holds a run; pick another --label')
@@ -1718,8 +1723,8 @@ await observePool?.close()
 
 // each new archive's evidence kept apart: its structural certification (certify's receipt), its smoke comparisons & its
 // other tape comparisons. a comparison against pre is no gameplay acceptance, which the gate never claims
-// * after the last tape --final or lane 8 needs every latest archive still selected, fresh & certified; an archive folder
-//   is a historical comparison & claims no current certification
+// * partial integration builds just the 60 fps profile for unselected controls. those still need a fresh,
+//   unchanged pointer. each selected project and every release archive still needs full certification
 const tally = count => count.passed + count.failed + count.skipped ? count.passed + ' passed, ' + count.failed + ' failed, ' + count.skipped + ' skipped' : 'not run'
 const required = structuralRequired(newSource === 'latest', Boolean(args.final), lanes)
 // each latest pick's late problem: its pointer moved off the selected bytes or run, or
@@ -1733,17 +1738,20 @@ async function lateProblems (zone, picked) {
 const verification = {}
 for (const zone of new Set([...zones, ...loadedHeldControls])) {
   const picked = archives.new[zone] ?? {}
+  const controlOnly = comparisonControls && loadedHeldControls.has(zone) && !zones.includes(zone)
   const structural = !deadlineHit && newSource === 'latest' ? await structuralOf(zone, picked) : {}
   const late = !deadlineHit && newSource === 'latest' ? await lateProblems(zone, picked) : {}
   for (const [id, archive] of Object.entries(picked)) {
     const tapes = outcomes.get(archive.path) ?? emptyOutcome()
     const reusedCounts = reusedOutcomes.get(archive.path) ?? {smoke: 0, gameplay: 0}
     const reused = reusedCounts.smoke + reusedCounts.gameplay
-    const verdict = deadlineHit ? {structural: {problem: 'stopped before completion (deadline)'}, failed: false} : structuralVerdict(late[id], structural[id], required)
+    const requireReceipt = required && !controlOnly
+    const verdict = deadlineHit ? {structural: {problem: 'stopped before completion (deadline)'}, failed: false}
+      : structuralVerdict(late[id], structural[id], requireReceipt || (controlOnly && Boolean(late[id])))
     const planned = tapes.smoke.passed + tapes.smoke.failed + tapes.smoke.skipped + tapes.gameplay.passed + tapes.gameplay.failed + tapes.gameplay.skipped
     const executed = tapes.smoke.passed + tapes.smoke.failed + tapes.gameplay.passed + tapes.gameplay.failed - reused
     const skipped = tapes.smoke.skipped + tapes.gameplay.skipped
-    const entry = verification[zone + '-' + id] = {sha256: archive.sha256, structural: verdict.structural, smoke: tapes.smoke, gameplayComparisons: tapes.gameplay, planned, executed, reused, skipped, gameplayAcceptance: false}
+    const entry = verification[zone + '-' + id] = {sha256: archive.sha256, controlOnly, structural: verdict.structural, smoke: tapes.smoke, gameplayComparisons: tapes.gameplay, planned, executed, reused, skipped, gameplayAcceptance: false}
     await note('verification ' + zone + '-' + id + ' ' + short(archive) + ': ' + (verdict.failed ? 'NOT CERTIFIED ' : '') + structuralLine(entry.structural) + ' | smoke ' + tally(tapes.smoke) + ' | other tapes ' + tally(tapes.gameplay) + ' | planned ' + planned + ', executed ' + executed + (reused ? ', reused ' + reused : '') + ' | gameplay acceptance not claimed', verdict.failed)
   }
 }

@@ -10,6 +10,11 @@ import unicodedata
 ZONES = ('angel-island', 'carnival-night', 'hydrocity', 'icecap', 'launch-base', 'marble-garden')
 BASE = ('shared', 'characters', 'audio')
 GROUPS = (*BASE, 'scratch-edition', *('zones/' + zone for zone in ZONES))
+RUNTIME = tuple(key for key in GROUPS if key != 'scratch-edition')
+COMPACT_PROGRAM = {
+    'scratch_edition/media/actor-data/campaign_simulation.json',
+    'scratch_edition/records/tables/shared.json',
+}
 DATA = {'.png', '.wav', '.mp3', '.flac', '.json', '.bin', '.ttf', '.svg'}
 RESERVED = re.compile(r'^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)', re.I)
 
@@ -98,18 +103,52 @@ def index_path(key):
 
 
 def selection(zone):
-    if zone in (None, 'multi', 'compact'):
+    if zone in (None, 'multi'):
+        return RUNTIME
+    if zone == 'compact':
         return GROUPS
-    if zone not in ZONES:
-        raise ValueError('Unknown zone')
-    return (*BASE, 'zones/' + zone)
+    requested = zone.split(',')
+    if not set(requested) <= {*ZONES, 'multi'} or len(set(requested)) != len(requested):
+        raise ValueError('Unknown or repeated zone')
+    if 'multi' in requested:
+        return RUNTIME
+    return (*BASE, *('zones/' + name for name in ZONES if name in requested))
 
 
-def descriptor(root, keys=GROUPS):
+def withheld(root, zone):
+    # regeneration and compact sources cannot satisfy a runtime import
+    paths = safe(root, 'tools/assets/withheld.txt').read_text().splitlines()
+    prefixes = ['engine/', *(key + '/' for key in selection(zone) if key.startswith('zones/'))]
+    campaign = zone in (None, 'compact') or 'multi' in zone.split(',')
+    if campaign:
+        prefixes.append('zones/multi/')
+    if zone == 'compact':
+        prefixes.append('scratch_edition/')
+
+    def required(path):
+        if path == 'tools/build/multi_zone.py':
+            return campaign
+        return path.startswith(tuple(prefixes)) and '/intake/' not in path and path.endswith('.py')
+
+    blocked = {path for path in paths if required(path)}
+    index = safe(root, 'tools/assets/source-allowlist.txt')
+    for path in index.read_text().splitlines():
+        if required(path) and not safe(root, path).is_file():
+            blocked.add(path)
+    return sorted(blocked)
+
+
+def descriptor(root, keys=None):
     lock = read(safe(root, 'assets.lock.json'))
     fields(lock, ('format', 'version', 'manifest', 'groups', 'compact'))
-    if number(lock['format']) != 1 or lock['compact'] != list(GROUPS):
+    version = number(lock['format'])
+    groups = RUNTIME if version == 2 else GROUPS
+    if version not in (1, 2) or lock['compact'] != ([] if version == 2 else list(GROUPS)):
         raise ValueError('Incompatible asset format or compact dependencies')
+    if keys is None:
+        keys = groups
+    if not set(keys) <= set(groups):
+        raise ValueError('Compact Scratch is quarantined and unavailable in this runtime release')
     if lock['version'] == 'preview':
         if lock['manifest'] is not None:
             raise ValueError('Preview cannot pin a production library')
@@ -117,7 +156,7 @@ def descriptor(root, keys=GROUPS):
         if not re.fullmatch('v[1-9][0-9]*', lock['version']):
             raise ValueError('Invalid version')
         digest(lock['manifest'])
-    fields(lock['groups'], GROUPS)
+    fields(lock['groups'], groups)
     for count in lock['groups'].values():
         if not number(count):
             raise ValueError('Empty or invalid group')
@@ -134,20 +173,25 @@ def descriptor(root, keys=GROUPS):
             seen.add(folded)
         indexes[key] = names
     for path in seen:
-        if '.' in path.rsplit('/', 1)[0] and any(str(p) in seen for p in PurePosixPath(path).parents):
-            raise ValueError('File conflicts with directory')
+        while '/' in path:
+            path = path.rpartition('/')[0]
+            if path in seen:
+                raise ValueError('File conflicts with directory')
     return lock, indexes
 
 
 def validate(doc, lock, indexes):
     fields(doc, ('format', 'version', 'source', 'provenance', 'entries', 'bundles'))
-    if number(doc['format']) != 1 or doc['version'] != lock['version'] or doc['version'] == 'preview':
+    version = number(doc['format'])
+    groups = RUNTIME if version == 2 else GROUPS
+    if (version not in (1, 2) or version != lock.get('format', 1)
+            or doc['version'] != lock['version'] or doc['version'] == 'preview'):
         raise ValueError('Incompatible release')
     if not re.fullmatch('[a-f0-9]{40}', doc['source']) or not isinstance(doc['provenance'], str) or not doc['provenance']:
         raise ValueError('Missing release provenance')
-    fields(doc['entries'], GROUPS)
-    fields(doc['bundles'], GROUPS)
-    for key in GROUPS:
+    fields(doc['entries'], groups)
+    fields(doc['bundles'], groups)
+    for key in groups:
         meta, rows = doc['bundles'][key], doc['entries'][key]
         fields(meta, ('size', 'sha256', 'files'))
         digest(meta['sha256'])
@@ -252,7 +296,8 @@ if __name__ == '__main__':
             ('dependencies', ('reference/turbowarp-extensions/',), ('.js', '.md', '.patch', '.json'))]:
         paths = safe(root, 'tools/assets/' + file + '.txt').read_text().splitlines()
         if paths != sorted(set(paths)) or any(
-                not relative(p).startswith(prefixes) or not p.endswith(suffixes)
+                not (relative(p).startswith(prefixes) or file == 'quarantined' and p in COMPACT_PROGRAM)
+                or not p.endswith(suffixes)
                 or re.search('[0-9a-fA-F]{32}', p) for p in paths):
             raise ValueError('Invalid additional dependency list: ' + file)
     print('Validated release descriptor and all path indexes')

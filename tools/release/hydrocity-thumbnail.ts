@@ -2,7 +2,7 @@
 // compose the hydrocity scratch release's cover from act 2's menu shot & the prepared donor's sonic sprint, by hand-placed pixels
 
 import {createHash} from 'node:crypto'
-import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
+import {mkdirSync,readFileSync,writeFileSync,realpathSync,lstatSync} from 'node:fs'
 import {dirname,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {pixels,readPng,png} from '../build/raster.mjs'
@@ -61,14 +61,20 @@ function checkSafePreparedPath(rel: string, prefix: string, label: string): void
   }
 }
 
+function readDonorFile(repoRoot: string, name: string): Buffer {
+  const path=resolve(repoRoot,name)
+  if(realpathSync(path)!==path||!lstatSync(path).isFile())throw new Error('Invalid donor input '+name)
+  return readFileSync(path)
+}
+
 // load & verify the pinned prepared sonic sprint frame without touching the original donor sb3
 function loadVerifiedThumbnailFrame(repoRoot: string): Buffer {
-  const donorPin=JSON.parse(readFileSync(resolve(repoRoot,'reference/sa3/donor-pin.json'),'utf8')) as DonorPin
+  const donorPin=JSON.parse(readDonorFile(repoRoot,'reference/sa3/donor-pin.json').toString('utf8')) as DonorPin
   if(typeof donorPin?.path!=='string'||!HEX64.test(donorPin.sha256))throw new Error('Invalid donor-pin.json')
   if(donorPin.prepared?.path!==PREPARED_MANIFEST||!donorPin.prepared.sha256)throw new Error('Missing prepared donor pin')
   const manifestPath=PREPARED_MANIFEST
   checkSafePreparedPath(manifestPath,PREPARED_ROOT,'prepared donor manifest')
-  const manifestBytes=readFileSync(resolve(repoRoot,manifestPath))
+  const manifestBytes=readDonorFile(repoRoot,manifestPath)
   {
     if(!HEX64.test(donorPin.prepared.sha256)||digest('sha256',manifestBytes)!==donorPin.prepared.sha256) {
       throw new Error('Prepared donor manifest changed')
@@ -93,7 +99,7 @@ function loadVerifiedThumbnailFrame(repoRoot: string): Buffer {
     throw new Error('Prepared donor thumbnail asset metadata is invalid')
   }
   checkSafePreparedPath(asset.path,PREPARED_ASSETS,'prepared donor asset')
-  const bytes=readFileSync(resolve(repoRoot,asset.path))
+  const bytes=readDonorFile(repoRoot,asset.path)
   if(bytes.length!==asset.byteLength||bytes.length<24||!bytes.subarray(0,8).equals(PNG_SIG)
     ||bytes.readUInt32BE(8)!==13||bytes.toString('ascii',12,16)!=='IHDR'
     ||bytes.readUInt32BE(16)!==asset.width||bytes.readUInt32BE(20)!==asset.height

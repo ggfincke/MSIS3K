@@ -24,6 +24,7 @@ export function allocated() {
   const [quota, period] = limit('cpu.max').split(' ').map(Number)
   const gib = 1024 ** 3
   if (group !== process.env.MSIS3_SCOPE || !(quota > 0 && quota <= 4 * period) ||
+      !(Number(process.env.MSIS3_DEADLINE_MS) > Date.now()) ||
       !(Number(limit('memory.high')) <= 24 * gib && Number(limit('memory.max')) <= 32 * gib) ||
       limit('memory.swap.max') !== '0') throw Error('MSIS3 workload limits unavailable')
   return true
@@ -42,6 +43,19 @@ export function enqueue(command: string[]): never {
   process.env.MSIS3_NODE = process.execPath
   exec(['uv','run','--no-project','--offline','--python','3.14','python','-B',
     join(root,'tools/verify/coordinator.py'),'run',...command])
+}
+
+// an explicit tier may narrow an existing budget but never reset it
+export function limitBudget(seconds: number) {
+  const deadline = process.env.MSIS3_DEADLINE_MS
+  const current = process.env.MSIS3_BUDGET_SECONDS
+  if (current === undefined || Number(current) > seconds && Number(current) <= 1800) {
+    process.env.MSIS3_BUDGET_SECONDS = String(seconds)
+  }
+  if (deadline !== undefined) {
+    const budget = Number(process.env.MSIS3_BUDGET_SECONDS)
+    process.env.MSIS3_DEADLINE_MS = String(Math.min(Number(deadline), Date.now() + budget * 1000))
+  }
 }
 
 export function admit(gpu: boolean) {
@@ -74,7 +88,23 @@ export function checkAvailable(selected?: string) {
     console.error('Unreadable asset descriptor. Restore assets.lock.json from the reviewed source tree.')
     process.exit(2)
   }
-  if (!manifest || !existsSync(join(root,'assets/minimal-hud.json'))) inspectAssets(selected)
+  if (selected === 'compact' || !manifest || !existsSync(join(root,'assets/minimal-hud.json'))) inspectAssets(selected)
+}
+
+// only a campaign verification covers a nested standalone build
+export function coversScope(verified: string | undefined, requested: string) {
+  if (!verified) return false
+  if (verified === requested) return true
+  const allowed = verified.split(',')
+  const zones = ['angel-island','carnival-night','hydrocity','icecap','launch-base','marble-garden']
+  return requested.split(',').every(zone => allowed.includes(zone) || allowed.includes('multi') && zones.includes(zone))
+}
+
+export function scratchScope(args: string[]) {
+  const selected = args.flatMap((arg, i) => arg === '--case' ? [args[i+1] ?? '']
+    : arg.startsWith('--case=') ? [arg.slice(7)] : [])
+    .flatMap(value => value.split(',')).map(value => value.trim()).filter(Boolean)
+  return !selected.length || selected.some(id => id === 'all' || id.startsWith('compact-')) ? 'compact' : 'hydrocity'
 }
 
 export function preflight(selected?: string, full = false) {
@@ -82,7 +112,7 @@ export function preflight(selected?: string, full = false) {
   if (!allocated()) throw Error('Asset verification requires an MSIS3 workload')
   const scope = selected ?? 'multi'
   if (!full && process.env.MSIS3_VERIFIED_ROOT === root &&
-      [scope, 'multi'].includes(process.env.MSIS3_VERIFIED_ZONE ?? '')) return
+      coversScope(process.env.MSIS3_VERIFIED_ZONE, scope)) return
   inspectAssets(selected, full)
   process.env.MSIS3_VERIFIED_ROOT = root
   process.env.MSIS3_VERIFIED_ZONE = scope
@@ -94,20 +124,22 @@ function guard(tool: string) {
   if (args.includes('--help') && ['capacity/capacity.ts','replay/web-parity.ts'].includes(tool)) return
   if (args.length === 1 && args[0] === '--list' && ['verify/player.ts','verify/scratch.ts'].includes(tool)) return
   const input = ['build/build.mjs','gate/gate.mjs','certify/certify.mjs','release/release-hydrocity.ts']
-  const zones = value('--zones')
-  const selected = tool === 'gate/gate.mjs' ? (zones?.includes(',') ? undefined : zones)
+  const zones = value('--zones')?.split(',').map(item => item.trim()).filter(Boolean).join(',')
+  const selected = tool.startsWith('compact/') ? 'compact'
+    : tool === 'verify/scratch.ts' ? scratchScope(args)
+    : tool === 'gate/gate.mjs' ? zones
     : value('--zone') ?? (input.includes(tool) ? 'hydrocity' : undefined)
   checkAvailable(selected)
   const gpu = tool === 'replay/web-parity.ts' ? value('--gl') === 'gl-egl'
     : tool === 'gate/gate.mjs' ? (!args.includes('--freeze') && process.env.OBSERVE_GL_BACKEND === 'gl-egl') ||
-      (!args.includes('--build-focused') && (!value('--zones') || value('--zones')!.split(',').includes('icecap')) &&
+      (!args.includes('--build-focused') && (!zones || zones.split(',').includes('icecap')) &&
         (args.includes('--freeze') || !value('--lanes') || value('--lanes')!.split(',').includes('8')))
     : tool === 'capacity/capacity.ts' ? ['measure','hfr'].includes(args[0]) && !args.includes('--swiftshader')
     : tool.startsWith('replay/observe') ? process.env.OBSERVE_GL_BACKEND === 'gl-egl'
     : (tool === 'replay/site-time.mjs' || ['verify/player.ts','verify/scratch.ts'].includes(tool) && value('--gl') !== 'swiftshader') ||
       tool === 'capacity/web-load.ts' && args.includes('--headed') || args.includes('--continuation')
   admit(gpu)
-  if (input.includes(tool)) preflight(selected)
+  if (input.includes(tool) || tool === 'verify/scratch.ts' || selected === 'compact') preflight(selected)
 }
 
 if (isMainThread && process.argv[1] && existsSync(process.argv[1])) {

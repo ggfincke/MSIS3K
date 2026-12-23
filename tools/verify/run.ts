@@ -5,7 +5,7 @@ import {existsSync, readFileSync, readdirSync} from 'node:fs'
 import {resolve, join} from 'node:path'
 import {parseArgs} from 'node:util'
 import {randomUUID} from 'node:crypto'
-import {admit, checkAvailable, preflight} from './entry.ts'
+import {limitBudget, admit, checkAvailable, preflight} from './entry.ts'
 import {all, matrix, repairs, repairMatrix} from './plan.ts'
 import {atomic, batchDir, checkBaseline, digest, runTool} from './batch.ts'
 
@@ -50,7 +50,7 @@ if (!preview && !values.prepare && !values.freeze && (!pre || !existsSync(join(p
   throw Error('Supply --pre DIR naming a frozen baseline')
 }
 if (!preview || values.inspect) {
-  process.env.MSIS3_BUDGET_SECONDS = String(minutes*60)
+  limitBudget(minutes*60)
   process.env.MSIS3_BATCH_ID = batch
   process.env.MSIS3_PROGRESS = join(out,'batches',batch,'progress.json')
   admit(!preview && ((!focused && zones.includes('icecap')) ||
@@ -154,6 +154,7 @@ if (values.freeze) {
   const flags = values.repairs ? ['--lanes','1','--tier','soak','--final','--no-skip-identical','--tapes',repairs.join(',')] :
     focused ? ['--build-focused','--lanes','1','--tapes',names.join(',')] :
     ['--tier',values.soak?'soak':'acceptance','--tier-check','--final']
+  if (tier === 'integrated' && controls.length) flags.push('--comparison-controls')
   if (values.repairs) process.env.MSIS3_REPAIR_REVIEW = '1'
   else delete process.env.MSIS3_REPAIR_REVIEW
   if (values.cold || values.repairs) flags.push('--trace-cache','off')

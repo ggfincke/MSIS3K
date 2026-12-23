@@ -2,6 +2,7 @@
 // protect coverage expansion and reject corrupt or incomplete baseline receipts
 
 import {test} from 'node:test'
+import {coversScope, limitBudget, scratchScope} from './entry.ts'
 import assert from 'node:assert/strict'
 import {mkdtemp, mkdir, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
@@ -74,4 +75,34 @@ test('browser resume rejects changed files, stale inputs and incomplete case rep
   result.instrumentationOk = false
   await writeFile(file,JSON.stringify({schemaVersion:1,ok:true,cases:[result]}))
   await assert.rejects(caseProof(folder,'player',id),/Incomplete/)
+})
+
+test('a campaign preflight cannot grant compact access or extend an inherited budget', () => {
+  assert.ok(coversScope('multi', 'icecap'))
+  assert.ok(!coversScope('multi', 'compact'))
+  assert.ok(!coversScope('icecap', 'multi'))
+  assert.ok(!coversScope('icecap', 'launch-base'))
+  assert.ok(coversScope('hydrocity,icecap', 'icecap'))
+  assert.ok(!coversScope('hydrocity,icecap', 'multi'))
+  assert.equal(scratchScope([]), 'compact')
+  assert.equal(scratchScope(['--case', 'hydrocity', '--case=other,compact-stock-movement']), 'compact')
+  assert.equal(scratchScope(['--case', 'hydrocity']), 'hydrocity')
+  const deadline = process.env.MSIS3_DEADLINE_MS
+  const prior = process.env.MSIS3_BUDGET_SECONDS
+  try {
+    process.env.MSIS3_BUDGET_SECONDS = '45'
+    const parent = Date.now() + 30_000
+    process.env.MSIS3_DEADLINE_MS = String(parent)
+    limitBudget(1800)
+    assert.equal(Number(process.env.MSIS3_DEADLINE_MS), parent)
+    assert.equal(process.env.MSIS3_BUDGET_SECONDS, '45')
+    limitBudget(20)
+    assert.equal(process.env.MSIS3_BUDGET_SECONDS, '20')
+    assert.ok(Number(process.env.MSIS3_DEADLINE_MS) <= Date.now() + 20_000)
+  } finally {
+    if (deadline === undefined) delete process.env.MSIS3_DEADLINE_MS
+    else process.env.MSIS3_DEADLINE_MS = deadline
+    if (prior === undefined) delete process.env.MSIS3_BUDGET_SECONDS
+    else process.env.MSIS3_BUDGET_SECONDS = prior
+  }
 })

@@ -659,6 +659,8 @@ def _write_outcome(path, reason, exit_code, detail=''):
 
 def supervised(command, path):
     group = limits()
+    os.environ.pop('MSIS3_VERIFIED_ROOT', None)
+    os.environ.pop('MSIS3_VERIFIED_ZONE', None)
     ctx = _build_supervision_context(group, path)
     os.environ.update(
         OBSERVE_SLOTS='1',
@@ -1125,8 +1127,14 @@ def queue(command):
     check_enforceable(gpu)
     ensure_queue_dir(create=True)
     os.environ['MSIS3_GPU'] = '1' if gpu else '0'
-    window = BudgetWindow(seconds=seconds, deadline_mono=queued_mono + seconds,
-                          deadline_ms=int((submitted + seconds) * 1000))
+    deadline_ms = int((submitted + seconds) * 1000)
+    if 'MSIS3_DEADLINE_MS' in os.environ:
+        deadline_ms = min(deadline_ms, int(os.environ['MSIS3_DEADLINE_MS']))
+    remaining = deadline_ms / 1000 - submitted
+    if remaining <= 0:
+        print('Incomplete request. The parent deadline has expired.', file=sys.stderr)
+        return 124
+    window = BudgetWindow(seconds=seconds, deadline_mono=queued_mono + remaining, deadline_ms=deadline_ms)
     pid = os.getpid()
     cwd = str(Path.cwd())
     path = QUEUE / f'{time.time_ns()}-{uuid.uuid4().hex}.json'
@@ -1249,6 +1257,53 @@ def interrupted(sig, _frame):
     STOP = sig
 
 
+def python_target(script, args):
+    if Path(script).name != 'compose.py':
+        return 'multi'
+    flags = {}
+    for i, arg in enumerate(args):
+        key, sep, value = arg.partition('=')
+        if key in ('--input', '--zone', '--write-pin', '--water', '--sounds'):
+            flags[key] = value if sep else args[i + 1] if i + 1 < len(args) else ''
+    if len(flags) != 1:
+        return 'multi'
+    key, value = flags.popitem()
+    if key == '--input':
+        value = json.loads(Path(value).read_text(encoding='utf-8'))['zone']
+    if not isinstance(value, str) or not value or ',' in value or value == 'compact':
+        raise ValueError('Invalid compose zone')
+    return value
+
+
+def check_python_assets(target):
+    verifier = ROOT / 'tools/assets/library.py'
+    result = subprocess.run([sys.executable, '-B', str(verifier), 'preflight', '--zone', target],
+                            stdout=sys.stderr)
+    if result.returncode:
+        raise SystemExit(result.returncode if result.returncode > 0 else 128 - result.returncode)
+
+
+def guard_python():
+    target = python_target(sys.argv[0], sys.argv[1:])
+    if not (proc_cgroup_rel() or '').endswith(f'{SLICE}/{UNIT}'):
+        try:
+            lock = json.loads((ROOT / 'assets.lock.json').read_text(encoding='utf-8'))
+            pinned = isinstance(lock, dict) and lock.get('manifest')
+        except (OSError, ValueError):
+            pinned = False
+        if not pinned or not (ROOT / 'assets/minimal-hud.json').is_file():
+            check_python_assets(target)
+        os.execv(sys.executable, [sys.executable, '-B', str(Path(__file__).resolve()),
+                                  'python', *sys.orig_argv[1:]])
+    if (str(limits()) != os.getenv('MSIS3_SCOPE')
+            or int(os.getenv('MSIS3_DEADLINE_MS', '0')) <= time.time_ns() // 1_000_000):
+        raise SystemExit('Missing or expired MSIS3 workload allocation')
+    verified = os.getenv('MSIS3_VERIFIED_ZONE', '').split(',')
+    if str(ROOT) != os.getenv('MSIS3_VERIFIED_ROOT') or not ('multi' in verified or target in verified):
+        check_python_assets(target)
+        os.environ.update(MSIS3_VERIFIED_ROOT=str(ROOT), MSIS3_VERIFIED_ZONE=target)
+
+
 def main(*argv):
     if not argv:
         raise ValueError('Choose run, status, or cancel')
@@ -1256,6 +1311,8 @@ def main(*argv):
     os.environ.setdefault('XDG_RUNTIME_DIR', str(RUNTIME))
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupted)
+    if mode == 'python':
+        return queue([sys.executable, *args])
     if mode == 'inside':
         if len(args) < 2:
             raise ValueError('expected ticket path and command')
