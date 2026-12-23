@@ -1,6 +1,7 @@
 // tools/replay/observe-engine.mjs
 // reusable browser replay runner, trace cache w/ superset reuse & persistent archive page pool for observe & workers
 
+import {launchBrowser} from '../verify/browser.ts'
 import {createServer} from 'node:http'
 import {createHash} from 'node:crypto'
 import {readFile, writeFile, mkdir, rm, link, stat, lstat, rename} from 'node:fs/promises'
@@ -17,6 +18,7 @@ import {normalizeTape, OBSERVE_OUT_VERSION, OBSERVE_CRASH_EXIT, OBSERVE_SLOT_WAI
 import {STORAGE_KEY, extensionResources} from '../core/turbowarp-extensions.mjs'
 import {archiveSettings} from '../core/archive-settings.mjs'
 import {compareMapProblems} from '../gate/gate-policy.mjs'
+import {readRendererFingerprint, sameRendererFingerprint} from '../gate/checkpoints.ts'
 import {
   OBSERVER_CAPTURE_VERSION, OBSERVE_CRASH_PREFIX, exactJson, restore, Comparison, expectations, renamer, renameTrace,
   normalizeSideOptions, isSupersetOptions, projectSupersetTrace, completeTrace, isCompatibleTrace,
@@ -32,11 +34,6 @@ const JSZip = require('jszip')
 const HTML = '<!doctype html><html lang="en"><meta charset="utf-8"><title>MSIS3 observer</title><small id="status">loading</small><div id="app" style="width:640px;height:360px"></div><script type="module" src="/observer.js"></script></html>'
 const TRACE_CACHE_VERSION = OBSERVER_CAPTURE_VERSION
 const ALLOWED_ARGS = new Set(['zone', 'tape', 'artifact', 'compare', 'compare-tape', 'simulation-values', 'simulation-zone', 'shift', 'out', 'ignore', 'ignore-initial', 'ignore-pattern', 'ignore-kind', 'ignore-target', 'target-groups', 'trace-local', 'trace-sounds', 'max-differences', 'local-storage', 'snapshot', 'snapshot-scale', 'snapshot-dump', 'snapshot-tie-margin', 'tie-neighbours', 'tie-match', 'tie-tolerance', 'tie-share', 'tie-run', 'refresh', 'jitter', 'rename-map', 'rename-map-sha256', 'expect', 'trace-cache', 'traces', 'verify-cache-hit'])
-const GL_ARGS = {
-  swiftshader: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
-  'gl-egl': ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'],
-}
-const GL_SYNC_MODES = new Set(['off', 'flush', 'finish'])
 const HOST = {arch: process.arch, platform: process.platform, cpu: cpus()[0]?.model ?? null}
 // a long text keeps its head & a digest of the whole, so a mismatch line stays under the 4,096 bytes a pipe takes whole
 const cut = text => text.length > 80 ? text.slice(0, 60) + '~' + sha(text).slice(0, 16) : text
@@ -137,11 +134,9 @@ export async function createObserveEngine ({persistent = false, maxWarmPages = 2
   // mismatch line printed before the kill
   for (const stream of [process.stdout, process.stderr]) stream._handle?.setBlocking?.(true)
   const channel = process.env.OBSERVE_BROWSER_CHANNEL || undefined
-  const glBackend = process.env.OBSERVE_GL_BACKEND || 'swiftshader'
-  if (!GL_ARGS[glBackend]) throw new Error('OBSERVE_GL_BACKEND must be swiftshader or gl-egl, not ' + glBackend)
-  // drain queued stamp commands between software simulation windows
-  const glSync = process.env.OBSERVE_GL_SYNC || (glBackend === 'swiftshader' ? 'flush' : 'off')
-  if (!GL_SYNC_MODES.has(glSync)) throw new Error('OBSERVE_GL_SYNC must be off, flush or finish, not ' + glSync)
+  // share gl & renderer env fingerprint w/ gate checkpoints so renderer changes invalidate trace caches too
+  const renderer = readRendererFingerprint(process.env)
+  const {glBackend, glArgs, glSync, rendererEnv} = renderer
 
   // bundle observer-browser.mjs & probe toolkit identity once per engine (hoisted out of every comparison!)
   const bundled = await build({
@@ -151,7 +146,7 @@ export async function createObserveEngine ({persistent = false, maxWarmPages = 2
   })
   const extensionFiles = await extensionResources()
   const pageJs = bundled.outputFiles[0].contents
-  // * include host capture engine bytes & gl settings so host capture/guard changes invalidate stale cached captures
+  // * include host capture engine bytes & renderer fingerprint so host capture/env changes invalidate cached captures
   const hostEngineSha = sha(await readFile(fileURLToPath(import.meta.url)))
   const observerIdentity = sha(JSON.stringify({
     captureVersion: OBSERVER_CAPTURE_VERSION,
@@ -160,8 +155,9 @@ export async function createObserveEngine ({persistent = false, maxWarmPages = 2
     html: sha(HTML),
     extensions: extensionFiles.map(({route, bytes}) => [route, sha(bytes)]),
     gl: glBackend,
-    glArgs: GL_ARGS[glBackend],
+    glArgs,
     glSync,
+    rendererEnv,
   }))
   const toolkitId = await toolkitIdentity()
   const slotManager = createSlotManager()
@@ -226,7 +222,7 @@ export async function createObserveEngine ({persistent = false, maxWarmPages = 2
           await new Promise((done, fail) => server.once('error', fail).listen(0, '127.0.0.1', done))
           origin = `http://127.0.0.1:${server.address().port}/`
         }
-        const launched = await chromium.launch({headless: true, channel, args: GL_ARGS[glBackend]})
+        const launched = await launchBrowser(chromium, {headless: true, channel, args: glArgs})
         browser = launched
         browserLaunchSeq++
         browserPid = typeof launched.process === 'function' ? launched.process()?.pid ?? null : null
@@ -553,6 +549,7 @@ export async function createObserveEngine ({persistent = false, maxWarmPages = 2
         if (!entry?.key || entry.digest !== sha(exactJson([entry.trace, entry.storage]))) continue
         if (entry.key.version !== side.key.version || entry.key.archive !== side.key.archive || entry.key.clock !== side.key.clock ||
             entry.key.tape !== side.key.tape || entry.key.observer !== side.key.observer ||
+            !sameRendererFingerprint(entry.key.renderer, side.key.renderer) ||
             exactJson(entry.key.storage) !== exactJson(side.key.storage) ||
             exactJson(entry.key.toolkit) !== exactJson(side.key.toolkit) ||
             exactJson(entry.key.browser) !== exactJson(side.key.browser) ||
@@ -615,7 +612,7 @@ export async function createObserveEngine ({persistent = false, maxWarmPages = 2
     activeRuns++
 
     try {
-      const identity = {browser: {channel: channel ?? 'chromium', version: await probeBrowserVersion(Boolean(traceCache), onStderr)}, toolkit: toolkitId}
+      const identity = {browser: {channel: channel ?? 'chromium', version: await probeBrowserVersion(Boolean(traceCache), onStderr)}, renderer, toolkit: toolkitId}
       const metas = await Promise.all(subjects.map(archiveMeta))
       const clocks = metas.map(m => m.clock)
       if (('refresh' in args || 'jitter' in args) && !clocks.includes('tick')) throw new Error('--refresh and --jitter need a display-rate archive')
@@ -642,6 +639,7 @@ export async function createObserveEngine ({persistent = false, maxWarmPages = 2
           storage: storageSeeds[i]?.values ?? null,
           scale: snapshotScale,
           observer: observerIdentity,
+          renderer,
           toolkit: identity.toolkit,
           browser: identity.browser,
           launchChannel: channel ?? null,
@@ -651,7 +649,7 @@ export async function createObserveEngine ({persistent = false, maxWarmPages = 2
       const baseKeyHashOf = (i, clock, options) => sha(JSON.stringify({
         version: TRACE_CACHE_VERSION, archive: subjects[i].sha256, clock, tape: sha(JSON.stringify(tapes[i])),
         refresh: clock === 'tick' ? options.refresh : null, jitter: clock === 'tick' ? options.jitter : null,
-        storage: storageSeeds[i]?.values ?? null, observer: observerIdentity,
+        storage: storageSeeds[i]?.values ?? null, observer: observerIdentity, renderer,
       }))
 
       sides = subjects.map((subject, i) => ({

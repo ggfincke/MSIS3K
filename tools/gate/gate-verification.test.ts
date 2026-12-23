@@ -75,6 +75,28 @@ const tools=resolve(dirname(fileURLToPath(import.meta.url)),'..')
 const LINKED=['verify/entry.ts','gate/gate-verification.ts','gate/gate-policy.mjs','replay/observe-core.mjs','core/toolkit-root.mjs','core/engine.mjs','core/limits.mjs','core/archives.mjs','replay/tape.mjs']
 const STATE="import {existsSync,readFileSync} from 'node:fs'\nconst state=()=>JSON.parse(readFileSync(new URL('../../state.json',import.meta.url),'utf8'))\n"
 const STUBS:Record<string,string>={
+  'gate/archive-reuse.ts':`import {certificationProblem} from './gate-verification.ts'
+import * as rules from '../certify/certification-profile.mjs'
+import {readIdentity} from '../core/toolkit.mjs'
+import {readPointer} from '../core/archives.mjs'
+import {zoneBuildRunId} from '../build/build-inputs.mjs'
+export async function inspectBuild(zone, ids) {
+  const run = await zoneBuildRunId(zone)
+  const missing = []
+  for (const id of ids) {
+    const pick = await readPointer(new URL('../../zones/'+zone,import.meta.url).pathname,id).catch(()=>null)
+    if (pick?.pointer.buildRunId !== run || pick.pointer.zones?.some(entry=>entry.source)) missing.push(id)
+  }
+  const file = new URL('../../zones/'+zone+'/evidence/latest-certification.json',import.meta.url)
+  const bytes = await import('node:fs/promises').then(fs=>fs.readFile(file)).catch(()=>null)
+  const certified = bytes && !missing.length && !await certificationClosureProblem(zone,JSON.parse(bytes),bytes)
+  return {missing,kept:missing.length ? null : run,certified}
+}
+export async function certificationClosureProblem(zone, latest, bytes) {
+  return certificationProblem({zoneRoot:new URL('../../zones/'+zone,import.meta.url).pathname,
+    names:['latest-build.json'],latest,bytes,liveToolkit:await readIdentity()}, rules)
+}
+`,
   'core/toolkit.mjs':STATE+'export const checkToolkitDistribution=async()=>({})\nexport const readIdentity=async()=>state().toolkit\n',
   'build/build-inputs.mjs':STATE+'export const zoneBuildRunId=async(zone)=>(state().zoneRuns?.[zone]??state().runId)+"-"+state().toolkit.head\n',
   'certify/certification-profile.mjs':STATE+"export const certificationPolicyHash=async()=>'policy'\nexport const checkCertificationReceipt=async()=>null\nexport const profileReplaysMatch=async()=>state().replays\n",

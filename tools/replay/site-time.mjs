@@ -1,6 +1,7 @@
 // tools/replay/site-time.mjs
 // time an archive's steps & frames on scratch.mit.edu's own player under an observe tape & save canvas frames at chosen ticks
 
+import {launchBrowser} from '../verify/browser.ts'
 import '../verify/entry.ts'
 import {readFile, writeFile, mkdir} from 'node:fs/promises'
 import {createRequire} from 'node:module'
@@ -52,7 +53,7 @@ const FINISH_EVERY = 30
 
 // headed, w/ the background throttles off: a hidden or throttled page reports bogus step times
 const channel = process.env.OBSERVE_BROWSER_CHANNEL ?? 'chrome'
-const browser = await chromium.launch({headless: false, channel, args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--window-size=1100,800']})
+const browser = await launchBrowser(chromium, {headless: false, channel, args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--window-size=1100,800']})
 try {
   const page = await browser.newPage({viewport: {width: 1060, height: 740}})
   await page.goto(project, {waitUntil: 'domcontentloaded'})

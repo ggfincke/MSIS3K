@@ -39,7 +39,6 @@ jobs:
         (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
       )
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -117,6 +116,9 @@ jobs:
       - name: Run asset unit tests
         run: uv run --no-project python -B -m unittest discover -s tools/assets
 
+      - name: Test workload limits with synthetic fixtures
+        run: uv run --no-project python -B -m unittest discover -s tools/verify
+
   tooling:
     name: Tooling checks
     if: >-
@@ -132,7 +134,6 @@ jobs:
         (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
       )
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
     permissions:
       contents: read
     env:
@@ -211,7 +212,6 @@ jobs:
       - tooling
     if: always() && github.repository == 'ggfincke/MSIS3K' && github.event.repository.private == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
     permissions: {}
     steps:
       - name: Verify required checks succeeded

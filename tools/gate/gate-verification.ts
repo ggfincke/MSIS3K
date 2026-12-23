@@ -120,7 +120,7 @@ export async function runSequential(steps:ReadonlyArray<GateTask>) {
 
 function normalizeTaskItem(item:GateTaskItem,order:number) {
   if(typeof item==='function')return [{priority:0,weight:1,order,run:item}]
-  if(Array.isArray(item))return item.length?[{priority:0,weight:item.length,order,run:item.length===1?item[0]:()=>runSequential(item)}]:[]
+  if(!('steps' in item))return item.length?[{priority:0,weight:item.length,order,run:item.length===1?item[0]:()=>runSequential(item)}]:[]
   const {priority=0,steps}=item
   if(typeof steps==='function')return [{priority,weight:item.weight??1,order,run:steps}]
   return steps.length?[{priority,weight:item.weight??steps.length,order,run:steps.length===1?steps[0]:()=>runSequential(steps)}]:[]

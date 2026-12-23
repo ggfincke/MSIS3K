@@ -40,15 +40,20 @@ Run these from the repository root with `SA3_TOOLKIT` set. A fresh checkout repo
 ```sh
 npm test
 uv run --no-project python -B -m unittest discover -s tools/assets
+uv run --no-project python -B -m unittest discover -s tools/verify
 npm run typecheck
 npm run assets:status
 npm run verify:plan
+npm run verify:plan -- --tier integrated --repairs
+npm run verify:player -- --list
+npm run verify:scratch -- --list
 ```
 
 - `npm test` and `npm run test:public` run the public unit suite using synthetic fixtures.
 - `npm run typecheck` checks a selected strict subset of modules in `tools/` and `web/`.
 - `npm run assets:status` reports missing private inputs and toolkit availability; add `-- --verbose` for exact paths or `-- --json` for machine-readable output.
 - `npm run verify:plan` inspects the verification profile and tape plan without running private builds.
+- `--list` describes browser cases and their required inputs without starting a browser. The coordinator tests use simulated Linux resource controls.
 
 ## Reviewed changes
 
@@ -70,7 +75,11 @@ npm run assets:verify -- --zone hydrocity
 
 Omit both source flags to restore from a verified local cache with `MSIS3_ASSETS` unset. Select `--zone compact` for all ten groups. Use a fresh directory to switch versions. An existing file with different bytes blocks installation. Preserve your changes before retrying. Compilation never fetches inputs. The separately pinned TurboWarp scripts use `uv run --no-project python tools/assets/extensions.py install --from DIRECTORY`.
 
-Use `npm run test:private` or `npm run verify:focused` only on a trusted, fully restored checkout. Local verification uses a shared Linux systemd allocation and a ten-minute interactive budget. Review the plan before requesting integrated or release checks. Never run outside PR code with private inputs.
+Only run private checks on reviewed, fully restored source. Never run outside PR code with private inputs. `npm run test:private` requires genuine compact records and current Hydrocity and IceCap certifications, including IceCap continuation. The public default stays asset-free.
+
+Local verification shares one Linux systemd allocation. The ten-minute focused budget and the thirty-minute maximum for explicit batches include queue time. Use `npm run verify:status` to inspect the queue and `npm run verify:cancel -- PID` to cancel your job. A timeout leaves the batch incomplete. Resume it explicitly by repeating the same command with `--resume`. Completed steps are rechecked before reuse.
+
+On an authorized checkout, use an immutable baseline directory containing `working-inputs.json`, `shas.txt` and the matching archives. Preview the scope with `npm run verify:plan -- --tier release`. For one zone use `npm run verify:focused -- --zones hydrocity --pre DIR --batch hydrocity`. Integrated repair comparisons use `npm run verify:integrated -- --repairs --pre DIR --batch repairs --minutes 30`. For acceptance use `npm run verify:release -- --pre DIR --batch acceptance --minutes 30`. Expand to soak with `--soak --resume` after reviewing acceptance. Real browser scenarios and played saves require separate local runs.
 
 ## Players
 

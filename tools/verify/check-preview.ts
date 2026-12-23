@@ -3,7 +3,9 @@
 
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
-import {readFileSync} from 'node:fs'
+import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 
 const env = {...process.env, SA3_TOOLKIT: '/unavailable-toolkit', UV_OFFLINE: '1'}
 const status = spawnSync('uv', ['run','--no-project','python','-B','tools/assets/library.py',
@@ -20,8 +22,36 @@ for (const [key, errors] of Object.entries(report.issues)) {
   assert.deepEqual(Object.keys(errors as object), paths)
   assert.ok(Object.values(errors as object).every(reason => reason === 'missing'))
 }
-const build = spawnSync(process.execPath, ['tools/build/build.mjs','--zone','hydrocity'],
-  {encoding:'utf8', env, timeout:30000})
-assert.equal(build.status, 2, build.stderr)
-assert.match(build.stdout, /zones\/hydrocity.*missing/)
+function run(args: string[], expected: number) {
+  const result = spawnSync(process.execPath, args, {encoding:'utf8', env, timeout:30000})
+  assert.equal(result.status, expected, args.join(' ') + '\n' + result.stderr)
+  return result
+}
+
+for (const suite of ['player', 'scratch']) {
+  const list = run(['tools/verify/cases.ts',suite,'--list'],0)
+  const ids = JSON.parse(list.stdout).cases.map((item: {id: string}) => item.id)
+  assert.ok(ids.length && new Set(ids).size === ids.length)
+}
+for (const args of [
+  ['tools/build/build.mjs','--zone','hydrocity'],
+  ['tools/verify/local.ts','private'],
+  ['tools/verify/run.ts','focused','--zones','hydrocity'],
+  ['tools/verify/cases.ts','scratch','--case','all'],
+]) {
+  const refused = run(args, 2)
+  assert.match(refused.stdout, /zones\/hydrocity.*missing/)
+  assert.match(refused.stdout, /Withheld source modules/)
+}
+const bare = mkdtempSync(join(tmpdir(), 'metadata-check-'))
+try {
+  // use a disposable module to test missing metadata without modifying the checkout
+  mkdirSync(join(bare,'tools/verify'),{recursive:true})
+  const launcher = join(bare,'tools/verify/entry.ts')
+  copyFileSync('tools/verify/entry.ts', launcher)
+  const probe = 'import {checkAvailable} from ' + JSON.stringify(launcher) + '; checkAvailable()'
+  assert.match(run(['--input-type=module','-e',probe], 2).stderr, /Missing asset descriptor/)
+} finally {
+  rmSync(bare,{recursive:true,force:true})
+}
 console.log('Source-only diagnostics and early refusal passed.')

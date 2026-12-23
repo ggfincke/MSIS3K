@@ -1,6 +1,7 @@
 // tools/release/release-hydrocity.ts
 // package the standalone two-act scratch archive w/ its cover, compacted block ids, upload copy & exact hashes
 
+import '../verify/entry.ts'
 import {readFile,writeFile,mkdir} from 'node:fs/promises'
 import {resolve,join} from 'node:path'
 import {createHash} from 'node:crypto'
