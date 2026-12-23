@@ -1,6 +1,7 @@
 // tools/capacity/web-load.ts
 // time exported web players from a cold start to playable, or count the frames they miss in each act
 
+import {launchServer} from '../verify/browser.ts'
 import '../verify/entry.ts'
 import {execFile, spawn, type ChildProcess} from 'node:child_process'
 import {once} from 'node:events'
@@ -290,7 +291,7 @@ function watchPage(page: any, origins: string[]) {
 async function openSession(options: Options): Promise<Session> {
   const {chromium} = createRequire(join(toolkit, 'package.json'))('playwright')
   const {headed} = options
-  const server = await chromium.launchServer({headless: !headed, args: headed ? HEADED_ARGS : SOFTWARE_ARGS})
+  const server = await launchServer(chromium, {headless: !headed, args: headed ? HEADED_ARGS : SOFTWARE_ARGS})
   try {
     const browser = await chromium.connect(server.wsEndpoint())
     const page = await browser.newPage({viewport: headed ? {width: 1920, height: 1080} : {width: 1280, height: 720}})

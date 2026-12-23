@@ -8,6 +8,7 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+from argparse import Namespace
 from unittest.mock import patch
 
 from tools.assets import catalog, library
@@ -169,6 +170,29 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(library.manifest(lock, indexes), doc)
         with self.assertRaisesRegex(ValueError, 'Corrupt'):
             library.manifest(dict(lock, manifest='0' * 64), indexes, self.source)
+
+    def test_release_preflight_rehashes_even_when_receipt_matches(self):
+        name = 'assets/sample.bin'
+        self.bundle('shared', {name: b'abc'})
+        self.restore()
+        # simulate a stale trusted stamp with matching length but incorrect content
+        path = self.root / name
+        path.write_bytes(b'xyz')
+        pin = 'c' * 64
+        cache = self.root / 'cache'
+        (cache / (pin + '.json')).touch()
+        (cache / (pin + '.installed.json')).write_text(json.dumps({name: library.fingerprint(path)}))
+        for file in ('withheld', 'quarantined', 'dependencies'):
+            target = self.root / 'tools/assets' / (file + '.txt')
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.touch()
+        args = Namespace(zone=None, action='preflight', full=False)
+        descriptor = ({'manifest': pin}, {'shared': [name]})
+        with patch.object(catalog, 'descriptor', return_value=descriptor), \
+                patch.object(library, 'manifest', return_value=self.doc), patch.object(library, 'report'):
+            self.assertEqual(library.run(args), 0)
+            args.full = True
+            self.assertEqual(library.run(args), 2)
 
     def test_rejects_active_data(self):
         for raw in ('<script/>', '<use href="https://example.invalid/x"/>', '<path onload="x"/>'):

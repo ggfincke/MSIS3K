@@ -1,6 +1,7 @@
 // tools/compact/compact-scratch-upload.ts
 // shorten a scratch archive's internal ids through the toolkit, losslessly, and measure the json scratch's editor would save against the site cap
 
+import '../verify/entry.ts'
 import {readFile,writeFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {ir,media,sha} from '../core/toolkit.mjs'

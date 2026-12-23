@@ -2,6 +2,7 @@
 // gate a change lane by lane: every archive players get against a frozen baseline, or freeze the current working inputs
 
 import '../verify/entry.ts'
+import {readFileSync, writeFileSync, renameSync} from 'node:fs'
 import {spawn, execFileSync} from 'node:child_process'
 import {createInterface} from 'node:readline'
 import {readFile, writeFile, appendFile, mkdir, readdir, link, access, rename} from 'node:fs/promises'
@@ -16,7 +17,7 @@ import {ARCHIVE_LIMITS} from '../core/limits.mjs'
 import {archiveId, ownedPath, pointerName, readPointer, receiptRoot} from '../core/archives.mjs'
 import {OBSERVE_OUT_VERSION, OBSERVE_CRASH_EXIT, OBSERVE_SLOT_WAIT, OBSERVE_SLOT_TAKEN, OBSERVE_MISMATCH} from '../replay/tape.mjs'
 import {mixedWebglRecoveryPlan, OBSERVE_CRASH_PREFIX, parseObserveCrashInfo} from '../replay/observe-core.mjs'
-import {countOutcome, emptyOutcome, isSmokeTape, observedDigestProblem, certificationProblem as coveringProblem, structuralRequired, lateProblem, structuralVerdict, copyVerified, runTaskPool} from './gate-verification.ts'
+import {countOutcome, emptyOutcome, isSmokeTape, observedDigestProblem, structuralRequired, lateProblem, structuralVerdict, copyVerified, runTaskPool} from './gate-verification.ts'
 import {bindZonesReceipt, bindCompareMap, MAX_DIFFERENCES, POLICY_DEFAULTS, POLICY_KEYS, PolicyCheck, comparisonLimit, hasDesignedChecks, applyCombinedExpectations, assertionProblem, waterPolicyRefusal, designedRefusal, designedListRefusal, zipEntries, isSonicOnlyTape, projectSonicOnlyTape} from './gate-policy.mjs'
 
 // usage: --freeze DIR builds & certifies every archive of each zone from its working inputs into a baseline; --label NAME runs the lanes
@@ -74,7 +75,7 @@ const zoneDirs = (await readdir(join(root, 'zones'), {withFileTypes: true})).fil
 const manifestOf = async zone => JSON.parse(await readFile(join(root, 'zones', zone, 'manifest.json'), 'utf8'))
 const multiNames = new Set((await Promise.all(zoneDirs.map(async zone => (await manifestOf(zone)).zones ? [zone] : []))).flat())
 const allZones = zoneDirs.filter(zone => !multiNames.has(zone))
-const zones = list(args.zones) ?? allZones
+const zones = list(args.zones) ?? (args.freeze ? zoneDirs.sort() : allZones)
 for (const zone of zones) if (!zoneDirs.includes(zone)) throw new Error('Unknown zone ' + zone)
 const baseManifests = Object.fromEntries(await Promise.all(zones.map(async zone => [zone, await manifestOf(zone)])))
 const multis = zones.filter(zone => multiNames.has(zone))
@@ -222,8 +223,8 @@ async function readOutput (result, json, digests, tracesMode = 'none') {
 // no shas.txt line throws an error marked absent (the folder predates the profile); other failures are unmarked
 async function pick (source, zone, id) {
   if (source === 'latest') {
-    const {pointer, path} = await readPointer(join(root, 'zones', zone), id)
-    return {path, sha256: pointer.sha256, runId: pointer.buildRunId, zones: pointer.zones, zonesReceiptSha256: pointer.zonesReceiptSha256, id}
+    const {pointer, pointerSha256, path} = await readPointer(join(root, 'zones', zone), id)
+    return {path, pointerSha256, sha256: pointer.sha256, runId: pointer.buildRunId, zones: pointer.zones, zonesReceiptSha256: pointer.zonesReceiptSha256, id}
   }
   const dir = await access(join(source, 'archives')).then(() => join(source, 'archives'), () => source)
   const pattern = new RegExp('^' + zone + '-' + id + '-([0-9a-f]{12})\\.sb3$')
@@ -233,87 +234,98 @@ async function pick (source, zone, id) {
   const path = join(dir, names[0]), sha256 = sha(await readFile(path))
   if (!sha256.startsWith(pattern.exec(names[0])[1])) throw new Error(path + ' does not hash to its name')
   const recorded = shas.find(([, name]) => name === names[0])?.[0]
-  if (recorded !== undefined && recorded !== sha256) throw new Error(path + ' differs from ' + join(source, 'shas.txt'))
+  if ((shas.length || recorded !== undefined) && recorded !== sha256) throw new Error(path + ' differs from ' + join(source, 'shas.txt'))
   return {path, sha256, id}
 }
 
-// build a zone (one build run, so every pointer shares its run id), then certify it; certify keeps or restores its own
-// structural export & leaves older ones alone
+// build missing profiles individually sequentially, then certify per zone only when all profiles are complete;
+// icecap certifies with --continuation the first time and reuses only with full valid receipt closure
 async function buildZone (zone, logs, ids) {
-  const flags = ids.flatMap(id => ['--archive', id])
-  const built = await run(['tools/build/build.mjs', '--zone', zone, ...flags], join(logs, 'build-' + zone + '.log'))
-  return built.code === 0 ? null : 'build ' + zone + ' FAILED: ' + failure(built)
+  for (const id of ids) {
+    const built = await run(['tools/build/build.mjs', '--zone', zone, '--archive', id], join(logs, 'build-' + zone + '-' + id + '.log'))
+    if (built.code !== 0) return 'build ' + zone + ' (' + id + ') FAILED: ' + failure(built)
+  }
+  return null
 }
 async function certifyZone (zone, logs) {
-  const certified = await run(['tools/certify/certify.mjs', '--zone', zone], join(logs, 'certify-' + zone + '.log'))
+  const {certifyArgs} = await import('./archive-reuse.ts')
+  const certified = await run(certifyArgs(zone), join(logs, 'certify-' + zone + '.log'))
   return certified.code === 0 ? null : 'certify ' + zone + ' FAILED: ' + failure(certified)
 }
-// each picked archive's structural evidence: the zone's latest certification must be certified, from the archives' build
-// run, & hold a verified final record (tools/certify/verify-final.ts) naming the archive's exact bytes; a skipped certify counts
-// only when its owned receipt still covers them under the toolkit live now (read afresh, never the process's cached one)
+// each picked archive's structural evidence: full receipt closure, structural export digest, live toolkit &
+// continuation where required (icecap), verified via tools/gate/archive-reuse.ts
 async function certificationProblem (zone, latest, bytes) {
-  const rules = await import('../certify/certification-profile.mjs'), {readIdentity} = await import('../core/toolkit.mjs')
-  return coveringProblem({zoneRoot: join(root, 'zones', zone), names: idsOf(zone).map(pointerName).sort(), latest, bytes, liveToolkit: await readIdentity()}, rules)
+  const {certificationClosureProblem} = await import('./archive-reuse.ts')
+  return certificationClosureProblem(zone, latest, bytes)
 }
 
 async function structuralOf (zone, picked) {
   const bytes = await readFile(join(root, 'zones', zone, 'evidence', 'latest-certification.json')).catch(() => null)
-  const latest = bytes && JSON.parse(bytes)
+  let latest = null, parseProblem = null
+  if (bytes) {
+    try { latest = JSON.parse(bytes.toString('utf8')) }
+    catch (error) { parseProblem = 'cannot verify certification: ' + error.message }
+  }
   const stale = latest?.status === 'structurally-certified'
     ? await certificationProblem(zone, latest, bytes).catch(error => 'cannot verify certification: ' + error.message)
     : null
   return Object.fromEntries(Object.entries(picked).map(([id, archive]) => {
     const record = latest?.profileVerification?.[id], cut = value => String(value).slice(0, 12)
-    const problem = !latest ? 'no certification receipt' : latest.status !== 'structurally-certified' ? 'latest certification ' + latest.status
+    const problem = parseProblem ?? (!latest ? 'no certification receipt' : latest.status !== 'structurally-certified' ? 'latest certification ' + latest.status
       : stale ?? (latest.buildRunId !== archive.runId ? 'certified run ' + cut(latest.buildRunId) + ', archive run ' + cut(archive.runId)
       : !record ? 'no final verification record' : record.status !== 'verified' ? 'final verification ' + record.status
-      : record.finalSha256 !== archive.sha256 ? 'certified ' + cut(record.finalSha256) + ', not this archive' : null)
-    return [id, problem ? {problem} : {receipt: join(latest.runRoot, 'receipt.json'), finalSha256: record.finalSha256, compiledSha256: record.compiledSha256, graph: record.graph?.counts ?? null, static: record.static?.counts ?? null}]
+      : record.finalSha256 !== archive.sha256 ? 'certified ' + cut(record.finalSha256) + ', not this archive' : null))
+    return [id, problem ? {problem} : {receipt: join(latest.runRoot, 'receipt.json'), receiptSha256: sha(bytes), finalSha256: record.finalSha256, compiledSha256: record.compiledSha256, graph: record.graph?.counts ?? null, static: record.static?.counts ?? null}]
   }))
 }
 const structuralLine = entry => entry.problem ?? 'structurally certified, final ' + entry.finalSha256.slice(0, 12) + ' compiled ' + entry.compiledSha256.slice(0, 12) + ', static ' + (entry.static ? entry.static.warning + ' warnings ' + entry.static.info + ' info' : 'not counted')
 
-// a zone whose every build pointer already carries the run id a build would stamp now (tools/build/build-inputs.mjs
-// zoneBuildRunId) keeps its archives; a missing or unreadable pointer, a --replicate build's or a run id the closure
-// walk cannot compute (the build then fails w/ the reason) rebuilds
+// incremental per-profile plan validated by hashes, generated/source manifests, compile evidence & compare maps;
+// raw pin and input closure errors propagate instead of being swallowed
 async function buildPlan(zone, ids) {
-  const {zoneBuildRunId} = await import('../build/build-inputs.mjs')
-  const runId = await zoneBuildRunId(zone)
-  const missing = []
-  for (const id of ids) {
-    const picked = await readPointer(join(root,'zones',zone), id).catch(() => null)
-    if (!picked || picked.pointer.buildRunId !== runId || picked.pointer.zones?.some(entry => entry.source))
-      missing.push(id)
-  }
-  return {missing, kept: missing.length ? null : runId}
+  const {inspectBuild} = await import('./archive-reuse.ts')
+  return inspectBuild(zone, ids)
 }
 
 async function freshRun(zone, ids = idsOf(zone)) {
-  try { return (await buildPlan(zone, ids)).kept } catch { return null }
+  return (await buildPlan(zone, ids)).kept
 }
 
-// recheck the owned receipt and every final hash before reusing a certification
+// recheck full receipt closure, structural export digest & continuation requirement before reusing certification
 async function covered(zone, kept) {
   if (!kept) return false
-  const entries = await Promise.all(idsOf(zone).map(async id => {
-    const {pointer} = await readPointer(join(root, 'zones', zone), id)
-    return [id, {runId: pointer.buildRunId, sha256: pointer.sha256}]
-  }))
-  const records = await structuralOf(zone, Object.fromEntries(entries))
-  return entries.every(([id]) => records[id]?.receipt)
+  const inspected = await buildPlan(zone, idsOf(zone))
+  return inspected.missing.length === 0 && inspected.kept === kept && inspected.certified
 }
 
-// builds and certification share one memory allocation, including on resume
+// builds and certification share one memory allocation, including on resume; certify per zone only when all profiles complete
 async function buildZones (names, logs) {
   const order = [...names.filter(zone => multiNames.has(zone)), ...names.filter(zone => !multiNames.has(zone))]
   const results = {}, seconds = since => Math.round((Date.now() - since) / 1000)
   for (const zone of order) {
     const started = Date.now(), ids = idsOf(zone)
-    const {kept, missing} = await buildPlan(zone, ids).catch(() => ({kept: null, missing: ids}))
-    const failure = kept ? null : await buildZone(zone, logs, missing), build = seconds(started)
-    if (failure) { results[zone] = {failed: failure, build}; continue }
-    const at = Date.now(), reused = await covered(zone, kept).catch(() => false)
-    const failed = reused ? null : await certifyZone(zone, logs).catch(error => 'certify ' + zone + ' FAILED: ' + error.message)
+    let plan
+    try { plan = await buildPlan(zone, ids) }
+    catch (error) { results[zone] = {failed: 'build ' + zone + ' FAILED: ' + error.message, build: seconds(started)}; continue }
+    const {kept, missing, certified} = plan
+    const buildFailure = missing.length ? await buildZone(zone, logs, missing) : null, build = seconds(started)
+    if (buildFailure) { results[zone] = {failed: buildFailure, build}; continue }
+    if (missing.length) {
+      let post
+      try { post = await buildPlan(zone, ids) }
+      catch (error) { results[zone] = {failed: 'build ' + zone + ' FAILED: ' + error.message, build}; continue }
+      if (post.missing.length || !post.kept) {
+        results[zone] = {failed: 'build ' + zone + ' INCOMPLETE: missing or invalid ' + post.missing.join(', '), build}
+        continue
+      }
+    }
+    const at = Date.now(), reused = missing.length === 0 && certified
+    let failed = reused ? null : await certifyZone(zone, logs).catch(error => 'certify ' + zone + ' FAILED: ' + error.message)
+    if (!failed && !reused) {
+      const postCert = await buildPlan(zone, ids).catch(error => ({error}))
+      if (postCert.error) failed = 'certify ' + zone + ' FAILED: ' + postCert.error.message
+      else if (postCert.missing.length || !postCert.kept || !postCert.certified) failed = 'certify ' + zone + ' FAILED: certification receipt closure incomplete'
+    }
     results[zone] = {failed, kept, build, certify: seconds(at), reused}
   }
   return results
@@ -321,38 +333,15 @@ async function buildZones (names, logs) {
 const timing = ({kept, build, certify, reused}) => (kept ? 'build skipped, pointers at run ' + kept.slice(0, 12) : 'build ' + build + ' s') + (reused ? ', certification verified from receipt' : certify === undefined ? '' : ', certify ' + certify + ' s')
 
 if (args.freeze) {
-  const dir = resolve(args.freeze)
+  const {freezeBaseline} = await import('./archive-reuse.ts')
   const git = (...argv) => execFileSync('git', argv, {cwd: root, encoding: 'utf8'}).trimEnd()
-  const source = {source: 'working-tree', head: git('rev-parse', 'HEAD'), dirty: Boolean(git('status', '--porcelain'))}
-  if (await access(join(dir, 'shas.txt')).then(() => true, () => false)) throw new Error(join(dir, 'shas.txt') + ' exists; a baseline is frozen once')
-  await mkdir(join(dir, 'archives'), {recursive: true})
-  const artifacts = [], shas = [], started = Date.now(), results = await buildZones(zones, dir)
-  for (const zone of zones) if (results[zone].failed) console.error(results[zone].failed + ' (' + timing(results[zone]) + ')')
-  if (zones.some(zone => results[zone].failed)) process.exit(1)
-  // * a frozen archive must be the exact bytes its zone's certification verified; none is copied until all are
-  const picks = {}, uncertified = []
-  for (const zone of zones) {
-    picks[zone] = {}
-    for (const id of idsOf(zone)) picks[zone][id] = await pick('latest', zone, id)
-    const structural = await structuralOf(zone, picks[zone])
-    for (const id of idsOf(zone)) if (structural[id].problem) uncertified.push(zone + '-' + id + ': ' + structural[id].problem); else picks[zone][id].certification = structural[id]
+  try {
+    await freezeBaseline({dir: resolve(args.freeze), root, zones, requiredZones: [...zoneDirs].sort(), idsOf, buildZones, pick, structuralOf, timing, git})
+    process.exit(0)
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error))
+    process.exit(1)
   }
-  for (const line of uncertified) console.error('NOT CERTIFIED ' + line)
-  if (uncertified.length) process.exit(1)
-  for (const zone of zones) {
-    console.log('built & certified ' + zone + ' (' + timing(results[zone]) + ')')
-    for (const id of idsOf(zone)) {
-      const {path, sha256, runId, certification} = picks[zone][id]
-      artifacts.push({zone, id, file: basename(path), sha256, buildRunId: runId, certification})
-      // * a copy that does not hash to the certified pick throws before shas.txt marks the baseline complete
-      await copyVerified(path, join(dir, 'archives', basename(path)), sha256)
-      shas.push(sha256 + '  ' + basename(path))
-    }
-  }
-  await writeFile(join(dir, 'working-inputs.json'), JSON.stringify({...source, artifacts}, null, 2) + '\n')
-  await writeFile(join(dir, 'shas.txt'), shas.sort((a, b) => a.slice(66) < b.slice(66) ? -1 : 1).join('\n') + '\n')
-  console.log(shas.length + ' archives frozen in ' + dir + ' in ' + Math.round((Date.now() - started) / 1000) + ' s')
-  process.exit(0)
 }
 
 // a zone's tapes (probe tapes are one-off, gate.json is the policy)
@@ -429,6 +418,48 @@ retryLog = summary
 await note('gate ' + args.label + ': ' + JSON.stringify({...args, lanes, zones, jobs, pre, new: newSource, out: runDir, patterns: Object.fromEntries(zones.map(zone => [zone, patternOf(zone)])), ignoreKind: userKinds.join(','), snapshot: SNAPSHOT_EVERY, tieMargin: TIE_MARGIN, tieShare: TIE_SHARE, tieRun: TIE_RUN}))
 for (const line of policyWarnings) await note(line)
 
+const deadlineRaw = process.env.MSIS3_DEADLINE_MS
+const deadlineMs = deadlineRaw === undefined || deadlineRaw === '' ? null : Number(deadlineRaw)
+if (deadlineMs !== null && (!Number.isFinite(deadlineMs) || deadlineMs <= 0)) {
+  throw new Error('MSIS3_DEADLINE_MS must be a positive epoch timestamp in milliseconds')
+}
+let deadlineHit = false
+const deadlineReached = () => {
+  if (deadlineMs !== null && Date.now() >= deadlineMs) deadlineHit = true
+  return deadlineHit
+}
+
+const repairReview = process.env.MSIS3_REPAIR_REVIEW === '1'
+const checkpointDir = process.env.MSIS3_CHECKPOINT_DIR || ''
+let checkpoints = null, cpMod = null
+const fileHashCache = new Map()
+const fileHashOf = path => {
+  if (!fileHashCache.has(path)) fileHashCache.set(path, readFile(path).then(bytes => sha(bytes)))
+  return fileHashCache.get(path)
+}
+const policyDigestCache = new Map()
+const policyDigestOf = zone => {
+  if (!policyDigestCache.has(zone)) {
+    policyDigestCache.set(zone, sha(cpMod.canonicalJson({present: !unpoliced.has(zone), policy: policies[zone]})))
+  }
+  return policyDigestCache.get(zone)
+}
+if (checkpointDir) {
+  cpMod = await import('./checkpoints.ts')
+  const {readIdentity} = await import('../core/toolkit.mjs')
+  const envIdentity = await cpMod.buildEnvironmentIdentity({rootDir: root, toolkitDir: toolkit, toolkit: await readIdentity()})
+  const resumeEnabled = process.env.MSIS3_RESUME === '1' && (args['trace-cache'] !== 'off' || repairReview)
+  checkpoints = cpMod.createCheckpointStore({dir: checkpointDir, resume: resumeEnabled, label: args.label, env: envIdentity})
+  await note('checkpoints: dir ' + checkpointDir + ' | mode ' + (resumeEnabled ? 'resume' : 'save') + (process.env.MSIS3_RESUME === '1' && !resumeEnabled ? ' (reuse disabled by --trace-cache off)' : '') + ' | browser ' + envIdentity.browser.version + ' (' + envIdentity.browser.glBackend + '/' + envIdentity.browser.glSync + ')')
+}
+
+async function stopBeforeWorkForDeadline () {
+  await note('DEADLINE reached (MSIS3_DEADLINE_MS=' + deadlineMs + '); stopping cleanly before comparisons')
+  await writeFile(join(runDir, 'verification.json'), JSON.stringify({}, null, 2) + '\n')
+  await note('gate ' + args.label + ': ' + (failures ? 'FAIL (' + failures + ' failures, stopped at deadline)' : 'STOPPED (deadline)') + ' | ' + runDir)
+  process.exit(failures ? 1 : 124)
+}
+
 // L8 first, so the other lanes read the archives it builds when --new is latest: the very picks it checked (selections,
 // a failed pick kept as its error), never a second read of the pointers
 if (args['build-focused']) {
@@ -436,10 +467,12 @@ if (args['build-focused']) {
     throw new Error('Focused rebuild requires one zone and only lane 1')
   const zone = zones[0]
   if (!await freshRun(zone, ['turbowarp'])) {
+    if (deadlineReached()) await stopBeforeWorkForDeadline()
     const failed = await buildZone(zone, runDir, ['turbowarp'])
     if (failed) throw new Error(failed)
   }
 }
+if (lanes.includes(8) && deadlineReached()) await stopBeforeWorkForDeadline()
 const zoneBuilds = lanes.includes(8) ? await buildZones(zones, runDir) : {}, selections = {}
 if (lanes.includes(8)) for (const zone of zones) {
   if (zoneBuilds[zone].failed) { await note('L8 ' + zoneBuilds[zone].failed + ' (' + timing(zoneBuilds[zone]) + ')', true); continue }
@@ -563,7 +596,9 @@ async function waterShotRefusal (shot, vars, {water, PNG}, spec) {
   const line = -Number(vars.s3k_water_visual_y), levels = restingLevels(water, act).toSorted((a, b) => a - b)
   if (!levels.some((level, i) => i && levels[i - 1] < line && line < level)) return 'tick ' + shot.tick + ' water line ' + line + ' rests'
   const dump = join(runDir, 'dump-' + spec.stem + '-' + shot.tick)
+  if (deadlineReached()) return {deadline: true}
   const dumpResult = await observe({...spec, stem: 'dump-' + spec.stem + '-' + shot.tick, extra: [...spec.extra ?? [], '--snapshot-dump', String(shot.tick)]})
+  if (dumpResult.deadline) return {deadline: true}
   if (dumpResult.error) return dumpResult.error
   const [a, b] = await Promise.all(['a', 'b'].map(async side => PNG.sync.read(await readFile(dump + '.json.' + side + '-' + shot.tick + '.png'))))
   const box = differingBox(a, b)
@@ -706,20 +741,25 @@ async function createObservePool (limit) {
   }
 
   function runAttempt (argv, log, shas, {fresh = false} = {}) {
+    if (deadlineReached()) {
+      return Promise.resolve({code: null, signal: null, timedOut: false, deadline: true, stdout: '', output: 'stopped by MSIS3_DEADLINE_MS', mismatches: []})
+    }
     return acquire(shas, {fresh}).then(worker => new Promise(done => {
       const id = nextId++
-      let timer = null, settled = false
+      let timer = null, deadlineTimer = null, settled = false
       const events = [], mismatches = []
       worker.stderr = ''
       const finish = async result => {
         if (settled) return
         settled = true
         clearTimeout(timer)
+        clearTimeout(deadlineTimer)
         timer = null
+        deadlineTimer = null
         await writeFile(log, mismatches.slice(0, 400).map(line => line + '\n').join('') + result.output)
-        if (result.timedOut || result.signal || result.code === OBSERVE_CRASH_EXIT || result.code === 2 || worker.dead) {
+        if (result.deadline || result.timedOut || result.signal || result.code === OBSERVE_CRASH_EXIT || result.code === 2 || worker.dead) {
           killWorker(worker)
-          if (waiters.length && !closed && workers.size + reserved < maxWorkers) {
+          if (!result.deadline && waiters.length && !closed && workers.size + reserved < maxWorkers) {
             const next = waiters.shift()
             next.resolve(spawnWorker())
           }
@@ -757,6 +797,16 @@ async function createObservePool (limit) {
         }, RUN_TIMEOUT_MINUTES * 60000)
       }
       worker.pending = {id, resolve: finish, pause, arm, events, mismatches}
+      if (deadlineMs !== null) {
+        deadlineTimer = setTimeout(() => {
+          if (settled || !worker.pending || worker.pending.id !== id) return
+          deadlineHit = true
+          worker.pending = null
+          killWorker(worker)
+          finish({code: null, signal: null, timedOut: false, deadline: true, stdout: '', output: 'stopped by MSIS3_DEADLINE_MS'})
+        }, Math.max(0, deadlineMs - Date.now()))
+        deadlineTimer.unref?.()
+      }
       arm()
       worker.child.stdin.write(JSON.stringify({id, argv: argv.slice(1)}) + '\n')
     }))
@@ -820,6 +870,7 @@ async function waitingTraced (options, archives) {
 
 // one observe comparison -> its json & log; returns the parsed output or an error line
 async function observe ({stem, zone, tape, tapeFile, a, b, right, designed, pattern: names = patternOf(zone), kinds = userKinds, snapshot = true, scale = 1, tracesMode = 'none', extra = []}) {
+  if (deadlineReached()) return {deadline: true}
   const refused = await waitingTraced([...passed, ...extra], [a, b]).catch(error => 'trace-sounds check failed: ' + error.message)
   if (refused) return {error: refused}
   const json = join(runDir, stem + '.json')
@@ -830,6 +881,7 @@ async function observe ({stem, zone, tape, tapeFile, a, b, right, designed, patt
     ...(snapshot ? ['--snapshot', String(SNAPSHOT_EVERY), '--snapshot-scale', String(scale), '--snapshot-tie-margin', String(TIE_MARGIN), ...passedTies] : []), '--out', json]
   const log = join(runDir, stem + '.log')
   const result = observePool ? await observePool.exec(argv, log, [a.sha256, b.sha256]) : await run(argv, log, [a.sha256, b.sha256])
+  if (result.deadline) return {deadline: true}
   try { return await readOutput(result, json, [a.sha256, b.sha256], tracesMode) } catch (error) { return {error: 'observe failed: ' + error.message} }
 }
 
@@ -864,6 +916,7 @@ function designedPart (d, designed) {
 // the line for class water32's verdict on a differing pair & whether it fails the pair
 async function waterPart (d, spec) {
   const reason = await water32(d, spec)
+  if (reason && typeof reason === 'object' && reason.deadline) return {deadline: true}
   return {line: reason ? 'water32 refused: ' + reason : 'water32 accepted', failed: Boolean(reason)}
 }
 // the end state, the names that differ & the snapshot record
@@ -895,26 +948,47 @@ async function classifyDifferences (d, spec) {
   for (const x of d.differences) { const key = x.kind + ':' + (x.kind === 'picture' || x.kind === 'render' ? String(x.a ?? x.b).split('|')[0] : x.name); by[key] = (by[key] ?? 0) + 1 }
   await appendFile(join(runDir, 'classify.txt'), spec.stem + ' | ' + Object.entries(by).map(([key, count]) => key + ' x' + count).join(' ') + '\n')
 }
+// keep both renders and the changed pixels from the same tick for owner review
+async function captureReview(spec, data) {
+  const sample = data.differences.find(row => row.kind === 'snapshot' && row.tick > 0)
+  if (!sample || spec.snapshot === false || deadlineReached()) return
+  const tick = sample.tick, stem = 'review-' + spec.stem + '-' + tick
+  const dump = await observe({...spec, stem, extra: [...spec.extra ?? [], '--snapshot-dump', String(tick)]})
+  if (dump.deadline) return
+  if (dump.error) return note(spec.name + ': paired frame capture failed ' + dump.error, true)
+  const {PNG} = createRequire(join(toolkit, 'package.json'))('pngjs')
+  const frames = ['a','b'].map(side => stem + '.json.' + side + '-' + tick + '.png')
+  const [a,b] = await Promise.all(frames.map(async file => PNG.sync.read(await readFile(join(runDir, file)))))
+  if (a.width !== b.width || a.height !== b.height) return note(spec.name + ': frame dimensions differ', true)
+  const diff = new PNG({width:a.width,height:a.height})
+  let differing = 0
+  for (let i=0;i<a.data.length;i+=4) {
+    const changed = a.data.readUInt32LE(i) !== b.data.readUInt32LE(i)
+    if (changed) differing++
+    diff.data.writeUInt32BE(changed ? 0xff455bff : 0x10141aff, i)
+  }
+  const mask = stem + '-diff.png'
+  await writeFile(join(runDir, mask), PNG.sync.write(diff), {flag:'wx'})
+  const metadata = {status:'awaiting-review',tick,scale:spec.scale ?? 1,differing,mask,
+    frames:frames.map((file,i)=>({file,side:i ? spec.right : spec.left,sha256:i ? spec.b.sha256 : spec.a.sha256})),
+    firstDifference:data.summary.firstDifference,source:spec.stem+'.json'}
+  await writeFile(join(runDir, stem+'.review.json'), JSON.stringify(metadata,null,2)+'\n', {flag:'wx'})
+  await note(spec.name + ': awaiting review of paired frames at tick ' + tick + ' (' + differing + ' pixels)', true)
+}
 // each archive under test's gated comparisons by its path: the smoke tapes' (an act's included) apart from every other
 // tape's; the observer's digests bind each pair to the selected bytes (readOutput)
-const outcomes = new Map()
+const outcomes = new Map(), reusedOutcomes = new Map()
 const recordOutcome = (spec, result) => countOutcome(outcomes, spec.a, spec.tape, result)
-// one summary line per comparison: the result, the end state, the snapshot record & ties, then both archives' shas
-async function pair (spec) {
-  const shas = ' | ' + spec.left + ' ' + short(spec.a) + ' ' + spec.right + ' ' + short(spec.b)
-  if (skipIdentical && spec.skipIfIdentical && (spec.tracesMode ?? 'none') === 'none' && spec.a.sha256 === spec.b.sha256 && !renameMap.length && !spec.designed) {
-    recordLane(spec.lane, 'skipped')
-    recordOutcome(spec, 'skipped')
-    await note(spec.name + ': skipped (same archive sha)' + shas)
-    return {summary: {identical: true, skipped: true}}
-  }
-  recordLane(spec.lane, 'executed')
-  const d = await observe(spec)
-  if (d.error) { recordOutcome(spec, 'failed'); await note(spec.name + ': ' + d.error + shas, true); return null }
+const recordReusedOutcome = spec => {
+  const entry = reusedOutcomes.get(spec.a.path) ?? {smoke: 0, gameplay: 0}
+  entry[isSmokeTape(spec.tape) ? 'smoke' : 'gameplay']++
+  reusedOutcomes.set(spec.a.path, entry)
+}
+function evaluateObservePure (d, spec, requiredExpect) {
   const s = d.summary
   const parts = [differenceLine(s)]
   let failed = !s.identical
-  const requiredExpect = await requiredExpectOf(spec)
+  let needsWater32 = false
   const assertionError = assertionProblem(s, requiredExpect)
   if (assertionError) {
     parts.push('assertions failed: ' + assertionError)
@@ -925,17 +999,135 @@ async function pair (spec) {
       parts.push(designed.line)
       failed = designed.failed
     }
-    if (failed && !spec.designed && args.class === 'water32' && spec.snapshot !== false) {
-      const water = await waterPart(d, spec)
-      parts.push(water.line)
-      failed = water.failed
-    }
+    if (failed && !spec.designed && args.class === 'water32' && spec.snapshot !== false) needsWater32 = true
   }
   const guards = guardParts(s, spec)
-  parts.push(...endParts(d), ...guards.parts)
-  recordOutcome(spec, failed || guards.failed)
-  await note(spec.name + ': ' + parts.join(' | ') + shas, failed || guards.failed)
+  return {parts, failed, guards, needsWater32}
+}
+async function observeCheckpointBaseKey (spec, requiredExpect) {
+  const hostZone = spec.hostZone ?? spec.zone
+  const input = await tapeForArchive(spec.zone, spec.tape, spec.a, spec.tapeFile ?? undefined)
+  const flags = await cpMod.canonicalizeObserveFlags({
+    extra: spec.extra ?? [],
+    passed,
+    leftTapePath: input,
+    rightIsPre: spec.right === 'pre',
+    renameMapArgs: renameMap,
+    readFileHash: fileHashOf,
+  })
+  const groups = [spec.designed].flat().flatMap(entry => entry?.targets ? [entry.targets] : [])
+  const snapshot = spec.snapshot !== false ? {
+    every: SNAPSHOT_EVERY,
+    scale: spec.scale ?? 1,
+    tieMargin: TIE_MARGIN,
+    tieNeighbours: args['tie-neighbours'] ?? null,
+    tieMatch: args['tie-match'] ?? null,
+    tieTolerance: args['tie-tolerance'] ?? null,
+    tieShare: TIE_SHARE,
+    tieRun: TIE_RUN,
+  } : null
+  return cpMod.buildObserveBaseKey({
+    env: checkpoints.env,
+    lane: spec.lane ?? null,
+    zone: spec.zone,
+    hostZone,
+    tape: spec.tape,
+    left: spec.left,
+    right: spec.right,
+    aSha256: spec.a.sha256,
+    bSha256: spec.b.sha256,
+    flags,
+    requiredExpect,
+    maxDifferences: comparisonLimit(spec.designed),
+    ignorePattern: (spec.pattern ?? patternOf(spec.zone)) ?? null,
+    ignoreKinds: spec.kinds ?? userKinds,
+    targetGroups: groups,
+    snapshot,
+    gateClass: repairReview ? 'repairs' : args.class ?? null,
+    designed: spec.designed ?? null,
+    waterPolicy: args.class === 'water32' ? (policies[spec.zone]?.water ?? null) : null,
+    zonePolicySha256: policyDigestOf(spec.zone),
+    hostPolicySha256: policyDigestOf(hostZone),
+  })
+}
+// one summary line per comparison: the result, the end state, the snapshot record & ties, then both archives' shas
+async function pair (spec) {
+  if (deadlineReached()) return {deadline: true}
+  const shas = ' | ' + spec.left + ' ' + short(spec.a) + ' ' + spec.right + ' ' + short(spec.b)
+  if (skipIdentical && spec.skipIfIdentical && (spec.tracesMode ?? 'none') === 'none' && spec.a.sha256 === spec.b.sha256 && !renameMap.length && !spec.designed) {
+    recordPair(spec, 'skipped')
+    recordOutcome(spec, 'skipped')
+    await note(spec.name + ': skipped (same archive sha)' + shas)
+    return {summary: {identical: true, skipped: true}}
+  }
+  const requiredExpect = await requiredExpectOf(spec)
+  let baseKey = null
+  if (checkpoints) {
+    const refused = await waitingTraced([...passed, ...(spec.extra ?? [])], [spec.a, spec.b]).catch(error => 'trace-sounds check failed: ' + error.message)
+    if (refused) { recordPair(spec, 'executed'); recordOutcome(spec, 'failed'); await note(spec.name + ': ' + refused + shas, true); return null }
+    baseKey = await observeCheckpointBaseKey(spec, requiredExpect)
+    let restored = null
+    try {
+      restored = await checkpoints.loadObserve({
+        baseKey,
+        neededTracesMode: spec.tracesMode ?? 'none',
+        a: spec.a,
+        b: spec.b,
+        stem: spec.stem,
+        runDir,
+        validatePayload: candidate => {
+          const ev = evaluateObservePure(candidate, spec, requiredExpect)
+          return !ev.failed && !ev.guards.failed && !ev.needsWater32
+        },
+      })
+    } catch (error) {
+      if (error instanceof cpMod.ArchiveTamperError) {
+        recordPair(spec, 'executed')
+        recordOutcome(spec, 'failed')
+        await note(spec.name + ': observe failed: ' + error.message + shas, true)
+        return null
+      }
+      throw error
+    }
+    if (restored) {
+      const {data: d, receipt} = restored
+      const {parts, guards} = evaluateObservePure(d, spec, requiredExpect)
+      const lineParts = [parts[0], 'checkpoint reused ' + receipt.keyHash.slice(0, 12), ...parts.slice(1), ...endParts(d), ...guards.parts]
+      recordPair(spec, 'reused')
+      recordOutcome(spec, false)
+      recordReusedOutcome(spec)
+      await note(spec.name + ': ' + lineParts.join(' | ') + shas, false)
+      await classifyDifferences(d, spec)
+      return d
+    }
+  }
+  const d = await observe(spec)
+  if (d.deadline) return d
+  if (d.error) { recordPair(spec, 'executed'); recordOutcome(spec, 'failed'); await note(spec.name + ': ' + d.error + shas, true); return null }
+  const ev = evaluateObservePure(d, spec, requiredExpect)
+  const parts = [...ev.parts]
+  let failed = ev.failed
+  if (ev.needsWater32) {
+    const water = await waterPart(d, spec)
+    if (water.deadline) return {deadline: true}
+    parts.push(water.line)
+    failed = water.failed
+  }
+  recordPair(spec, 'executed')
+  parts.push(...endParts(d), ...ev.guards.parts)
+  const pairFailed = failed || ev.guards.failed
+  recordOutcome(spec, pairFailed)
+  await note(spec.name + ': ' + parts.join(' | ') + shas, pairFailed)
   await classifyDifferences(d, spec)
+  if (repairReview && d.differences?.length && pairFailed) await captureReview(spec,d)
+  if (checkpoints && baseKey && !pairFailed && !ev.needsWater32) {
+    await checkpoints.saveObserve({
+      baseKey,
+      tracesMode: spec.tracesMode ?? 'none',
+      meta: {name: spec.name, stem: spec.stem, lane: spec.lane ?? null, zone: spec.zone, tape: spec.tape, left: spec.left, right: spec.right, aSha256: spec.a.sha256, bSha256: spec.b.sha256},
+      payload: d,
+    })
+  }
   return d
 }
 
@@ -943,6 +1135,7 @@ async function pair (spec) {
 const preRenamed = side => side === 'pre' ? renameMap : []
 // a count-blocks run (vanilla scratch-vm) of one tape on one archive
 async function counted (stem, zone, tape, archive, extra, tapeFile = null) {
+  if (deadlineReached()) return {deadline: true}
   const json = join(runDir, stem + '.json')
   const input = await tapeForArchive(zone, tape, archive, tapeFile ?? undefined)
   const result = await run(['tools/replay/count-blocks.mjs', archive.path, '--tape', input, ...extra, ...(args['trace-cache'] === undefined ? [] : ['--cache', args['trace-cache']]), '--out', json], join(runDir, stem + '.log'))
@@ -961,20 +1154,48 @@ function icecapSimulation (zone) {
 }
 const LANE_PRIORITY = {1: 1, 2: 1, 3: 2, 4: 3, 5: 3, 9: 3}
 const tracesModeFor = (zone, id, tape, hostZone = zone) => {
-  if (args.class === 'water32') return 'full'
+  if (repairReview || args.class === 'water32') return 'full'
   if (lanes.includes(5) && policies[zone]?.vanillaPair?.id === id && policies[zone]?.vanillaPair?.tape === tape) return 'full'
   if (lanes.includes(6) && [zone, hostZone].some(z => policies[z]?.water?.reach || (multiNames.has(z) && heldOf(z).some(h => policies[h]?.water?.reach)))) return 'reach'
   return 'none'
 }
-const hfrPair = (zone, tapeZone, tape, rate, {label = '', tapeFile = null} = {}) => ({lane: 3, name: 'L3 ' + zone + '/turbowarp-hfr/' + label + tape + ' @' + rate + ' Hz vs turbowarp', stem: zone + '-turbowarp-hfr-' + label.replace('/', '-') + tape + '-' + rate + '-vs-turbowarp', zone: tapeZone, tape, tapeFile,
+const hfrPair = (zone, tapeZone, tape, rate, {label = '', tapeFile = null} = {}) => ({lane: 3, name: 'L3 ' + zone + '/turbowarp-hfr/' + label + tape + ' @' + rate + ' Hz vs turbowarp', stem: zone + '-turbowarp-hfr-' + label.replace('/', '-') + tape + '-' + rate + '-vs-turbowarp', zone: tapeZone, hostZone: zone, tape, tapeFile,
   a: archives.new[zone]['turbowarp-hfr'], b: archives.new[zone].turbowarp, left: 'hfr', right: 'tw60', pattern: either(patternOf(zone), hfrPatternOf(zone)), kinds: [...userKinds, 'render', 'picture', 'storage'], snapshot: false,
   tracesMode: tracesModeFor(tapeZone, 'turbowarp-hfr', tape, zone), extra: [...refreshOf(rate), ...icecapSimulation(zone)]})
-// the comparisons each lane plans, executes & skips, plus which requested tapes matched any lane
+// the comparisons each lane plans, executes, reuses & skips, plus which requested tapes matched any lane
 const tasks = []
-const laneCounts = Object.fromEntries(Object.keys(LANE_NAMES).map(Number).map(lane => [lane, {planned: 0, executed: 0, skipped: 0}]))
+const laneCounts = Object.fromEntries(Object.keys(LANE_NAMES).map(Number).map(lane => [lane, {planned: 0, executed: 0, reused: 0, skipped: 0}]))
 const plannedTapes = new Set()
 const planLane = (lane, count = 1) => { laneCounts[lane].planned += count }
-const recordLane = (lane, status) => { if (lane && laneCounts[lane]) laneCounts[lane][status]++ }
+// compare exact work ids across the planner and the gate, including campaign and display controls
+const progressPath = checkpointDir && process.env.MSIS3_PROGRESS
+const progress = progressPath && JSON.parse(readFileSync(progressPath, 'utf8'))
+const pending = new Set(progress ? progress.remaining : [])
+const journal = []
+function recordLane(lane, status, item) {
+  if (!lane || !laneCounts[lane]) return
+  laneCounts[lane][status]++
+  if (!progress) return
+  const key = lane + '/' + item
+  if (!pending.delete(key)) throw Error('Unplanned or duplicate comparison ' + key)
+  journal.push({key,status})
+  const tmp = progressPath + '.' + process.pid + '.tmp'
+  writeFileSync(tmp, JSON.stringify({...progress, updated: Date.now(), current: key,
+    remaining: [...pending], coverage: laneCounts}), {mode: 0o600})
+  renameSync(tmp, progressPath)
+}
+function recordPair(spec, status) {
+  if (!spec.lane) return
+  let id = spec.name.slice(3)
+  if (spec.lane === 1) id = id.replace('/turbowarp/', '/')
+  if (spec.lane === 3) {
+    const [name, rate] = id.split(' @')
+    const tape = name.replace('/turbowarp-hfr/', '/')
+    const kind = !rate.endsWith('vs turbowarp') ? 'pre' : tape.split('/').length === 3 ? 'held' : 'control'
+    id = tape + ' ' + kind + ' ' + parseInt(rate, 10)
+  }
+  recordLane(spec.lane, status, id)
+}
 const planTape = tape => { if (tape) plannedTapes.add(tape) }
 const queue = (lane, task) => { planLane(lane, 1); tasks.push({priority: LANE_PRIORITY[lane] ?? 2, steps: task}) }
 // w/ trace cache on, a group runs sequentially in one pool slot; w/ cache off, each step queues on its own
@@ -1024,9 +1245,9 @@ const l5TapesFor = zone => tier === 'fast'
 const costWindowsFor = zone => tier === 'fast'
   ? policies[zone].costWindows.filter(entry => isSmokeTape(entry.tape))
   : policies[zone].costWindows
-const pairOf = (lane, zone, id, tape, rest = {}) => ({lane, name: 'L' + lane + ' ' + zone + '/' + id + '/' + tape, stem: zone + '-' + id + '-' + tape, zone, tape, a: archives.new[zone][id], b: archives.pre[zone][id], left: 'new', right: 'pre', tracesMode: tracesModeFor(zone, id, tape), ...rest})
+const pairOf = (lane, zone, id, tape, rest = {}) => ({lane, name: 'L' + lane + ' ' + zone + '/' + id + '/' + tape, stem: zone + '-' + id + '-' + tape, zone, hostZone: zone, tape, a: archives.new[zone][id], b: archives.pre[zone][id], left: 'new', right: 'pre', tracesMode: tracesModeFor(zone, id, tape), ...rest})
 // share identical L5 + L9 count-blocks runs on the same (zone, 'turbowarp', tape) when both lanes are active
-const l5Windows = new Map(), sharedCounts = new Map()
+const l5Windows = new Map(), sharedCounts = new Map(), sharedReused = new Map()
 if (lanes.includes(5) && lanes.includes(9)) {
   for (const zone of zones) {
     const l5Selected = new Set(chosen(zone, l5TapesFor(zone)))
@@ -1037,10 +1258,57 @@ if (lanes.includes(5) && lanes.includes(9)) {
     }
   }
 }
-const runCountPair = (zone, id, tape, stemPrefix, extra) => {
+const runCountPair = async (zone, id, tape, stemPrefix, extra) => {
   const same = skipIdentical && archives.new[zone][id].sha256 === archives.pre[zone][id].sha256 && !renameMap.length
-  if (same) return counted(stemPrefix + '-new', zone, tape, archives.new[zone][id], extra).then(r => [r, r])
-  return Promise.all(['new', 'pre'].map(side => counted(stemPrefix + '-' + side, zone, tape, archives[side][zone][id], [...extra, ...preRenamed(side)])))
+  if (same) {
+    const r = await counted(stemPrefix + '-new', zone, tape, archives.new[zone][id], extra)
+    return [r, r]
+  }
+  const left = await counted(stemPrefix + '-new', zone, tape, archives.new[zone][id], extra)
+  if (left.deadline) return [left, left]
+  const right = await counted(stemPrefix + '-pre', zone, tape, archives.pre[zone][id], [...extra, ...preRenamed('pre')])
+  return [left, right]
+}
+const renameMapDigest = () => renameMap.length ? fileHashOf(renameMap[1]) : Promise.resolve(null)
+async function runL9CountWithCheckpoint ({zone, hostZone = zone, id, tape, left, right, a, b, leftStem, rightStem, extra, window = null, throughWindow = false, tapeFile = null, same = false, rightRename = false}) {
+  if (deadlineReached()) return {pair: [{deadline: true}, {deadline: true}], reused: null}
+  let countKey = null
+  if (checkpoints) {
+    const leftTape = await tapeForArchive(zone, tape, a, tapeFile ?? undefined)
+    const rightTape = await tapeForArchive(zone, tape, b, undefined)
+    countKey = cpMod.buildL9CountKey({
+      env: checkpoints.env, zone, hostZone, id, tape, left, right,
+      aSha256: a.sha256, bSha256: b.sha256,
+      leftTapeSha256: await fileHashOf(leftTape), rightTapeSha256: await fileHashOf(rightTape),
+      renameMapSha256: rightRename ? await renameMapDigest() : null,
+      window: window || null, throughWindow,
+      zonePolicySha256: policyDigestOf(zone), hostPolicySha256: policyDigestOf(hostZone),
+    })
+    try {
+      const hit = await checkpoints.loadL9Count({...countKey, a, b, leftStem, rightStem, runDir})
+      if (hit) return {pair: [hit.a, hit.b], reused: hit.receipt.keyHash}
+    } catch (error) {
+      if (error instanceof cpMod.ArchiveTamperError) return {pair: [{error: 'count-blocks failed: ' + error.message}, {error: 'count-blocks failed: ' + error.message}], reused: null}
+      throw error
+    }
+  }
+  let x, y
+  if (same) {
+    x = await counted(leftStem, zone, tape, a, extra, tapeFile)
+    y = x
+  } else {
+    x = await counted(leftStem, zone, tape, a, extra, tapeFile)
+    y = x.deadline ? x : await counted(rightStem, zone, tape, b, [...extra, ...(rightRename ? preRenamed('pre') : [])])
+  }
+  if (x.deadline || y.deadline) return {pair: [x, y], reused: null}
+  if (checkpoints && countKey && !x.error && !y.error) {
+    await checkpoints.save({
+      kind: 'l9-count', ...countKey, tracesMode: null,
+      meta: {name: 'L9 cost ' + hostZone + '/' + id + '/' + tape, stem: leftStem, lane: 9, zone, tape, left, right, aSha256: a.sha256, bSha256: b.sha256},
+      payload: {a: x, b: y},
+    })
+  }
+  return {pair: [x, y], reused: null}
 }
 for (const zone of zones) {
   if (lanes.includes(1) && has(zone, 'turbowarp')) {
@@ -1092,31 +1360,78 @@ for (const zone of zones) {
   if (lanes.includes(5) && has(zone, 'turbowarp')) for (const tape of chosen(zone, l5TapesFor(zone))) {
     const winKey = l5Windows.get(zone + '|' + tape)
     const extra = ['--track', TRACKED, ...(winKey ? ['--window', winKey] : [])]
+    const sharedKey = zone + '|' + tape + '|' + (winKey ?? '')
     let settleShared
     if (winKey !== undefined) {
       const promise = new Promise(resolve => { settleShared = resolve })
-      sharedCounts.set(zone + '|' + tape + '|' + winKey, promise)
+      sharedCounts.set(sharedKey, promise)
     }
     planTape(tape)
     queue(5, async () => {
-      const shas = ' | new ' + short(archives.new[zone].turbowarp) + ' pre ' + short(archives.pre[zone].turbowarp), spec = {a: archives.new[zone].turbowarp, tape}
-      const same = skipIdentical && archives.new[zone].turbowarp.sha256 === archives.pre[zone].turbowarp.sha256 && !renameMap.length
+      if (deadlineReached()) { if (settleShared) settleShared([{deadline: true}, {deadline: true}]); return }
+      const newArc = archives.new[zone].turbowarp, preArc = archives.pre[zone].turbowarp
+      const shas = ' | new ' + short(newArc) + ' pre ' + short(preArc), spec = {a: newArc, tape}
+      const same = skipIdentical && newArc.sha256 === preArc.sha256 && !renameMap.length
       if (same) {
         // the cost window still needs one count, even when there is no distinct L5 comparison
-        if (settleShared) settleShared(await runCountPair(zone, 'turbowarp', tape, 'count-' + zone + '-turbowarp-' + tape, extra))
-        recordLane(5, 'skipped')
+        if (settleShared) {
+          const res = await runL9CountWithCheckpoint({zone, id: 'turbowarp', tape, left: 'new', right: 'pre', a: newArc, b: preArc, leftStem: 'count-' + zone + '-turbowarp-' + tape + '-new', rightStem: 'count-' + zone + '-turbowarp-' + tape + '-new', extra, window: winKey || null, same: true})
+          if (res.pair[0].deadline) { settleShared(res.pair); return }
+          if (res.reused) sharedReused.set(sharedKey, res.reused)
+          settleShared(res.pair)
+        }
+        recordLane(5, 'skipped', zone + '/' + tape)
         recordOutcome(spec, 'skipped')
         await note('L5 ' + zone + '/turbowarp/' + tape + ' (vanilla): skipped (same archive sha)' + shas)
         return
       }
-      recordLane(5, 'executed')
+      let l5Key = null
+      if (checkpoints) {
+        const leftTape = await tapeForArchive(zone, tape, newArc)
+        const rightTape = await tapeForArchive(zone, tape, preArc)
+        l5Key = cpMod.buildL5CountKey({
+          env: checkpoints.env, zone, id: 'turbowarp', tape,
+          aSha256: newArc.sha256, bSha256: preArc.sha256,
+          leftTapeSha256: await fileHashOf(leftTape), rightTapeSha256: await fileHashOf(rightTape),
+          renameMapSha256: await renameMapDigest(), track: TRACKED, window: winKey || null,
+          zonePolicySha256: policyDigestOf(zone),
+        })
+        try {
+          const hit = await checkpoints.loadL5Count({...l5Key, a: newArc, b: preArc, stemPrefix: 'count-' + zone + '-turbowarp-' + tape, runDir, needsWindowStats: winKey !== undefined})
+          if (hit) {
+            if (settleShared) { sharedReused.set(sharedKey, hit.receipt.keyHash); settleShared([hit.a, hit.b]) }
+            recordLane(5, 'reused', zone + '/' + tape)
+            recordOutcome(spec, false)
+            recordReusedOutcome(spec)
+            await note('L5 ' + zone + '/turbowarp/' + tape + ' (vanilla): identical | checkpoint reused ' + hit.receipt.keyHash.slice(0, 12) + ' | end ' + hit.a.state.mode + ' x ' + hit.a.state.x + ' ticks ' + hit.a.state.ticks + shas)
+            return
+          }
+        } catch (error) {
+          if (error instanceof cpMod.ArchiveTamperError) {
+            recordLane(5, 'executed', zone + '/' + tape)
+            recordOutcome(spec, 'failed')
+            if (settleShared) settleShared([{error: error.message}, {error: error.message}])
+            return note('L5 ' + zone + '/turbowarp/' + tape + ' (vanilla): count-blocks failed: ' + error.message + shas, true)
+          }
+          throw error
+        }
+      }
       const [a, b] = await runCountPair(zone, 'turbowarp', tape, 'count-' + zone + '-turbowarp-' + tape, extra)
+      if (a.deadline || b.deadline) { if (settleShared) settleShared([a, b]); return }
+      recordLane(5, 'executed', zone + '/' + tape)
       if (settleShared) settleShared([a, b])
       if (a.error || b.error) { recordOutcome(spec, 'failed'); return note('L5 ' + zone + '/turbowarp/' + tape + ' (vanilla): ' + (a.error ?? b.error) + shas, true) }
       const name = Object.keys(a.track).find(key => JSON.stringify(a.track[key]) !== JSON.stringify(b.track[key]))
       const row = name && a.track[name].findIndex((entry, i) => JSON.stringify(entry) !== JSON.stringify(b.track[name][i]))
       recordOutcome(spec, Boolean(name))
       await note('L5 ' + zone + '/turbowarp/' + tape + ' (vanilla): ' + (name ? 'DIFFERS ' + name + ' from tick ' + (a.track[name][row] ?? b.track[name][row])[0] + ' ' + clip(a.track[name][row]) + ' -> ' + clip(b.track[name][row]) : 'identical') + ' | end ' + a.state.mode + ' x ' + a.state.x + ' ticks ' + a.state.ticks + shas, Boolean(name))
+      if (checkpoints && l5Key && !name) {
+        await checkpoints.save({
+          kind: 'l5-count', ...l5Key, tracesMode: null,
+          meta: {name: 'L5 ' + zone + '/turbowarp/' + tape + ' (vanilla)', stem: 'count-' + zone + '-turbowarp-' + tape, lane: 5, zone, tape, left: 'new', right: 'pre', aSha256: newArc.sha256, bSha256: preArc.sha256},
+          payload: {a, b},
+        })
+      }
     })
   }
 }
@@ -1179,7 +1494,7 @@ for (const zone of multis.filter(zone => archives.new[zone]?.turbowarp)) {
       const designed = policies[zone].designed[source + '/' + tape]
       const tapeFile = await tapeIn({...entry, id: source}, tape, designed)
       planTape(tape)
-      queue(1, () => pair({lane: 1, name: 'L1 ' + zone + '/turbowarp/' + entry.id + '/' + tape, stem: entry.id + '-' + zone + '-' + tape, zone: source, tape, tapeFile, a: archive, b: control, left: zone, right: entry.id, pattern: patternOf(zone), designed, tracesMode: tracesModeFor(source, 'turbowarp', tape, zone),
+      queue(1, () => pair({lane: 1, name: 'L1 ' + zone + '/turbowarp/' + entry.id + '/' + tape, stem: entry.id + '-' + zone + '-' + tape, zone: source, hostZone: zone, tape, tapeFile, a: archive, b: control, left: zone, right: entry.id, pattern: patternOf(zone), designed, tracesMode: tracesModeFor(source, 'turbowarp', tape, zone),
         extra: ['--rename-map', entry.map, '--rename-map-sha256', entry.compareSha256, ...(tapeFile ? ['--compare-tape', tapePath(source, tape)] : []), ...traceOf(source, entry.targets)]}))
     }
   }
@@ -1195,38 +1510,77 @@ for (const zone of multis.filter(zone => archives.new[zone]?.turbowarp)) {
   }
 }
 
-// lane 9's totals & cost windows run in the pool after the comparisons (later), a pair's new & pre runs at once as one
+// lane 9 runs each pair sequentially after the comparisons (later) as one
 // task, & report in their own order after lane 6 (costReports)
 const costReports = []
 if (lanes.includes(9)) {
   const n = value => value.toLocaleString('en-US')
   const cost = d => { const s = (d.window ?? d).blocksPerStep; return n(s.mean) + ' / ' + n(s.p95) }
+  const runSizeWithCheckpoint = async (zone, id, a, b, same) => {
+    if (deadlineReached()) return {pair: [{deadline: true}, {deadline: true}], reused: null}
+    let sizeKey = null
+    if (checkpoints) {
+      sizeKey = cpMod.buildL9SizeKey({env: checkpoints.env, zone, id, aSha256: a.sha256, bSha256: b?.sha256 ?? null})
+      try {
+        const hit = await checkpoints.loadL9Size({...sizeKey, a, b})
+        if (hit) return {pair: [hit.a, hit.b], reused: hit.receipt.keyHash}
+      } catch (error) {
+        if (error instanceof cpMod.ArchiveTamperError) return {pair: [{error: 'size failed: ' + error.message}, {error: 'size failed: ' + error.message}], reused: null}
+        throw error
+      }
+    }
+    let left, right = null
+    if (!b) {
+      left = await totals(a, 'size-' + zone + '-' + id + '-new')
+    } else if (same) {
+      left = await totals(a, 'size-' + zone + '-' + id + '-new')
+      right = left
+    } else {
+      left = await totals(a, 'size-' + zone + '-' + id + '-new')
+      right = left.deadline ? left : await totals(b, 'size-' + zone + '-' + id + '-pre')
+    }
+    if (left.deadline || right?.deadline) return {pair: [left, right], reused: null}
+    if (checkpoints && sizeKey && !left.error && (!right || !right.error)) {
+      await checkpoints.save({
+        kind: 'l9-size', ...sizeKey, tracesMode: null,
+        meta: {name: 'L9 ' + zone + '-' + id, stem: 'size-' + zone + '-' + id, lane: 9, zone, tape: null, left: 'new', right: b ? 'pre' : null, aSha256: a.sha256, bSha256: b?.sha256 ?? null},
+        payload: {a: left, b: right},
+      })
+    }
+    return {pair: [left, right], reused: null}
+  }
   for (const zone of zones) for (const id of idsOf(zone).filter(id => has(zone, id))) {
     planLane(9)
     const same = skipIdentical && archives.new[zone][id].sha256 === archives.pre[zone][id].sha256
-    const sizes = later(() => same
-      ? totals(archives.new[zone][id], 'size-' + zone + '-' + id + '-new').then(r => [r, r])
-      : Promise.all(['new', 'pre'].map(side => totals(archives[side][zone][id], 'size-' + zone + '-' + id + '-' + side))))
+    const sizes = later(() => runSizeWithCheckpoint(zone, id, archives.new[zone][id], archives.pre[zone][id], same))
     costReports.push(async () => {
-      recordLane(9, 'executed')
-      const [a, b] = await sizes
+      const {pair: [a, b], reused} = await sizes
+      if (a.deadline || b.deadline) return
+      recordLane(9, reused ? 'reused' : 'executed', zone + '/' + id)
       const shas = ' | new ' + short(archives.new[zone][id]) + ' pre ' + short(archives.pre[zone][id])
       if (a.error || b.error) { await note('L9 ' + zone + '-' + id + ': ' + (a.error ?? b.error) + shas, true); return }
-      await note('L9 ' + zone + '-' + id + ': ' + Object.keys(a).map(key => key + ' ' + n(a[key]) + (a[key] === b[key] ? '' : ' (pre ' + n(b[key]) + ')')).join(', ') + shas)
+      const reusedTag = reused ? ' | checkpoint reused ' + reused.slice(0, 12) : ''
+      await note('L9 ' + zone + '-' + id + ': ' + Object.keys(a).map(key => key + ' ' + n(a[key]) + (a[key] === b[key] ? '' : ' (pre ' + n(b[key]) + ')')).join(', ') + reusedTag + shas)
     })
   }
   for (const zone of zones) for (const {id, tape, window} of costWindowsFor(zone).filter(entry => has(zone, entry.id) && chosen(zone, [entry.tape]).length)) {
     planTape(tape)
     planLane(9)
-    const shared = id === 'turbowarp' ? sharedCounts.get(zone + '|' + tape + '|' + (window ?? '')) : undefined
+    const sharedKey = zone + '|' + tape + '|' + (window ?? '')
+    const shared = id === 'turbowarp' ? sharedCounts.get(sharedKey) : undefined
     const extra = window ? ['--window', window] : []
-    const counts = shared ?? later(() => runCountPair(zone, id, tape, 'count-' + zone + '-' + id + '-' + tape + '-window', extra))
+    const same = skipIdentical && archives.new[zone][id].sha256 === archives.pre[zone][id].sha256 && !renameMap.length
+    const counts = shared
+      ? shared.then(pair => ({pair, reused: sharedReused.get(sharedKey) ?? null}))
+      : later(() => runL9CountWithCheckpoint({zone, id, tape, left: 'new', right: 'pre', a: archives.new[zone][id], b: archives.pre[zone][id], leftStem: 'count-' + zone + '-' + id + '-' + tape + '-window-new', rightStem: 'count-' + zone + '-' + id + '-' + tape + '-window-pre', extra, window: window ?? null, same, rightRename: true}))
     costReports.push(async () => {
-      recordLane(9, 'executed')
-      const [a, b] = await counts
+      const {pair: [a, b], reused} = await counts
+      if (a.deadline || b.deadline) return
+      recordLane(9, reused ? 'reused' : 'executed', [zone, id, tape, window].filter(Boolean).join('/'))
       const shas = ' | new ' + short(archives.new[zone][id]) + ' pre ' + short(archives.pre[zone][id])
       if (a.error || b.error) { await note('L9 cost ' + zone + '/' + id + '/' + tape + ': ' + (a.error ?? b.error) + shas, true); return }
-      await note('L9 cost ' + zone + '/' + id + '/' + tape + (window ? ' ' + window : '') + ' blocks per step mean / p95: new ' + cost(a) + ', pre ' + cost(b) + shas)
+      const reusedTag = reused ? ' | checkpoint reused ' + reused.slice(0, 12) : ''
+      await note('L9 cost ' + zone + '/' + id + '/' + tape + (window ? ' ' + window : '') + ' blocks per step mean / p95: new ' + cost(a) + ', pre ' + cost(b) + reusedTag + shas)
     })
   }
   // a multi-zone project's totals beside no older archive, & each held zone's 60 fps cost windows on it against the
@@ -1235,25 +1589,29 @@ if (lanes.includes(9)) {
     const archive = archives.new[zone].turbowarp
     if (!has(zone, 'turbowarp')) {
       planLane(9)
-      const size = later(() => totals(archive, 'size-' + zone + '-turbowarp-new'))
+      const size = later(() => runSizeWithCheckpoint(zone, 'turbowarp', archive, null, false))
       costReports.push(async () => {
-        recordLane(9, 'executed')
-        const a = await size
+        const {pair: [a], reused} = await size
+        if (a.deadline) return
+        recordLane(9, reused ? 'reused' : 'executed', zone + '/turbowarp')
+        const reusedTag = reused ? ' | checkpoint reused ' + reused.slice(0, 12) : ''
         if (a.error) await note('L9 ' + zone + '-turbowarp: ' + a.error + ' | new ' + short(archive), true)
-        else await note('L9 ' + zone + '-turbowarp: ' + Object.keys(a).map(key => key + ' ' + n(a[key])).join(', ') + ' | new ' + short(archive))
+        else await note('L9 ' + zone + '-turbowarp: ' + Object.keys(a).map(key => key + ' ' + n(a[key])).join(', ') + reusedTag + ' | new ' + short(archive))
       })
     }
     if (tier !== 'fast') for (const entry of multiPlan[zone]) for (const {tape, window} of policies[entry.source ?? entry.id].costWindows.filter(item => item.id === 'turbowarp' && chosen(entry.source ?? entry.id, [item.tape]).length && archives.new[entry.source ?? entry.id]?.turbowarp)) {
       const source = entry.source ?? entry.id, extra = window ? ['--window', window, '--through-window', 'on'] : [], tapeFile = await tapeIn({...entry, id: source}, tape), b = archives.new[source].turbowarp
       planTape(tape)
       planLane(9)
-      const counts = later(() => Promise.all([counted('count-' + zone + '-' + entry.id + '-' + tape + '-window-new', source, tape, archive, extra, tapeFile), counted('count-' + zone + '-' + entry.id + '-' + tape + '-window-control', source, tape, b, extra)]))
+      const counts = later(() => runL9CountWithCheckpoint({zone: source, hostZone: zone, id: 'turbowarp', tape, left: zone, right: entry.id, a: archive, b, leftStem: 'count-' + zone + '-' + entry.id + '-' + tape + '-window-new', rightStem: 'count-' + zone + '-' + entry.id + '-' + tape + '-window-control', extra, window: window ?? null, throughWindow: Boolean(window), tapeFile}))
       costReports.push(async () => {
-        recordLane(9, 'executed')
-        const [x, y] = await counts
+        const {pair: [x, y], reused} = await counts
+        if (x.deadline || y.deadline) return
+        recordLane(9, reused ? 'reused' : 'executed', [zone, source, tape, window].filter(Boolean).join('/'))
         const shas = ' | ' + zone + ' ' + short(archive) + ' ' + entry.id + ' ' + short(b)
         if (x.error || y.error) { await note('L9 cost ' + zone + '/' + entry.id + '/' + tape + ': ' + (x.error ?? y.error) + shas, true); return }
-        await note('L9 cost ' + zone + '/turbowarp/' + entry.id + '/' + tape + (window ? ' ' + window : '') + ' blocks per step mean / p95: ' + zone + ' ' + cost(x) + ', ' + entry.id + ' ' + cost(y) + shas)
+        const reusedTag = reused ? ' | checkpoint reused ' + reused.slice(0, 12) : ''
+        await note('L9 cost ' + zone + '/turbowarp/' + entry.id + '/' + tape + (window ? ' ' + window : '') + ' blocks per step mean / p95: ' + zone + ' ' + cost(x) + ', ' + entry.id + ' ' + cost(y) + reusedTag + shas)
       })
     }
   }
@@ -1268,6 +1626,7 @@ const loose = (x, y) => x === y || String(x) === String(y) || (x !== '' && y !==
 if (lanes.includes(5)) for (const zone of zones.filter(zone => policies[zone].vanillaPair)) {
   const {id, tape} = policies[zone].vanillaPair, stem = zone + '-' + id + '-' + tape
   if (!has(zone, id) || !chosen(zone, [tape]).length) continue
+  if (deadlineReached()) break
   const observed = lanes.includes(2) ? await readFile(join(runDir, stem + '.json'), 'utf8').then(JSON.parse, () => null) : null
   let line = 'needs the L2 ' + id + ' ' + tape + ' trace'
   if (observed?.version !== undefined && observed.version !== OBSERVE_OUT_VERSION) line = stem + '.json is not a version ' + OBSERVE_OUT_VERSION + ' observe output'
@@ -1276,6 +1635,7 @@ if (lanes.includes(5)) for (const zone of zones.filter(zone => policies[zone].va
     line = stem + '.json is missing a complete trace'
   } else if (observed) {
     const vanilla = await counted('count-' + stem + '-new', zone, tape, archives.new[zone][id], ['--track', TRACKED])
+    if (vanilla.deadline) break
     if (vanilla.error) line = vanilla.error
     else {
       const names = TRACKED.split(','), vars = {...observed.traces[0].initial.vars}, at = new Map()
@@ -1291,9 +1651,10 @@ if (lanes.includes(5)) for (const zone of zones.filter(zone => policies[zone].va
 // held zones included (its traces of a held zone's tapes start w/ that zone's name); reach-check fails over no trace
 const gameZones = [...new Set(zones.flatMap(zone => multiNames.has(zone) ? heldOf(zone) : [zone]))]
 if (lanes.includes(6)) for (const zone of gameZones.filter(zone => policies[zone].water?.reach)) {
+  if (deadlineReached()) break
   planLane(6)
-  recordLane(6, 'executed')
   const result = await run(['tools/replay/reach-check.mjs', '--zone', zone, '--traces', runDir], join(runDir, 'reach-check-' + zone + '.log'))
+  recordLane(6, 'executed', zone)
   const total = result.output.split('\n').find(text => text.startsWith('total: '))
   await note('L6 reach-check ' + zone + ': ' + (result.code === 0 ? (total ?? 'no total') : 'REACH ' + (total ?? failure(result))), result.code !== 0)
 }
@@ -1301,6 +1662,7 @@ if (lanes.includes(6)) for (const zone of gameZones.filter(zone => policies[zone
 // the totals each archive carries, new against pre (lane 9): texture & decoded pcm bytes, the encoded asset bytes held
 // unless packaged, the project.json a scratch save sends, the archive's zip entries & the most costumes on one target
 async function totals (archive, stem) {
+  if (deadlineReached()) return {deadline: true}
   const result = await run(['tools/build/size.mjs', archive.path, '--json'], join(runDir, stem + '.log'))
   if (result.code !== 0) return {error: 'size failed: ' + failure(result)}
   const report = JSON.parse(result.stdout), groups = report.groups.groups, sum = key => groups.reduce((n, g) => n + g[key], 0)
@@ -1308,12 +1670,13 @@ async function totals (archive, stem) {
   const zip = report.zipEntries !== undefined && report.encodedAssetBytes !== undefined ? {entries: report.zipEntries, encoded: report.encodedAssetBytes} : zipEntries(await selectedBytes(archive))
   return {textures: sum('textureBytes'), pcm: sum('pcmBytes'), ...zip, sent: report.projectJsonBytesSent, costumesPerTarget: Math.max(...report.targets.map(t => t.costumes))}
 }
-if (lanes.includes(9)) for (const report of costReports) await report()
+if (!deadlineHit && lanes.includes(9)) for (const report of costReports) await report()
 
 // a reduced tier against the max archive of its profile (the plan's fidelity tiers): project.json equal once the sound
 // records' asset fields are masked (rate & sampleCount stay compared), every costume asset identical, every sound's
 // decoded sample count equal, and observe identical in every kind on smoke & the tours tracing each bank that never waits
 async function tierCheck (zone) {
+  if (deadlineReached()) return
   const reduced = manifests[zone].archives.filter(entry => !['max', 'site'].includes(entry.tier ?? 'max'))
   if (!reduced.length) return note('tier-check ' + zone + ': no reduced tier built (pass)')
   const {ir} = await import('../core/toolkit.mjs')
@@ -1322,6 +1685,7 @@ async function tierCheck (zone) {
   const frames = bytes => execFileSync('ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-f', 's16le', '-ac', '1', 'pipe:1'], {input: bytes, maxBuffer: 1 << 30}).length / 2
   const tierTasks = []
   for (const entry of reduced) {
+    if (deadlineReached()) break
     const id = entryId(entry), max = manifests[zone].archives.find(other => other.profile === entry.profile && other.acts.join() === entry.acts.join() && (other.tier ?? 'max') === 'max')
     if (!max) { await note('tier-check ' + zone + '-' + id + ': no max archive of profile ' + entry.profile, true); continue }
     // both sides are the archives the gate selected at its start (every id of a zone under tier-check or lane 8)
@@ -1341,12 +1705,15 @@ async function tierCheck (zone) {
     const banks = right.json.targets.filter(t => !t.isStage && t.sounds.length && !waitsOnSound(t)).map(t => t.name).join(',')
     for (const tape of chosen(zone, tapesOf[zone].filter(name => name === 'smoke' || name.endsWith('-tour')))) {
       planTape(tape)
-      tierTasks.push(() => pair({name: 'tier-check ' + zone + '/' + id + '/' + tape, stem: zone + '-' + id + '-' + tape + '-vs-max', zone, tape, a, b, left: 'reduced', right: 'max', kinds: [], tracesMode: tracesModeFor(zone, id, tape), extra: banks && !args['trace-sounds'] ? ['--trace-sounds', banks] : []}))
+      tierTasks.push(() => pair({name: 'tier-check ' + zone + '/' + id + '/' + tape, stem: zone + '-' + id + '-' + tape + '-vs-max', zone, hostZone: zone, tape, a, b, left: 'reduced', right: 'max', kinds: [], tracesMode: tracesModeFor(zone, id, tape), extra: banks && !args['trace-sounds'] ? ['--trace-sounds', banks] : []}))
     }
   }
-  if (tierTasks.length) await runTaskPool(tierTasks, jobs)
+  if (!deadlineReached() && tierTasks.length) await runTaskPool(tierTasks, jobs)
 }
-if (args['tier-check'] || lanes.includes(8)) for (const zone of zones) await tierCheck(zone)
+if (args['tier-check'] || lanes.includes(8)) for (const zone of zones) {
+  if (deadlineReached()) break
+  await tierCheck(zone)
+}
 await observePool?.close()
 
 // each new archive's evidence kept apart: its structural certification (certify's receipt), its smoke comparisons & its
@@ -1365,15 +1732,19 @@ async function lateProblems (zone, picked) {
 }
 const verification = {}
 for (const zone of new Set([...zones, ...loadedHeldControls])) {
-  const picked = archives.new[zone] ?? {}, structural = newSource === 'latest' ? await structuralOf(zone, picked) : {}
-  const late = newSource === 'latest' ? await lateProblems(zone, picked) : {}
+  const picked = archives.new[zone] ?? {}
+  const structural = !deadlineHit && newSource === 'latest' ? await structuralOf(zone, picked) : {}
+  const late = !deadlineHit && newSource === 'latest' ? await lateProblems(zone, picked) : {}
   for (const [id, archive] of Object.entries(picked)) {
-    const tapes = outcomes.get(archive.path) ?? emptyOutcome(), verdict = structuralVerdict(late[id], structural[id], required)
+    const tapes = outcomes.get(archive.path) ?? emptyOutcome()
+    const reusedCounts = reusedOutcomes.get(archive.path) ?? {smoke: 0, gameplay: 0}
+    const reused = reusedCounts.smoke + reusedCounts.gameplay
+    const verdict = deadlineHit ? {structural: {problem: 'stopped before completion (deadline)'}, failed: false} : structuralVerdict(late[id], structural[id], required)
     const planned = tapes.smoke.passed + tapes.smoke.failed + tapes.smoke.skipped + tapes.gameplay.passed + tapes.gameplay.failed + tapes.gameplay.skipped
-    const executed = tapes.smoke.passed + tapes.smoke.failed + tapes.gameplay.passed + tapes.gameplay.failed
+    const executed = tapes.smoke.passed + tapes.smoke.failed + tapes.gameplay.passed + tapes.gameplay.failed - reused
     const skipped = tapes.smoke.skipped + tapes.gameplay.skipped
-    const entry = verification[zone + '-' + id] = {sha256: archive.sha256, structural: verdict.structural, smoke: tapes.smoke, gameplayComparisons: tapes.gameplay, planned, executed, skipped, gameplayAcceptance: false}
-    await note('verification ' + zone + '-' + id + ' ' + short(archive) + ': ' + (verdict.failed ? 'NOT CERTIFIED ' : '') + structuralLine(entry.structural) + ' | smoke ' + tally(tapes.smoke) + ' | other tapes ' + tally(tapes.gameplay) + ' | planned ' + planned + ', executed ' + executed + ' | gameplay acceptance not claimed', verdict.failed)
+    const entry = verification[zone + '-' + id] = {sha256: archive.sha256, structural: verdict.structural, smoke: tapes.smoke, gameplayComparisons: tapes.gameplay, planned, executed, reused, skipped, gameplayAcceptance: false}
+    await note('verification ' + zone + '-' + id + ' ' + short(archive) + ': ' + (verdict.failed ? 'NOT CERTIFIED ' : '') + structuralLine(entry.structural) + ' | smoke ' + tally(tapes.smoke) + ' | other tapes ' + tally(tapes.gameplay) + ' | planned ' + planned + ', executed ' + executed + (reused ? ', reused ' + reused : '') + ' | gameplay acceptance not claimed', verdict.failed)
   }
 }
 await writeFile(join(runDir, 'verification.json'), JSON.stringify(verification, null, 2) + '\n')
@@ -1382,28 +1753,45 @@ const activeCoverageLanes = lanes.filter(lane => lane !== 8)
 const totalCoverage = activeCoverageLanes.reduce((sum, lane) => ({
   planned: sum.planned + laneCounts[lane].planned,
   executed: sum.executed + laneCounts[lane].executed,
+  reused: sum.reused + laneCounts[lane].reused,
   skipped: sum.skipped + laneCounts[lane].skipped,
-}), {planned: 0, executed: 0, skipped: 0})
+}), {planned: 0, executed: 0, reused: 0, skipped: 0})
+await writeFile(join(runDir, 'coverage.json'), JSON.stringify({
+  lanes: Object.fromEntries(activeCoverageLanes.map(lane => [lane, laneCounts[lane]])),
+  journal, remaining: [...pending], failures, deadlineHit,
+}, null, 2) + '\n')
 if (activeCoverageLanes.length) {
-  const laneSummary = activeCoverageLanes.map(lane => 'L' + lane + ' ' + laneCounts[lane].executed + '/' + laneCounts[lane].planned + (laneCounts[lane].skipped ? ' (' + laneCounts[lane].skipped + ' skipped)' : '')).join(', ')
-  await note('coverage: planned ' + totalCoverage.planned + ', executed ' + totalCoverage.executed + ', skipped ' + totalCoverage.skipped + ' | ' + laneSummary)
+  const laneDetail = lane => {
+    const {planned, executed, reused, skipped} = laneCounts[lane]
+    const notes = [...(reused ? [reused + ' reused'] : []), ...(skipped ? [skipped + ' skipped'] : [])]
+    return 'L' + lane + ' ' + executed + '/' + planned + (notes.length ? ' (' + notes.join(', ') + ')' : '')
+  }
+  const laneSummary = activeCoverageLanes.map(laneDetail).join(', ')
+  const reusedPart = totalCoverage.reused ? ', reused ' + totalCoverage.reused : ''
+  await note('coverage: planned ' + totalCoverage.planned + ', executed ' + totalCoverage.executed + reusedPart + ', skipped ' + totalCoverage.skipped + ' | ' + laneSummary)
 }
 
-// a lane --lanes names that planned no comparison fails; a --tapes filter whose requested tapes match no comparison
-// under the active tier and lanes also fails even without explicit --lanes
-if (args.lanes !== undefined) {
-  for (const lane of activeCoverageLanes.filter(lane => !laneCounts[lane].planned)) {
-    await note('L' + lane + ' (' + LANE_NAMES[lane] + '): compared nothing for zones ' + zones.join(', ') + (tapeFilter ? ' and tapes ' + tapeFilter.join(', ') : ''), true)
+if (deadlineHit) {
+  await note('DEADLINE reached (MSIS3_DEADLINE_MS=' + deadlineMs + '); stopping cleanly before all planned checks completed')
+  await note('gate ' + args.label + ': ' + (failures ? 'FAIL (' + failures + ' failures, stopped at deadline)' : 'STOPPED (deadline)') + (retries.length ? ' (' + retries.length + (retries.length === 1 ? ' run' : ' runs') + ' retried, RETRY lines above)' : '') + ' | ' + runDir)
+  process.exitCode = failures ? 1 : 124
+} else {
+  // a lane --lanes names that planned no comparison fails; a --tapes filter whose requested tapes match no comparison
+  // under the active tier and lanes also fails even without explicit --lanes
+  if (args.lanes !== undefined) {
+    for (const lane of activeCoverageLanes.filter(lane => !laneCounts[lane].planned)) {
+      await note('L' + lane + ' (' + LANE_NAMES[lane] + '): compared nothing for zones ' + zones.join(', ') + (tapeFilter ? ' and tapes ' + tapeFilter.join(', ') : ''), true)
+    }
   }
-}
-if (tapeFilter) {
-  const missingTapes = tapeFilter.filter(name => !plannedTapes.has(name))
-  if (missingTapes.length) {
-    await note('FILTER EMPTY: requested tape(s) ' + missingTapes.join(', ') + ' selected no comparisons for zones ' + zones.join(', ') + (tier ? ' under --tier ' + tier : '') + ' and lanes ' + lanes.join(','), true)
+  if (tapeFilter) {
+    const missingTapes = tapeFilter.filter(name => !plannedTapes.has(name))
+    if (missingTapes.length) {
+      await note('FILTER EMPTY: requested tape(s) ' + missingTapes.join(', ') + ' selected no comparisons for zones ' + zones.join(', ') + (tier ? ' under --tier ' + tier : '') + ' and lanes ' + lanes.join(','), true)
+    }
+  } else if (args.lanes === undefined && activeCoverageLanes.length && totalCoverage.planned === 0) {
+    await note('FILTER EMPTY: planned no comparisons for zones ' + zones.join(', ') + (tier ? ' under --tier ' + tier : '') + ' and lanes ' + lanes.join(','), true)
   }
-} else if (args.lanes === undefined && activeCoverageLanes.length && totalCoverage.planned === 0) {
-  await note('FILTER EMPTY: planned no comparisons for zones ' + zones.join(', ') + (tier ? ' under --tier ' + tier : '') + ' and lanes ' + lanes.join(','), true)
-}
 
-await note('gate ' + args.label + ': ' + (failures ? 'FAIL (' + failures + ' failures)' : 'PASS') + (retries.length ? ' (' + retries.length + (retries.length === 1 ? ' run' : ' runs') + ' retried, RETRY lines above)' : '') + ' | ' + runDir)
-process.exitCode = failures ? 1 : 0
+  await note('gate ' + args.label + ': ' + (failures ? 'FAIL (' + failures + ' failures)' : 'PASS') + (retries.length ? ' (' + retries.length + (retries.length === 1 ? ' run' : ' runs') + ' retried, RETRY lines above)' : '') + ' | ' + runDir)
+  process.exitCode = failures ? 1 : 0
+}

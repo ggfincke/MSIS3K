@@ -9,6 +9,12 @@ import {archiveSettings} from '../core/archive-settings.mjs'
 import {STORAGE_KEY} from '../core/turbowarp-extensions.mjs'
 import {EMPTY_LIST_HASH, exactJson, fnv1a, listHash} from './observe-core.mjs'
 import {createStepper, nextTask, scanArchive} from './stepper-browser.mjs'
+import {
+  createLatePacer, findVisibleBlankSkin, LATE_ZONES, MIN_LATE_BLANK_COSTUMES, presetZoneAtTick,
+  type LateEvidence, type LatePacer, type ZoneWait,
+} from './web-parity-late.ts'
+
+export type {LateEvidence, ZoneWait} from './web-parity-late.ts'
 
 // late is the web loader w/ each zone's art held back until the game enters that zone
 export type Loader = 'stock' | 'web' | 'late'
@@ -16,12 +22,21 @@ export type Loader = 'stock' | 'web' | 'late'
 export type ArchiveArt = Record<string, Array<[string, string]>>
 export interface Pixels {step: number, width: number, height: number, data: string}
 
+export interface GlInfo {
+  renderer: string
+  vendor: string
+  version: string
+  unmaskedRenderer: string | null
+  unmaskedVendor: string | null
+}
+
 export interface LoadReport {
   loadMs: number
   heapPeak: number
   heapAfter: number
   targets: string[]
   canvas: [number, number]
+  gl: GlInfo
 }
 
 export interface TapeInput {
@@ -60,6 +75,7 @@ export interface Finish {
   drawn: Drawn[]
   storage: string
   mismatch: Pixels | null
+  late?: LateEvidence
 }
 
 interface Look {text: string, sprite: string, costume: any, onStage: boolean}
@@ -71,7 +87,7 @@ const SAMPLE_EVERY = 7
 const WATCHED = ['s3k_zone_index', 's3k_act', 'mode']
 const WATCH_STEPS = 120
 const MAX_IDLE_STEPS = 1000
-const ZONES = [1, 2, 3, 4, 5, 6]
+const ZONES = [...LATE_ZONES]
 // the one sprite whose sound starts a tape may expect, traced as count:last name
 const SOUND_SPRITE = 'S3K SFX'
 
@@ -81,8 +97,8 @@ let lists: any[] = [], writtenLists: any[] = [], originals: any[] = [], initialT
 const assetIds = new Map<any, string>()
 let stamps: Look[] = [], sounds = '0:'
 let pixels = new Uint8Array(0)
-let art: ZoneArt | null = null, blankSkin = -1
-let session: Session
+let art: ZoneArt | null = null, latePacer: LatePacer | null = null, loaderMode: Loader = 'stock', blankSkin = -1
+let session: Session | null = null
 
 const encode = (value: unknown) => typeof value === 'number' ? value : String(value)
 const fold = (seed: number, value: number) => Math.imul(seed ^ value, 0x01000193) >>> 0
@@ -186,7 +202,13 @@ function resetStorage(seed: Record<string, any> | null): void {
 function watchDrawing(): void {
   const pen = runtime.ext_pen, stamp = pen._stamp.bind(pen), clear = pen.clear.bind(pen)
   pen._stamp = (target: any) => {
-    if (target.getCostumes()[target.currentCostume].skinId === blankSkin) throw new Error(target.getName() + ' stamped a costume whose image had not arrived')
+    const costume = target.getCostumes()[target.currentCostume]
+    const drawable = renderer._allDrawables?.[target.drawableID]
+    const drawableSkinId = drawable?.skin?.id ?? drawable?._skin?.id ?? -1
+    if (blankSkin >= 0 && (costume?.skinId === blankSkin || drawableSkinId === blankSkin)) {
+      if (session) session.stampBlankHits++
+      throw new Error(target.getName() + ' stamped a costume whose image had not arrived')
+    }
     stamps.push(lookOf(target))
     stamp(target)
   }
@@ -205,6 +227,10 @@ const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 async function finishArt(zones: number[]): Promise<void> {
   if (!art) return
+  if (latePacer) {
+    await latePacer.loadAll(zones)
+    return
+  }
   for (const zone of zones) {
     art.want(zone)
     art.pace.hurry()
@@ -215,16 +241,33 @@ async function finishArt(zones: number[]): Promise<void> {
   }
 }
 
+function countBlankCostumes(): number {
+  if (blankSkin < 0) return 0
+  let count = 0
+  for (const target of originals) {
+    for (const costume of target.getCostumes()) if (costume.skinId === blankSkin) count++
+  }
+  return count
+}
+
 // the blank image is the one nearly every costume shares while the zones' art is held back
 function findBlank(): void {
   const uses = new Map<number, number>()
   for (const {skinId} of originals.flatMap(target => target.getCostumes())) uses.set(skinId, (uses.get(skinId) ?? 0) + 1)
   const [skin, count] = [...uses].reduce((most, entry) => entry[1] > most[1] ? entry : most)
-  if (count < 50_000) throw new Error('Only ' + count + ' costumes were still blank after the load, so little would arrive late')
+  if (count < MIN_LATE_BLANK_COSTUMES) throw new Error('Only ' + count + ' costumes were still blank after the load, so little would arrive late')
   blankSkin = skin
+  const unready = latePacer ? latePacer.unreadyZones(ZONES) : ZONES.filter(zone => !art?.ready(zone))
+  if (unready.length !== ZONES.length) {
+    throw new Error('Late load preloaded zones before play started; only ' + unready.join(',') + ' remained unready')
+  }
 }
 
 async function load(loader: Loader, base: string): Promise<LoadReport> {
+  loaderMode = loader
+  art = null
+  latePacer = null
+  blankSkin = -1
   const heap = () => (performance as any).memory?.usedJSHeapSize ?? 0
   let heapPeak = 0
   const sampler = setInterval(() => { heapPeak = Math.max(heapPeak, heap()) }, 250)
@@ -233,12 +276,14 @@ async function load(loader: Loader, base: string): Promise<LoadReport> {
   const began = performance.now()
   const scaffold = await createPlayer(document.getElementById('app')!)
   if (loader === 'stock') await scaffold.loadProject(archive)
-  else {
-    art = useArchiveLoader(scaffold.vm, () => {}, zoneOfSprite)
-    // from here only a zone the game needs is loaded at full speed
-    if (loader === 'late') art.pace.frame(0)
+  else if (loader === 'late') {
+    art = useArchiveLoader(scaffold.vm, () => latePacer?.onChanged(), zoneOfSprite)
+    latePacer = createLatePacer(art, ZONES)
     await loadCampaign(scaffold, archive)
-    if (loader === 'web') await finishArt(ZONES)
+  } else {
+    art = useArchiveLoader(scaffold.vm, () => {}, zoneOfSprite)
+    await loadCampaign(scaffold, archive)
+    await finishArt(ZONES)
   }
   const loadMs = performance.now() - began
   clearInterval(sampler)
@@ -260,7 +305,23 @@ async function load(loader: Loader, base: string): Promise<LoadReport> {
   watchDrawing()
   checkGl('load')
   const {drawingBufferWidth, drawingBufferHeight} = renderer.gl
-  return {loadMs, heapPeak: Math.max(heapPeak, heap()), heapAfter: heap(), targets: originals.map(target => target.getName()), canvas: [drawingBufferWidth, drawingBufferHeight]}
+  return {
+    loadMs, heapPeak: Math.max(heapPeak, heap()), heapAfter: heap(),
+    targets: originals.map(target => target.getName()), canvas: [drawingBufferWidth, drawingBufferHeight],
+    gl: readGlInfo(),
+  }
+}
+
+function readGlInfo(): GlInfo {
+  const {gl} = renderer
+  const info = gl.getExtension('WEBGL_debug_renderer_info')
+  return {
+    renderer: String(gl.getParameter(gl.RENDERER) ?? ''),
+    vendor: String(gl.getParameter(gl.VENDOR) ?? ''),
+    version: String(gl.getParameter(gl.VERSION) ?? ''),
+    unmaskedRenderer: info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL) ?? '') : null,
+    unmaskedVendor: info ? String(gl.getParameter(info.UNMASKED_VENDOR_WEBGL) ?? '') : null,
+  }
 }
 
 function checkGl(when: string): void {
@@ -293,7 +354,10 @@ function readTexture(skin: any, use?: (width: number, height: number) => void): 
 // one line per costume in order; textures adds a hash of its gpu pixels, taken once per skin
 const textureHashes = new Map<number, Promise<string>>()
 async function inventory(sprite: string, textures: boolean): Promise<string[]> {
-  await finishArt(ZONES)
+  if (art && ZONES.some(zone => !art!.ready(zone))) {
+    await finishArt(ZONES)
+    await skinsReady()
+  }
   const costumes: any[] = originals.find(target => target.getName() === sprite).getCostumes(), lines: string[] = []
   for (const [i, costume] of costumes.entries()) {
     const skin = renderer._allSkins[costume.skinId]
@@ -324,10 +388,53 @@ function withhold(art: string): number {
 
 // * the player skips whole steps while a zone's art is on its way. a wait inside the stepper would still advance the tape
 async function ready(): Promise<void> {
-  const zone = Number(stepper.named('s3k_zone_index').value)
-  if (!art || art.ready(zone)) return
+  if (!art || !session) return
+  const liveZone = Number(stepper.named('s3k_zone_index').value)
+  let preset: number | null = null
+  const nextTick = session.tick + 1
+  if (nextTick > session.peekedTick) {
+    session.peekedTick = nextTick
+    preset = presetZoneAtTick(session.tape.events, nextTick)
+  }
+  const zone = preset ?? liveZone
+  if (!ZONES.includes(zone as (typeof LATE_ZONES)[number])) return
+  if (loaderMode === 'late' && latePacer) {
+    const isEntry = session.currentZone === null
+    const isHandoff = !isEntry && zone !== session.currentZone
+    if (!isEntry && !isHandoff && art.ready(zone)) return
+    const fromZone = isEntry ? null : session.currentZone
+    session.currentZone = zone
+    const wasReady = art.ready(zone)
+    const blankBefore = countBlankCostumes()
+    const began = performance.now()
+    if (!wasReady) {
+      await latePacer.loadZone(zone)
+      await skinsReady()
+    }
+    const waitMs = performance.now() - began
+    const becameReady = art.ready(zone)
+    const blankAfter = countBlankCostumes()
+    const unreadyZonesAfter = latePacer.unreadyZones(ZONES)
+    if (isEntry || isHandoff) {
+      session.zoneWaits.push({
+        kind: isEntry ? 'entry' : 'handoff',
+        zone,
+        fromZone,
+        step: session.step,
+        tick: session.tick,
+        wasReady,
+        becameReady,
+        waitMs,
+        blankBefore,
+        blankAfter,
+        unreadyZonesAfter,
+      })
+    }
+    return
+  }
+  if (art.ready(zone)) return
   await finishArt([zone])
-  art.pace.frame(0)
+  await skinsReady()
 }
 
 // one tape's run: what each step left, measured from the row before
@@ -347,6 +454,14 @@ class Session {
   vars: Record<string, unknown> = {}
   listHashes: Record<string, string> = {}
   looks: Record<string, number> = {}
+  currentZone: number | null = null
+  peekedTick = 0
+  initialBlankCostumes = 0
+  initialUnreadyZones: number[] = []
+  zoneWaits: ZoneWait[] = []
+  visibleBlankChecks = 0
+  visibleBlankHits = 0
+  stampBlankHits = 0
   tape: TapeInput
   options: PlayOptions
 
@@ -354,8 +469,21 @@ class Session {
     this.tape = tape
     this.options = options
     this.watched = watchedValues()
+    this.initialBlankCostumes = countBlankCostumes()
+    this.initialUnreadyZones = art ? ZONES.filter(zone => !art!.ready(zone)) : []
     for (const [name, value] of scalarValues()) this.vars[name] = value
     for (const list of lists) this.listHashes[list.name] = listHash(list.value)
+  }
+
+  lateEvidence(): LateEvidence {
+    return {
+      initialBlankCostumes: this.initialBlankCostumes,
+      initialUnreadyZones: this.initialUnreadyZones,
+      waits: this.zoneWaits,
+      visibleBlankChecks: this.visibleBlankChecks,
+      visibleBlankHits: this.visibleBlankHits,
+      stampBlankHits: this.stampBlankHits,
+    }
   }
 
   recordState(row: Row): void {
@@ -415,6 +543,14 @@ class Session {
     this.idle = ended === null ? this.idle + 1 : 0
     if (this.idle > MAX_IDLE_STEPS) throw new Error('The display clock ran no tick in ' + MAX_IDLE_STEPS + ' steps')
     if (ended !== null) this.tick = ended
+    if (blankSkin >= 0) {
+      this.visibleBlankChecks++
+      const hit = findVisibleBlankSkin(runtime, renderer, blankSkin)
+      if (hit) {
+        this.visibleBlankHits++
+        throw new Error(hit.sprite + (hit.clone ? ' clone' : '') + ' was visible at step ' + this.step + ' (tick ' + this.tick + ') with a costume whose image had not arrived (' + hit.costume + ')')
+      }
+    }
     const values = watchedValues()
     if (values !== this.watched) this.watchUntil = this.step + WATCH_STEPS
     this.watched = values
@@ -472,21 +608,29 @@ function start(tape: TapeInput, options: PlayOptions): string {
 }
 
 async function advance(steps: number): Promise<Chunk> {
-  const until = session.step + steps
-  while (session.step < until && session.tick < session.tape.ticks) {
+  const active = session!
+  const until = active.step + steps
+  while (active.step < until && active.tick < active.tape.ticks) {
     await ready()
-    session.record(stepper.step())
+    active.record(stepper.step())
     await nextTask()
   }
-  await Promise.all(session.hashing.splice(0))
-  return {done: session.tick >= session.tape.ticks, step: session.step, tick: session.tick, rows: session.rows.splice(0), canvases: session.canvases.splice(0).map(exactJson)}
+  await Promise.all(active.hashing.splice(0))
+  return {done: active.tick >= active.tape.ticks, step: active.step, tick: active.tick, rows: active.rows.splice(0), canvases: active.canvases.splice(0).map(exactJson)}
 }
 
 function finish(): Finish {
   checkGl('the end of a tape')
+  const active = session!
   const saved = localStorage.getItem(STORAGE_KEY)
-  const {step: steps, tick: ticks, samples, began, mismatch} = session
-  return {steps, ticks, samples, ms: performance.now() - began, drawn: [...session.drawn.values()], storage: exactJson(saved === null ? null : JSON.parse(saved).data ?? null), mismatch}
+  const {step: steps, tick: ticks, samples, began, mismatch} = active
+  return {
+    steps, ticks, samples, ms: performance.now() - began,
+    drawn: [...active.drawn.values()],
+    storage: exactJson(saved === null ? null : JSON.parse(saved).data ?? null),
+    mismatch,
+    ...(loaderMode === 'late' ? {late: active.lateEvidence()} : {}),
+  }
 }
 
 window.addEventListener('webglcontextlost', () => { throw new Error('Lost the WebGL context') }, true)

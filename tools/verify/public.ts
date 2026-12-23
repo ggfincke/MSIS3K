@@ -11,8 +11,9 @@ const groups = {
   'tools/capacity':['capacity-browser','capacity-inputs'],
   'tools/certify':['verify-final'],
   'tools/compact':['compact-records-synthetic'],
-  'tools/gate':['gate-policy','gate-verification'],
-  'tools/replay':['observe-core'],
+  'tools/gate':['gate-policy','gate-verification','archive-reuse','checkpoints'],
+  'tools/replay':['observe-core','web-parity-checkpoint'],
+  'tools/verify':['plan'],
   'web':['archive-reader','flow','settings-controls','soundtrack','zone-art'],
   'web/hosting':['worker'],
 }
@@ -25,6 +26,6 @@ for (const dir of ['tools','web']) {
       throw Error('Classify new test before CI: '+normalized)
   }
 }
-const result = spawnSync(process.execPath,['--test','--test-timeout=240000',...files],{cwd:root,stdio:'inherit'})
+const result = spawnSync(process.execPath,['--test','--test-concurrency=2','--test-timeout=240000',...files],{cwd:root,stdio:'inherit'})
 if (result.error) throw result.error
 process.exitCode = result.status ?? 1

@@ -2,6 +2,7 @@
 // attribute an archive's project.json bytes, estimate what a scratch save sends & report textures, audio, block owners
 // & the asset requests a scratch.mit.edu load makes
 
+import '../verify/entry.ts'
 import {readFile,readdir} from 'node:fs/promises'
 import {resolve,join} from 'node:path'
 import {inflateRawSync} from 'node:zlib'

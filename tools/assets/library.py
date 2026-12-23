@@ -197,7 +197,7 @@ def run(args):
         restore(doc, keys, source, args.remote)
     elif lock['manifest'] and (CACHE / (lock['manifest'] + '.json')).exists():
         doc = manifest(lock, indexes)
-        if args.action == 'preflight' and receipt.is_file():
+        if args.action == 'preflight' and not args.full and receipt.is_file():
             previous = catalog.read(catalog.safe(CACHE, receipt.name))
     issues, verified = inspect(indexes, doc, previous)
     report(args, lock, issues, held, commands, dependencies)
@@ -221,12 +221,15 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('action', choices=('status', 'verify', 'restore', 'preflight'))
     parser.add_argument('--zone')
+    parser.add_argument('--full', action='store_true', help='ignore installation receipts during release preflight')
     source = parser.add_mutually_exclusive_group()
     source.add_argument('--from', dest='source')
     source.add_argument('--remote')
     parser.add_argument('--json', action='store_true')
     parser.add_argument('--verbose', action='store_true')
     args = parser.parse_args()
+    if args.full and args.action != 'preflight':
+        parser.error('Only preflight accepts --full')
     if (args.source or args.remote) and args.action != 'restore':
         parser.error('Only restore accepts an input source')
     try:

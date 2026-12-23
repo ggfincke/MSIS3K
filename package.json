@@ -28,6 +28,8 @@
     "verify:focused": "node tools/verify/run.ts focused",
     "verify:integrated": "node tools/verify/run.ts integrated",
     "verify:release": "node tools/verify/run.ts release",
+    "verify:player": "node tools/verify/cases.ts player",
+    "verify:scratch": "node tools/verify/cases.ts scratch",
     "verify:status": "uv run --no-project --offline --python 3.14 python -B tools/verify/coordinator.py status",
     "verify:cancel": "uv run --no-project --offline --python 3.14 python -B tools/verify/coordinator.py cancel",
     "test:private": "node tools/verify/local.ts private",

@@ -1,6 +1,7 @@
 // tools/capacity/capacity-hfr.ts
 // playwright hfr benchmark runner: bounded archive validation, cold/warm transfer accounting, isolated per-rate normal scheduling & guarded cleanup
 
+import {launchServer} from '../verify/browser.ts'
 import {isDeepStrictEqual} from 'node:util'
 import {PACER_MIN_HZ, PACER_MAX_HZ, SYNTHETIC_MAX_HZ, withinRateTolerance, RATE_TOLERANCE} from './capacity-rates.ts'
 import {createServer} from 'node:http'
@@ -1497,7 +1498,7 @@ export async function runHfrBenchmark(options: HfrRunOptions): Promise<HfrReport
     progress('launching ' + (channel ?? 'chromium') + ' on ' + backend)
     browserServer = await acquireBoundedResource(
       () =>
-        chromium.launchServer({
+        launchServer(chromium, {
           host: '127.0.0.1',
           timeout: LAUNCH_TIMEOUT_MS,
           headless,
