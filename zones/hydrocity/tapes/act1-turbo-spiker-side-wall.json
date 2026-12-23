@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1 and at 61 drop sonic (5 rings) right of the Turbo Spiker at (11888, -624); at 65 he breaks the ring monitor at (11676, -624), which would take the homing lock, and from 69 he stands in front of the spiker, which turns and flees left at 2 px. from (11862, -629) he jumps at 191 and homes on it at 199, just before it reaches the wall at x 11648, whose blocks are solid from the side alone. on the main path throughout, the spiker keeps to the floor under the wall (ObjCheckFloorDist's bit $C), so the lock's target_y holds at -623 through 209 and 211. a spiker that took any solid block for floor would climb 1 px a tick from 207. the spring in front of the wall throws sonic back at 211. End: mode play in act 1, deaths 0, rings 15, score 0",
+  "ticks": 241,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 61, "set": {"player_x": 11991, "player_y": -584, "camera_x": 11991, "camera_y": -552, "camera_native_x": 11991, "camera_native_y": -600, "checkpoint_x": 11991, "checkpoint_y": -584, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rings": 5, "facing": -1}},
+    {"tick": 65, "set": {"player_x": 11676, "player_y": -606, "previous_x": 11676, "previous_y": -606, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 1}},
+    {"tick": 69, "set": {"player_x": 11970, "player_y": -624, "previous_x": 11970, "previous_y": -624, "camera_x": 11970, "camera_y": -573, "camera_native_x": 11970, "camera_native_y": -640, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0}},
+    {"tick": 169, "set": {"player_x": 11862, "player_y": -624, "previous_x": 11862, "previous_y": -624, "camera_x": 11862, "camera_y": -573, "camera_native_x": 11862, "camera_native_y": -640, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "facing": -1}},
+    {"key": "z", "from": 191, "to": 195},
+    {"key": "z", "from": 199, "to": 203}
+  ],
+  "expect": {
+    "65": {"rings": 15},
+    "205": {"s3k_collision_plane": "0", "homing_active": "1", "target_index": 311, "target_x": 11651.5, "target_y": -623},
+    "209": {"s3k_collision_plane": "0", "homing_active": "1", "target_index": 311, "target_x": 11643.5, "target_y": -623},
+    "211": {"target_index": 311, "target_x": 11641.5, "target_y": -623},
+    "241": {"mode": "play", "s3k_act": 1, "deaths": "0", "rings": 15, "score": "0", "s3k_collision_plane": "0"}
+  }
+}

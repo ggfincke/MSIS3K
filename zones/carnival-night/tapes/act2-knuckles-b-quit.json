@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "description": "a quit during the second Knuckles cutscene must not leave its forced input set (runtime audit R7): act2-knuckles-b's preset and walk right into the cutscene, whose forced walk left holds cnz_story_input -1 (519); a pause at 541, QUIT at 551 and START at 571 into act 1. The story's reset runs at every stage start, so act 1 starts w/ cnz_story_input and input_axis 0 (577) and sonic stands at the act's start (x 150.7); before the fix the forced input survived and walked him left by itself to the map's edge (x 11). End: mode play, act 1, no forced input, deaths 0",
+  "ticks": 899,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 141, "set": {"player_x": 18261, "player_y": -2118, "previous_x": 18261, "previous_y": -2118, "camera_x": 18261, "camera_y": -2087, "camera_native_x": 18261, "camera_native_y": -2108, "vx": 0.19, "vy": -3.5, "ground_speed": 0, "grounded": 0, "kill_y": -100000, "s3k_cam_min_y": -100000, "s3k_water_y": -2648, "s3k_water_target": -2648, "cnz_water_cork": 1}},
+    {"key": "right", "from": 141, "to": 531},
+    {"key": "enter", "from": 541, "to": 543},
+    {"key": "q", "from": 551, "to": 553},
+    {"key": "z", "from": 571, "to": 575}
+  ],
+  "expect": {
+    "519": {"cnz_story_input": -1, "s3k_act": 2},
+    "569": {"mode": "title"},
+    "577": {"mode": "play", "s3k_act": 1, "cnz_story_input": "0", "input_axis": "0"},
+    "899": {"mode": "play", "s3k_act": 1, "cnz_story_input": "0", "input_axis": "0", "player_x": 150.7075, "deaths": "0"}
+  }
+}

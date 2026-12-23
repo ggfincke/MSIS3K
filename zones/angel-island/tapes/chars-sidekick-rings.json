@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "ticks": 520,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "aiz_opening_skip": 1,
+        "s3k_character": 0
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "right",
+      "from": 141,
+      "to": 431
+    },
+    {
+      "tick": 471,
+      "set": {
+        "s3k_p2_player_x": 7192,
+        "s3k_p2_previous_x": 7192,
+        "s3k_p2_player_y": -616,
+        "s3k_p2_previous_y": -616,
+        "s3k_p2_vx": 0,
+        "s3k_p2_vy": 0,
+        "s3k_p2_ground_speed": 0,
+        "s3k_p2_grounded": 0
+      }
+    }
+  ],
+  "expect": {
+    "133": {
+      "mode": "play",
+      "s3k_character": 0,
+      "s3k_char": "0",
+      "s3k_sidekick": "1"
+    },
+    "469": {
+      "rings": 14
+    },
+    "473": {
+      "rings": 15,
+      "player_x": 6709
+    }
+  }
+}

@@ -1,0 +1,2192 @@
+{
+  "schemaVersion": 1,
+  "ticks": 5640,
+  "inputs": [
+    {
+      "key": "down",
+      "from": 11,
+      "to": 13
+    },
+    {
+      "key": "down",
+      "from": 15,
+      "to": 17
+    },
+    {
+      "key": "z",
+      "from": 19,
+      "to": 21
+    },
+    {
+      "key": "right",
+      "from": 27,
+      "to": 29
+    },
+    {
+      "key": "z",
+      "from": 33,
+      "to": 35
+    },
+    {
+      "key": "right",
+      "from": 60,
+      "to": 74
+    },
+    {
+      "key": "x",
+      "from": 60,
+      "to": 74
+    },
+    {
+      "key": "z",
+      "from": 76,
+      "to": 100
+    },
+    {
+      "key": "right",
+      "from": 100,
+      "to": 125
+    },
+    {
+      "key": "right",
+      "from": 195,
+      "to": 1000
+    },
+    {
+      "key": "x",
+      "from": 195,
+      "to": 759
+    },
+    {
+      "key": "left",
+      "from": 1004,
+      "to": 1080
+    },
+    {
+      "key": "z",
+      "from": 1070,
+      "to": 1135
+    },
+    {
+      "key": "right",
+      "from": 1166,
+      "to": 1300
+    },
+    {
+      "key": "down",
+      "from": 1302,
+      "to": 1330
+    },
+    {
+      "key": "z",
+      "from": 1310,
+      "to": 1313
+    },
+    {
+      "key": "right",
+      "from": 1331,
+      "to": 1924
+    },
+    {
+      "key": "x",
+      "from": 1331,
+      "to": 1436
+    },
+    {
+      "key": "down",
+      "from": 1437,
+      "to": 1458
+    },
+    {
+      "key": "left",
+      "from": 1925,
+      "to": 1940
+    },
+    {
+      "key": "z",
+      "from": 1927,
+      "to": 1930
+    },
+    {
+      "key": "z",
+      "from": 1933,
+      "to": 1937
+    },
+    {
+      "key": "right",
+      "from": 1945,
+      "to": 1951
+    },
+    {
+      "key": "down",
+      "from": 1951,
+      "to": 1959
+    },
+    {
+      "key": "right",
+      "from": 1959,
+      "to": 1983
+    },
+    {
+      "key": "x",
+      "from": 1959,
+      "to": 1967
+    },
+    {
+      "key": "x",
+      "from": 1975,
+      "to": 1983
+    },
+    {
+      "key": "down",
+      "from": 1983,
+      "to": 1991
+    },
+    {
+      "key": "right",
+      "from": 1991,
+      "to": 2063
+    },
+    {
+      "key": "x",
+      "from": 1999,
+      "to": 2007
+    },
+    {
+      "key": "down",
+      "from": 2063,
+      "to": 2071
+    },
+    {
+      "key": "right",
+      "from": 2071,
+      "to": 2073
+    },
+    {
+      "key": "right",
+      "from": 2104,
+      "to": 2411
+    },
+    {
+      "key": "x",
+      "from": 2225,
+      "to": 2275
+    },
+    {
+      "key": "z",
+      "from": 2411,
+      "to": 2414
+    },
+    {
+      "key": "left",
+      "from": 2418,
+      "to": 2455
+    },
+    {
+      "key": "left",
+      "from": 2489,
+      "to": 2507
+    },
+    {
+      "key": "left",
+      "from": 2593,
+      "to": 2613
+    },
+    {
+      "key": "z",
+      "from": 2596,
+      "to": 2620
+    },
+    {
+      "key": "right",
+      "from": 2614,
+      "to": 2675
+    },
+    {
+      "key": "left",
+      "from": 2677,
+      "to": 2686
+    },
+    {
+      "key": "right",
+      "from": 2743,
+      "to": 2778
+    },
+    {
+      "key": "right",
+      "from": 2819,
+      "to": 2834
+    },
+    {
+      "key": "x",
+      "from": 2819,
+      "to": 2834
+    },
+    {
+      "key": "z",
+      "from": 2833,
+      "to": 2837
+    },
+    {
+      "key": "left",
+      "from": 2895,
+      "to": 2903
+    },
+    {
+      "key": "z",
+      "from": 2898,
+      "to": 2902
+    },
+    {
+      "key": "left",
+      "from": 3023,
+      "to": 3057
+    },
+    {
+      "key": "z",
+      "from": 3039,
+      "to": 3043
+    },
+    {
+      "key": "right",
+      "from": 3065,
+      "to": 3077
+    },
+    {
+      "key": "right",
+      "from": 3151,
+      "to": 3418
+    },
+    {
+      "key": "x",
+      "from": 3211,
+      "to": 3410
+    },
+    {
+      "key": "left",
+      "from": 3418,
+      "to": 3436
+    },
+    {
+      "key": "z",
+      "from": 3432,
+      "to": 3436
+    },
+    {
+      "key": "right",
+      "from": 3436,
+      "to": 3452
+    },
+    {
+      "key": "x",
+      "from": 3436,
+      "to": 3444
+    },
+    {
+      "key": "left",
+      "from": 3452,
+      "to": 3468
+    },
+    {
+      "key": "z",
+      "from": 3464,
+      "to": 3468
+    },
+    {
+      "key": "down",
+      "from": 3468,
+      "to": 3482
+    },
+    {
+      "key": "right",
+      "from": 3482,
+      "to": 3498
+    },
+    {
+      "key": "z",
+      "from": 3484,
+      "to": 3490
+    },
+    {
+      "key": "down",
+      "from": 3498,
+      "to": 3506
+    },
+    {
+      "key": "right",
+      "from": 3506,
+      "to": 3530
+    },
+    {
+      "key": "z",
+      "from": 3508,
+      "to": 3514
+    },
+    {
+      "key": "x",
+      "from": 3514,
+      "to": 3522
+    },
+    {
+      "key": "left",
+      "from": 3530,
+      "to": 3538
+    },
+    {
+      "key": "z",
+      "from": 3534,
+      "to": 3538
+    },
+    {
+      "key": "right",
+      "from": 3538,
+      "to": 3554
+    },
+    {
+      "key": "x",
+      "from": 3538,
+      "to": 3546
+    },
+    {
+      "key": "z",
+      "from": 3548,
+      "to": 3554
+    },
+    {
+      "key": "left",
+      "from": 3554,
+      "to": 3570
+    },
+    {
+      "key": "x",
+      "from": 3554,
+      "to": 3562
+    },
+    {
+      "key": "z",
+      "from": 3562,
+      "to": 3570
+    },
+    {
+      "key": "right",
+      "from": 3570,
+      "to": 3610
+    },
+    {
+      "key": "z",
+      "from": 3588,
+      "to": 3594
+    },
+    {
+      "key": "down",
+      "from": 3610,
+      "to": 3618
+    },
+    {
+      "key": "left",
+      "from": 3618,
+      "to": 3626
+    },
+    {
+      "key": "z",
+      "from": 3620,
+      "to": 3634
+    },
+    {
+      "key": "right",
+      "from": 3626,
+      "to": 3634
+    },
+    {
+      "key": "left",
+      "from": 3634,
+      "to": 3642
+    },
+    {
+      "key": "z",
+      "from": 3636,
+      "to": 3642
+    },
+    {
+      "key": "down",
+      "from": 3642,
+      "to": 3650
+    },
+    {
+      "key": "right",
+      "from": 3650,
+      "to": 3730
+    },
+    {
+      "key": "z",
+      "from": 3652,
+      "to": 3658
+    },
+    {
+      "key": "z",
+      "from": 3678,
+      "to": 3682
+    },
+    {
+      "key": "z",
+      "from": 3702,
+      "to": 3706
+    },
+    {
+      "key": "x",
+      "from": 3706,
+      "to": 3714
+    },
+    {
+      "key": "right",
+      "from": 3970,
+      "to": 3986
+    },
+    {
+      "key": "x",
+      "from": 3970,
+      "to": 3986
+    },
+    {
+      "key": "down",
+      "from": 3986,
+      "to": 4002
+    },
+    {
+      "key": "right",
+      "from": 4002,
+      "to": 4018
+    },
+    {
+      "key": "z",
+      "from": 4004,
+      "to": 4008
+    },
+    {
+      "key": "z",
+      "from": 4010,
+      "to": 4034
+    },
+    {
+      "key": "left",
+      "from": 4018,
+      "to": 4034
+    },
+    {
+      "key": "right",
+      "from": 4034,
+      "to": 4050
+    },
+    {
+      "key": "z",
+      "from": 4042,
+      "to": 4050
+    },
+    {
+      "key": "left",
+      "from": 4050,
+      "to": 4098
+    },
+    {
+      "key": "z",
+      "from": 4090,
+      "to": 4098
+    },
+    {
+      "key": "z",
+      "from": 4100,
+      "to": 4114
+    },
+    {
+      "key": "down",
+      "from": 4114,
+      "to": 4130
+    },
+    {
+      "key": "right",
+      "from": 4130,
+      "to": 4194
+    },
+    {
+      "key": "z",
+      "from": 4132,
+      "to": 4136
+    },
+    {
+      "key": "z",
+      "from": 4146,
+      "to": 4162
+    },
+    {
+      "key": "z",
+      "from": 4170,
+      "to": 4178
+    },
+    {
+      "key": "z",
+      "from": 4186,
+      "to": 4194
+    },
+    {
+      "key": "left",
+      "from": 4194,
+      "to": 4210
+    },
+    {
+      "key": "x",
+      "from": 4194,
+      "to": 4210
+    },
+    {
+      "key": "right",
+      "from": 4210,
+      "to": 4274
+    },
+    {
+      "key": "z",
+      "from": 4212,
+      "to": 4216
+    },
+    {
+      "key": "z",
+      "from": 4228,
+      "to": 4242
+    },
+    {
+      "key": "z",
+      "from": 4244,
+      "to": 4258
+    },
+    {
+      "key": "down",
+      "from": 4274,
+      "to": 4290
+    },
+    {
+      "key": "right",
+      "from": 4290,
+      "to": 4322
+    },
+    {
+      "key": "x",
+      "from": 4290,
+      "to": 4306
+    },
+    {
+      "key": "left",
+      "from": 4322,
+      "to": 4362
+    },
+    {
+      "key": "z",
+      "from": 4326,
+      "to": 4346
+    },
+    {
+      "key": "right",
+      "from": 4362,
+      "to": 4370
+    },
+    {
+      "key": "z",
+      "from": 4366,
+      "to": 4370
+    },
+    {
+      "key": "left",
+      "from": 4370,
+      "to": 4394
+    },
+    {
+      "key": "down",
+      "from": 4394,
+      "to": 4402
+    },
+    {
+      "key": "left",
+      "from": 4402,
+      "to": 4410
+    },
+    {
+      "key": "right",
+      "from": 4410,
+      "to": 4418
+    },
+    {
+      "key": "z",
+      "from": 4412,
+      "to": 4426
+    },
+    {
+      "key": "left",
+      "from": 4418,
+      "to": 4458
+    },
+    {
+      "key": "right",
+      "from": 4458,
+      "to": 4474
+    },
+    {
+      "key": "z",
+      "from": 4470,
+      "to": 4474
+    },
+    {
+      "key": "down",
+      "from": 4474,
+      "to": 4482
+    },
+    {
+      "key": "left",
+      "from": 4482,
+      "to": 4514
+    },
+    {
+      "key": "z",
+      "from": 4482,
+      "to": 4498
+    },
+    {
+      "key": "right",
+      "from": 4514,
+      "to": 4522
+    },
+    {
+      "key": "z",
+      "from": 4514,
+      "to": 4522
+    },
+    {
+      "key": "left",
+      "from": 4522,
+      "to": 4530
+    },
+    {
+      "key": "right",
+      "from": 4538,
+      "to": 4546
+    },
+    {
+      "key": "left",
+      "from": 4546,
+      "to": 4554
+    },
+    {
+      "key": "z",
+      "from": 4556,
+      "to": 4578
+    },
+    {
+      "key": "right",
+      "from": 4562,
+      "to": 4570
+    },
+    {
+      "key": "left",
+      "from": 4570,
+      "to": 4602
+    },
+    {
+      "key": "z",
+      "from": 4588,
+      "to": 4594
+    },
+    {
+      "key": "down",
+      "from": 4602,
+      "to": 4610
+    },
+    {
+      "key": "left",
+      "from": 4610,
+      "to": 4626
+    },
+    {
+      "key": "z",
+      "from": 4614,
+      "to": 4618
+    },
+    {
+      "key": "z",
+      "from": 4620,
+      "to": 4626
+    },
+    {
+      "key": "down",
+      "from": 4626,
+      "to": 4634
+    },
+    {
+      "key": "left",
+      "from": 4634,
+      "to": 4642
+    },
+    {
+      "key": "z",
+      "from": 4634,
+      "to": 4650
+    },
+    {
+      "key": "right",
+      "from": 4642,
+      "to": 4650
+    },
+    {
+      "key": "left",
+      "from": 4650,
+      "to": 4658
+    },
+    {
+      "key": "z",
+      "from": 4652,
+      "to": 4658
+    },
+    {
+      "key": "down",
+      "from": 4658,
+      "to": 4666
+    },
+    {
+      "key": "left",
+      "from": 4666,
+      "to": 4674
+    },
+    {
+      "key": "right",
+      "from": 4674,
+      "to": 4682
+    },
+    {
+      "key": "z",
+      "from": 4674,
+      "to": 4682
+    },
+    {
+      "key": "left",
+      "from": 4682,
+      "to": 4690
+    },
+    {
+      "key": "z",
+      "from": 4684,
+      "to": 4690
+    },
+    {
+      "key": "down",
+      "from": 4690,
+      "to": 4698
+    },
+    {
+      "key": "left",
+      "from": 4698,
+      "to": 4714
+    },
+    {
+      "key": "z",
+      "from": 4706,
+      "to": 4714
+    },
+    {
+      "key": "right",
+      "from": 4714,
+      "to": 4722
+    },
+    {
+      "key": "z",
+      "from": 4716,
+      "to": 4722
+    },
+    {
+      "key": "down",
+      "from": 4722,
+      "to": 4730
+    },
+    {
+      "key": "left",
+      "from": 4730,
+      "to": 4738
+    },
+    {
+      "key": "z",
+      "from": 4730,
+      "to": 4738
+    },
+    {
+      "key": "z",
+      "from": 4748,
+      "to": 4754
+    },
+    {
+      "key": "down",
+      "from": 4754,
+      "to": 4762
+    },
+    {
+      "key": "z",
+      "from": 4764,
+      "to": 4778
+    },
+    {
+      "key": "left",
+      "from": 4770,
+      "to": 4778
+    },
+    {
+      "key": "right",
+      "from": 4778,
+      "to": 4786
+    },
+    {
+      "key": "z",
+      "from": 4780,
+      "to": 4786
+    },
+    {
+      "key": "left",
+      "from": 4786,
+      "to": 4794
+    },
+    {
+      "key": "x",
+      "from": 4786,
+      "to": 4794
+    },
+    {
+      "key": "down",
+      "from": 4794,
+      "to": 4802
+    },
+    {
+      "key": "right",
+      "from": 4802,
+      "to": 4818
+    },
+    {
+      "key": "x",
+      "from": 4802,
+      "to": 4810
+    },
+    {
+      "key": "z",
+      "from": 4802,
+      "to": 4810
+    },
+    {
+      "key": "z",
+      "from": 4814,
+      "to": 4818
+    },
+    {
+      "key": "down",
+      "from": 4818,
+      "to": 4826
+    },
+    {
+      "key": "right",
+      "from": 4826,
+      "to": 4842
+    },
+    {
+      "key": "z",
+      "from": 4838,
+      "to": 4850
+    },
+    {
+      "key": "left",
+      "from": 4842,
+      "to": 4850
+    },
+    {
+      "key": "right",
+      "from": 4850,
+      "to": 4858
+    },
+    {
+      "key": "z",
+      "from": 4852,
+      "to": 4858
+    },
+    {
+      "key": "left",
+      "from": 4858,
+      "to": 4866
+    },
+    {
+      "key": "right",
+      "from": 4866,
+      "to": 4874
+    },
+    {
+      "key": "x",
+      "from": 4866,
+      "to": 4874
+    },
+    {
+      "key": "left",
+      "from": 4874,
+      "to": 4914
+    },
+    {
+      "key": "z",
+      "from": 4878,
+      "to": 4890
+    },
+    {
+      "key": "z",
+      "from": 4892,
+      "to": 4898
+    },
+    {
+      "key": "down",
+      "from": 4914,
+      "to": 4922
+    },
+    {
+      "key": "left",
+      "from": 4922,
+      "to": 4930
+    },
+    {
+      "key": "z",
+      "from": 4924,
+      "to": 4938
+    },
+    {
+      "key": "right",
+      "from": 4930,
+      "to": 4938
+    },
+    {
+      "key": "down",
+      "from": 4938,
+      "to": 4946
+    },
+    {
+      "key": "right",
+      "from": 5502,
+      "to": 5640
+    }
+  ],
+  "expect": {
+    "101": {
+      "player_x": 2104.258837890625,
+      "player_y": -780.74375,
+      "rings": "0",
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 66,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 2016,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "201": {
+      "player_x": 2367.70781201247,
+      "player_y": -978.6430152828,
+      "rings": 2,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 166,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 2016,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "301": {
+      "player_x": 3257.1542428642006,
+      "player_y": -536.9621553640881,
+      "rings": 8,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 266,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 2016,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "401": {
+      "player_x": 4049.432057296588,
+      "player_y": -1015,
+      "rings": 8,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 366,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 2016,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "409": {
+      "score": 100,
+      "s3k_chain": 1,
+      "player_x": 4164.575638499233,
+      "player_y": -1013,
+      "rings": 8,
+      "deaths": "0"
+    },
+    "501": {
+      "player_x": 5035,
+      "player_y": -1265.879989340067,
+      "rings": 19,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 466,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 2016,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "578": {
+      "player_x": 6459.2988660927,
+      "player_y": -1564.8494794682201,
+      "vx": 10.648652258126118,
+      "vy": 19.9222271378643,
+      "rings": 22,
+      "deaths": "0"
+    },
+    "601": {
+      "player_x": 6535.1816872787595,
+      "player_y": -1116.9935824835227,
+      "rings": 25,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 566,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 2016,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "701": {
+      "player_x": 6773,
+      "player_y": -492.7541640102422,
+      "rings": 26,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 666,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 2016,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "801": {
+      "player_x": 7186.501498308418,
+      "player_y": -988.88094161,
+      "rings": 28,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 766,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 2016,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "865": {
+      "player_x": 7723.155998130915,
+      "player_y": -1513.8538342647,
+      "vx": 17.861468030314057,
+      "vy": 11.93465137934979,
+      "rings": 42,
+      "deaths": "0"
+    },
+    "901": {
+      "player_x": 7894.703884513005,
+      "player_y": -1576.3296562148,
+      "rings": 47,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 866,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 2016,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "906": {
+      "player_x": 7991.2218254068,
+      "player_y": -1570.6125763848927,
+      "vx": 15.65549413144452,
+      "vy": 15.65549413144452,
+      "rings": 47,
+      "deaths": "0"
+    },
+    "1001": {
+      "player_x": 8437,
+      "player_y": -1014,
+      "rings": 47,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 966,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 2016,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "1101": {
+      "player_x": 8295.662927627684,
+      "player_y": -901.9,
+      "rings": 47,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 1066,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 2016,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "1201": {
+      "player_x": 8354.768614773631,
+      "player_y": -1014,
+      "rings": 47,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 1166,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 2016,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "1301": {
+      "player_x": 8455.906609867057,
+      "player_y": -1269.0529680063,
+      "rings": 47,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 1266,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 2016,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "1401": {
+      "player_x": 9189.542733241697,
+      "player_y": -1373.88094161,
+      "rings": 55,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 1366,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 2016,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "1501": {
+      "player_x": 9141,
+      "player_y": -1576.40625,
+      "rings": 57,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 1466,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 2016,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "1601": {
+      "player_x": 9452.234438842528,
+      "player_y": -2261,
+      "rings": 57,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 1566,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 2016,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "1701": {
+      "player_x": 10113.820680827672,
+      "player_y": -2709.0529680063,
+      "rings": 65,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 1666,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 2016,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "1718": {
+      "score": 200,
+      "s3k_chain": 1,
+      "player_x": 10408.188415965962,
+      "player_y": -2680,
+      "rings": 65,
+      "deaths": "0"
+    },
+    "1801": {
+      "player_x": 11277.589323168258,
+      "player_y": -2402.985496410542,
+      "rings": 66,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 1766,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 2016,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "1867": {
+      "player_x": 11510.890000000003,
+      "player_y": -2644.03125,
+      "rings": 66,
+      "deaths": "0",
+      "hurt_active": "0"
+    },
+    "1868": {
+      "player_x": 11511.52,
+      "player_y": -2655.84375,
+      "rings": "0",
+      "deaths": "0",
+      "hurt_active": "1",
+      "vx": 2,
+      "vy": "4",
+      "lives": "3",
+      "damage_source_x": 11508.9375
+    },
+    "1901": {
+      "player_x": 11577.52,
+      "player_y": -2629.03125,
+      "rings": "0",
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 1866,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 2016,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "1941": {
+      "score": 300,
+      "s3k_chain": 1,
+      "player_x": 11485.241902645535,
+      "player_y": -2674.5646384480374,
+      "rings": 1,
+      "deaths": "0"
+    },
+    "1998": {
+      "player_x": 11828.653012370616,
+      "player_y": -2827.04296875,
+      "rings": 3,
+      "deaths": "0",
+      "in_water": "true",
+      "vx": 1.75,
+      "air_boost_ticks": "0"
+    },
+    "1999": {
+      "player_x": 11839.153012370616,
+      "player_y": -2827.1054687500005,
+      "rings": 3,
+      "deaths": "0",
+      "in_water": "true",
+      "vx": 10.5,
+      "air_boost_ticks": "12",
+      "hurt_active": "0"
+    },
+    "2001": {
+      "player_x": 11860.153012370616,
+      "player_y": -2827.41796875,
+      "rings": 3,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 1966,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 2016,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "2010": {
+      "player_x": 11954.653012370616,
+      "player_y": -2831.91796875,
+      "rings": 3,
+      "deaths": "0",
+      "in_water": "true",
+      "vx": 10.5,
+      "air_boost_ticks": 1,
+      "hurt_active": "0"
+    },
+    "2035": {
+      "player_x": 12217.153012370616,
+      "player_y": -2870.9804687500005,
+      "rings": 3,
+      "deaths": "0",
+      "in_water": "true",
+      "vx": 10.5,
+      "air_boost_ticks": 0,
+      "hurt_active": "0"
+    },
+    "2071": {
+      "player_x": 12524.278012370616,
+      "player_y": -3038.0429687500005,
+      "rings": 3,
+      "deaths": "0",
+      "in_water": "true",
+      "vx": 2.625,
+      "air_boost_ticks": "0",
+      "hurt_active": "0"
+    },
+    "2072": {
+      "player_x": 12526.903012370616,
+      "player_y": -3047,
+      "vx": 2.625,
+      "vy": 16,
+      "rings": 3,
+      "deaths": "0"
+    },
+    "2096": {
+      "player_x": 12533,
+      "player_y": -2685.0312499999995,
+      "rings": 3,
+      "deaths": "0",
+      "vy": 13.5625
+    },
+    "2101": {
+      "player_x": 12533,
+      "player_y": -2620.4999999999995,
+      "rings": 3,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 2066,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 2016,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "2166": {
+      "checkpoint_x": 12736,
+      "checkpoint_y": -2583,
+      "rings": 3,
+      "deaths": "0",
+      "lives": "3"
+    },
+    "2201": {
+      "player_x": 12957.535218004232,
+      "player_y": -2641.11905839,
+      "rings": 3,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 2166,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 12736,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "2225": {
+      "player_x": 13013,
+      "player_y": -2534.690162368037,
+      "vx": 0,
+      "vy": 14,
+      "rings": 3,
+      "deaths": "0"
+    },
+    "2301": {
+      "player_x": 13098.55,
+      "player_y": -2409.4687499999995,
+      "rings": 3,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 2266,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 12736,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "2401": {
+      "player_x": 13497.679131760566,
+      "player_y": -2392,
+      "rings": 3,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 2366,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 12736,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "2460": {
+      "grounded": "1",
+      "obj_standing": 2970,
+      "player_x": 13647.808429079814,
+      "player_y": -2422,
+      "rings": 3,
+      "deaths": "0"
+    },
+    "2488": {
+      "player_x": 13647.808429079814,
+      "player_y": -2412.718750000001,
+      "vx": 0,
+      "vy": 16.78125,
+      "rings": 3
+    },
+    "2501": {
+      "player_x": 13639.61842907982,
+      "player_y": -2214.4687500000005,
+      "rings": 3,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 2466,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 12736,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "2601": {
+      "player_x": 13518.622426318983,
+      "player_y": -1790.43125,
+      "rings": 3,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 2566,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 12736,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "2669": {
+      "grounded": "1",
+      "obj_standing": 2957,
+      "player_x": 13568.804377738936,
+      "player_y": -1834,
+      "rings": 5,
+      "deaths": "0"
+    },
+    "2697": {
+      "player_x": 13612.08830266069,
+      "player_y": -1826.71875,
+      "vx": 0,
+      "vy": 14.78125,
+      "rings": 5
+    },
+    "2701": {
+      "player_x": 13612.08830266069,
+      "player_y": -1769.78125,
+      "rings": 5,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 2666,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 12736,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "2801": {
+      "player_x": 13719.14510763011,
+      "player_y": -1483.8437499999998,
+      "rings": 5,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 2766,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 12736,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "2829": {
+      "score": 400,
+      "s3k_chain": 1,
+      "player_x": 13889.809653494973,
+      "player_y": -1529,
+      "rings": 5,
+      "deaths": "0"
+    },
+    "2901": {
+      "player_x": 14188.37918570036,
+      "player_y": -1499.6381597775435,
+      "rings": 5,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 2866,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 12736,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "3001": {
+      "player_x": 14116.559979746866,
+      "player_y": -1482.3125,
+      "rings": 15,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 2966,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 12736,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "3087": {
+      "grounded": "1",
+      "obj_standing": 3004,
+      "player_x": 14006.50465850229,
+      "player_y": -1537,
+      "rings": 15,
+      "deaths": "0"
+    },
+    "3101": {
+      "player_x": 14003.715213247606,
+      "player_y": -1583.5,
+      "rings": 15,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 3066,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 12736,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "3115": {
+      "player_x": 14003.715213247606,
+      "player_y": -1530.71875,
+      "vx": 0,
+      "vy": 13.78125,
+      "rings": 15
+    },
+    "3201": {
+      "player_x": 14098.841830745796,
+      "player_y": -1144.2092980519435,
+      "rings": 15,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 3166,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 12736,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "3252": {
+      "player_x": 14674.2988660927,
+      "player_y": -1172.6216673429208,
+      "rings": 22,
+      "deaths": "0",
+      "boost_active": "1",
+      "hurt_active": "0"
+    },
+    "3301": {
+      "player_x": 14996.91578000951,
+      "player_y": -1367.3296562148,
+      "rings": 26,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 3266,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 12736,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "3401": {
+      "player_x": 15658.639466452461,
+      "player_y": -1783.1118131577907,
+      "rings": 39,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 3366,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 12736,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "3406": {
+      "checkpoint_x": 15792,
+      "checkpoint_y": -1749,
+      "rings": 39,
+      "deaths": "0",
+      "lives": "3"
+    },
+    "3475": {
+      "grounded": "1",
+      "obj_standing": 3063,
+      "player_x": 16325.650175880946,
+      "player_y": -1366,
+      "rings": 39,
+      "deaths": "0"
+    },
+    "3501": {
+      "player_x": 16322.062242784914,
+      "player_y": -1432.78125,
+      "rings": 39,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 3466,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "3601": {
+      "player_x": 16314.204062499992,
+      "player_y": -1321.61875,
+      "rings": 39,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 3566,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "3679": {
+      "player_x": 16318.545618120876,
+      "player_y": -1346.7812500000002,
+      "vx": 6.723249580666667,
+      "vy": 14.78125,
+      "rings": 39
+    },
+    "3701": {
+      "player_x": 16375.520000000002,
+      "player_y": -1076.9375000000005,
+      "rings": 40,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 3666,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "3725": {
+      "player_x": 16682.31816164019,
+      "player_y": -1104.577456030143,
+      "s3k_emerald_count": 1,
+      "s3k_emeralds": 1,
+      "s3k_zone_emerald": "1",
+      "rings": 43,
+      "deaths": "0"
+    },
+    "3801": {
+      "player_x": 16682.31816164019,
+      "player_y": -1104.577456030143,
+      "rings": 43,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 3766,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "3901": {
+      "player_x": 16682.31816164019,
+      "player_y": -1104.577456030143,
+      "rings": 43,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 3866,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "4001": {
+      "player_x": 16956.01816164019,
+      "player_y": -1142,
+      "rings": 43,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 3966,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "4101": {
+      "player_x": 17016.007428477362,
+      "player_y": -1085.0075094221884,
+      "rings": 43,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 4066,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "4201": {
+      "player_x": 17029,
+      "player_y": -1357.5963505032,
+      "rings": 43,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 4166,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "4301": {
+      "player_x": 17208.026447571814,
+      "player_y": -1733.0529680063,
+      "rings": 43,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 4266,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "",
+      "s3k_act_shown": 2
+    },
+    "4318": {
+      "s3k_act": 2,
+      "s3k_act_shown": 2,
+      "obj_boss_hp": "8",
+      "deaths": "0",
+      "icz_arena_row": 3177,
+      "rings": 43,
+      "lives": "3",
+      "obj_homing_hits": 1
+    },
+    "4401": {
+      "player_x": 17577.96942206677,
+      "player_y": -1720,
+      "rings": 43,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 4366,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "",
+      "s3k_act_shown": 2,
+      "obj_boss_hp": "8",
+      "obj_boss_defeated": "0",
+      "obj_homing_hits": 1,
+      "s3k_transition_state": "0",
+      "s3k_transition_lock": "0",
+      "grounded": "1",
+      "s3k_emerald_count": 1,
+      "score": 400
+    },
+    "4501": {
+      "player_x": 17587.720547582336,
+      "player_y": -1622.4625,
+      "rings": 43,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 4466,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "",
+      "s3k_act_shown": 2,
+      "obj_boss_hp": "8",
+      "obj_boss_defeated": "0",
+      "obj_homing_hits": 1,
+      "s3k_transition_state": "0",
+      "s3k_transition_lock": "0",
+      "grounded": "0",
+      "s3k_emerald_count": 1,
+      "score": 400
+    },
+    "4588": {
+      "obj_boss_hp": 7,
+      "obj_homing_hits": 2,
+      "obj_boss_defeated": "0",
+      "deaths": "0",
+      "rings": 43,
+      "s3k_transition_state": "0",
+      "s3k_code": "",
+      "score": 400
+    },
+    "4601": {
+      "player_x": 17574.163917977956,
+      "player_y": -1559.5596907266531,
+      "rings": 43,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 4566,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "",
+      "s3k_act_shown": 2,
+      "obj_boss_hp": 7,
+      "obj_boss_defeated": "0",
+      "obj_homing_hits": 2,
+      "s3k_transition_state": "0",
+      "s3k_transition_lock": "0",
+      "grounded": "0",
+      "s3k_emerald_count": 1,
+      "score": 400
+    },
+    "4620": {
+      "obj_boss_hp": 6,
+      "obj_homing_hits": 3,
+      "obj_boss_defeated": "0",
+      "deaths": "0",
+      "rings": 43,
+      "s3k_transition_state": "0",
+      "s3k_code": "",
+      "score": 400
+    },
+    "4652": {
+      "obj_boss_hp": 5,
+      "obj_homing_hits": 4,
+      "obj_boss_defeated": "0",
+      "deaths": "0",
+      "rings": 43,
+      "s3k_transition_state": "0",
+      "s3k_code": "",
+      "score": 400
+    },
+    "4684": {
+      "obj_boss_hp": 4,
+      "obj_homing_hits": 5,
+      "obj_boss_defeated": "0",
+      "deaths": "0",
+      "rings": 43,
+      "s3k_transition_state": "0",
+      "s3k_code": "",
+      "score": 400
+    },
+    "4701": {
+      "player_x": 17534.532932189813,
+      "player_y": -1661.25,
+      "rings": 43,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 4666,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "",
+      "s3k_act_shown": 2,
+      "obj_boss_hp": 4,
+      "obj_boss_defeated": "0",
+      "obj_homing_hits": 5,
+      "s3k_transition_state": "0",
+      "s3k_transition_lock": "0",
+      "grounded": "1",
+      "s3k_emerald_count": 1,
+      "score": 400
+    },
+    "4716": {
+      "obj_boss_hp": 3,
+      "obj_homing_hits": 6,
+      "obj_boss_defeated": "0",
+      "deaths": "0",
+      "rings": 43,
+      "s3k_transition_state": "0",
+      "s3k_code": "",
+      "score": 400
+    },
+    "4748": {
+      "obj_boss_hp": 2,
+      "obj_homing_hits": 7,
+      "obj_boss_defeated": "0",
+      "deaths": "0",
+      "rings": 43,
+      "s3k_transition_state": "0",
+      "s3k_code": "",
+      "score": 400
+    },
+    "4781": {
+      "obj_boss_hp": 1,
+      "obj_homing_hits": 8,
+      "obj_boss_defeated": "0",
+      "deaths": "0",
+      "rings": 43,
+      "s3k_transition_state": "0",
+      "s3k_code": "",
+      "score": 400
+    },
+    "4801": {
+      "player_x": 17363.16081654198,
+      "player_y": -1682.0289482664161,
+      "rings": 43,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 4766,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "",
+      "s3k_act_shown": 2,
+      "obj_boss_hp": 1,
+      "obj_boss_defeated": "0",
+      "obj_homing_hits": 8,
+      "s3k_transition_state": "0",
+      "s3k_transition_lock": "0",
+      "grounded": "0",
+      "s3k_emerald_count": 1,
+      "score": 400
+    },
+    "4816": {
+      "obj_boss_hp": 0,
+      "obj_homing_hits": 9,
+      "obj_boss_defeated": "1",
+      "deaths": "0",
+      "rings": 43,
+      "s3k_transition_state": "0",
+      "s3k_code": "",
+      "score": 1400
+    },
+    "4875": {
+      "grounded": "1",
+      "obj_standing": 3717,
+      "player_x": 17746.324579386648,
+      "player_y": -1648,
+      "rings": 43,
+      "deaths": "0"
+    },
+    "4901": {
+      "player_x": 17752.4965336039,
+      "player_y": -1563.884903235286,
+      "rings": 43,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 4866,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "",
+      "s3k_act_shown": 2,
+      "obj_boss_hp": 0,
+      "obj_boss_defeated": "1",
+      "obj_homing_hits": 9,
+      "s3k_transition_state": "0",
+      "s3k_transition_lock": "0",
+      "grounded": "0",
+      "s3k_emerald_count": 1,
+      "score": 1400
+    },
+    "4943": {
+      "s3k_transition_state": "2",
+      "s3k_transition_lock": "1",
+      "s3k_code": "",
+      "obj_standing": "0",
+      "deaths": "0"
+    },
+    "5001": {
+      "player_x": 17694.65985303234,
+      "player_y": -1719,
+      "rings": 43,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 4966,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "",
+      "s3k_act_shown": 2,
+      "obj_boss_hp": 0,
+      "obj_boss_defeated": "1",
+      "obj_homing_hits": 9,
+      "s3k_transition_state": "2",
+      "s3k_transition_lock": "1",
+      "grounded": "1",
+      "s3k_emerald_count": 1,
+      "score": 1400
+    },
+    "5101": {
+      "player_x": 17694.65985303234,
+      "player_y": -1719,
+      "rings": 43,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 5066,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "",
+      "s3k_act_shown": 2,
+      "obj_boss_hp": 0,
+      "obj_boss_defeated": "1",
+      "obj_homing_hits": 9,
+      "s3k_transition_state": "2",
+      "s3k_transition_lock": "1",
+      "grounded": "1",
+      "s3k_emerald_count": 1,
+      "score": 1400
+    },
+    "5201": {
+      "player_x": 17694.65985303234,
+      "player_y": -1719,
+      "rings": 43,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 5166,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "",
+      "s3k_act_shown": 2,
+      "obj_boss_hp": 0,
+      "obj_boss_defeated": "1",
+      "obj_homing_hits": 9,
+      "s3k_transition_state": "2",
+      "s3k_transition_lock": "1",
+      "grounded": "1",
+      "s3k_emerald_count": 1,
+      "score": 1400
+    },
+    "5301": {
+      "player_x": 17694.65985303234,
+      "player_y": -1719,
+      "rings": 43,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 5266,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "",
+      "s3k_act_shown": 2,
+      "obj_boss_hp": 0,
+      "obj_boss_defeated": "1",
+      "obj_homing_hits": 9,
+      "s3k_transition_state": "2",
+      "s3k_transition_lock": "1",
+      "grounded": "1",
+      "s3k_emerald_count": 1,
+      "score": 1400
+    },
+    "5401": {
+      "player_x": 17694.65985303234,
+      "player_y": -1719,
+      "rings": 43,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 5366,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "",
+      "s3k_act_shown": 2,
+      "obj_boss_hp": 0,
+      "obj_boss_defeated": "1",
+      "obj_homing_hits": 9,
+      "s3k_transition_state": "2",
+      "s3k_transition_lock": "1",
+      "grounded": "1",
+      "s3k_emerald_count": 1,
+      "score": 15500
+    },
+    "5494": {
+      "s3k_transition_state": "0",
+      "s3k_transition_lock": "0",
+      "s3k_code": "",
+      "obj_standing": "0",
+      "deaths": "0",
+      "mode": "play",
+      "icz_outro_ready": "1",
+      "grounded": "1",
+      "score": 15700,
+      "s3k_results_total": 14300,
+      "s3k_results_rank": "3"
+    },
+    "5501": {
+      "player_x": 17694.65985303234,
+      "player_y": -1719,
+      "rings": 43,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 5466,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "",
+      "s3k_act_shown": 2,
+      "obj_boss_hp": 0,
+      "obj_boss_defeated": "1",
+      "obj_homing_hits": 9,
+      "s3k_transition_state": "0",
+      "s3k_transition_lock": "0",
+      "grounded": "1",
+      "s3k_emerald_count": 1,
+      "score": 15700
+    },
+    "5601": {
+      "player_x": 18190.553621794723,
+      "player_y": -1749,
+      "rings": 43,
+      "mode": "play",
+      "s3k_act": 2,
+      "stage_ticks": 5566,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "",
+      "s3k_act_shown": 2,
+      "obj_boss_hp": 0,
+      "obj_boss_defeated": "1",
+      "obj_homing_hits": 9,
+      "s3k_transition_state": "0",
+      "s3k_transition_lock": "0",
+      "grounded": "1",
+      "s3k_emerald_count": 1,
+      "score": 15700
+    },
+    "5634": {
+      "player_x": 18446.67265491739,
+      "player_y": -1749,
+      "rings": 43,
+      "mode": "clear",
+      "s3k_act": 2,
+      "stage_ticks": 5599,
+      "lives": "3",
+      "deaths": "0",
+      "checkpoint_x": 15792,
+      "s3k_code": "JSDAJANK",
+      "s3k_act_shown": 2
+    },
+    "5640": {
+      "mode": "clear",
+      "s3k_code": "JSDAJANK",
+      "deaths": "0",
+      "rings": 43,
+      "lives": "3",
+      "grounded": "1",
+      "s3k_emerald_count": 1,
+      "s3k_emeralds": 1,
+      "score": 15700,
+      "player_x": 18446.67265491739,
+      "player_y": -1749,
+      "obj_boss_hp": 0,
+      "obj_boss_defeated": "1",
+      "s3k_act": 2,
+      "checkpoint_x": 15792,
+      "s3k_results_total": 14300
+    }
+  },
+  "description": "Keyboard-only Sonic and Tails run from direct Act 2 selection to the final snow-pile exit. Recover from the Star Pointer, boost under water across the lake, climb the tension decks, take one emerald, defeat the boss with eight homing attacks, land on the capsule and walk to the code."
+}

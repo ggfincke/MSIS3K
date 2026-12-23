@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "description": "Seed solo Sonic just above a subtype-44 roll gate, then let gravity carry him through its vertical threshold.",
+  "ticks": 171,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2,
+        "s3k_character": 1
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 150,
+      "set": {
+        "player_x": 10152,
+        "player_y": -608,
+        "previous_x": 10152,
+        "previous_y": -608,
+        "camera_x": 10152,
+        "camera_y": -608,
+        "camera_native_x": 10152,
+        "camera_native_y": -624,
+        "s3k_camera_follow_y": -608,
+        "vx": 0,
+        "vy": -3,
+        "ground_speed": 0,
+        "grounded": 0,
+        "obj_standing": 0,
+        "rolling": 0,
+        "hurt_active": 0,
+        "invulnerable_ticks": 120,
+        "icz_entry_phase": 0,
+        "s3k_collision_plane": 1
+      }
+    }
+  ],
+  "expect": {
+    "150": {
+      "mode": "play"
+    },
+    "155": {
+      "rolling": "1"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "description": "request act 2, confirm, then drop sonic onto the plateau left of the knuckles pit (native $3890,$5DC) and boost right through its two breakable walls: he falls onto the $88 tension bridge and stops against the knuckles wall, which arms and triggers CutsceneKnux_HCZ2; knuckles walks in, hops onto the button, the bridge collapses into the water below, and once knuckles is off screen the camera bounds ease back and the act track returns",
+  "ticks": 1373,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 233, "set": {"player_x": 14480, "player_y": -1500, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}},
+    {"key": "right", "from": 273, "to": 513},
+    {"key": "x", "from": 293, "to": 343}
+  ],
+  "expect": {
+    "311": {"s3k_cutscene": "1", "s3k_cam_max_x": 14724},
+    "463": {"s3k_music_override": "knuckles"},
+    "655": {"obj_trigger_bridge": "1"},
+    "861": {"s3k_cutscene": "9", "s3k_music_override": ""},
+    "1373": {"mode": "play", "s3k_act": 2, "deaths": "0", "s3k_cutscene": "9", "s3k_music_override": "", "s3k_cam_max_x": 18112, "obj_trigger_bridge": "1", "player_x": 14837, "player_y": -2101, "stage_ticks": 1358}
+  }
+}

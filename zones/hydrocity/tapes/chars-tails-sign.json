@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "ticks": 700,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 73,
+      "set": {
+        "player_x": 14100,
+        "player_y": -1640,
+        "checkpoint_x": 14100,
+        "checkpoint_y": -1640,
+        "vx": 0,
+        "vy": 0,
+        "rings": 25
+      }
+    },
+    {
+      "tick": 273,
+      "set": {
+        "obj_boss_hp": 1,
+        "hit_request": 388
+      }
+    }
+  ],
+  "expect": {
+    "133": {
+      "mode": "play",
+      "s3k_character": 2,
+      "s3k_char": "1"
+    },
+    "273": {
+      "obj_boss_defeated": "1"
+    },
+    "456": {
+      "s3k_transition_sign": "1"
+    },
+    "628": {
+      "s3k_transition_sign": "3",
+      "s3k_transition_state": "2"
+    }
+  }
+}

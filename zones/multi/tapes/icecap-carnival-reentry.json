@@ -1,0 +1,195 @@
+{
+  "schemaVersion": 1,
+  "description": "Play IceCap Act 2, quit to Carnival Night Act 1, then return to IceCap Act 1. All zone and act selections use the title menu.",
+  "ticks": 1802,
+  "inputs": [
+    {
+      "key": "down",
+      "from": 9,
+      "to": 11
+    },
+    {
+      "key": "down",
+      "from": 13,
+      "to": 15
+    },
+    {
+      "key": "z",
+      "from": 17,
+      "to": 19
+    },
+    {
+      "key": "up",
+      "from": 23,
+      "to": 25
+    },
+    {
+      "key": "up",
+      "from": 27,
+      "to": 29
+    },
+    {
+      "key": "right",
+      "from": 31,
+      "to": 33
+    },
+    {
+      "key": "z",
+      "from": 45,
+      "to": 47
+    },
+    {
+      "key": "enter",
+      "from": 205,
+      "to": 207
+    },
+    {
+      "key": "q",
+      "from": 219,
+      "to": 221
+    },
+    {
+      "key": "down",
+      "from": 247,
+      "to": 249
+    },
+    {
+      "key": "down",
+      "from": 255,
+      "to": 257
+    },
+    {
+      "key": "z",
+      "from": 263,
+      "to": 265
+    },
+    {
+      "key": "up",
+      "from": 272,
+      "to": 274
+    },
+    {
+      "key": "z",
+      "from": 284,
+      "to": 286
+    },
+    {
+      "key": "enter",
+      "from": 475,
+      "to": 477
+    },
+    {
+      "key": "q",
+      "from": 489,
+      "to": 491
+    },
+    {
+      "key": "down",
+      "from": 517,
+      "to": 519
+    },
+    {
+      "key": "down",
+      "from": 525,
+      "to": 527
+    },
+    {
+      "key": "z",
+      "from": 533,
+      "to": 535
+    },
+    {
+      "key": "down",
+      "from": 542,
+      "to": 544
+    },
+    {
+      "key": "z",
+      "from": 554,
+      "to": 556
+    },
+    {
+      "key": "z",
+      "from": 1752,
+      "to": 1756
+    },
+    {
+      "key": "right",
+      "from": 1762,
+      "to": 1797
+    }
+  ],
+  "expect": {
+    "53": {
+      "mode": "play",
+      "s3k_zone_index": 5,
+      "s3k_act": 2,
+      "s3k_act_shown": 2,
+      "s3k_water_y": -2776
+    },
+    "209": {
+      "mode": "pause"
+    },
+    "228": {
+      "mode": "title"
+    },
+    "265": {
+      "mode": "acts"
+    },
+    "298": {
+      "mode": "play",
+      "s3k_zone_index": 4,
+      "s3k_act": "1",
+      "s3k_boss_camera_lock": "0",
+      "in_water": "false",
+      "lives": "3",
+      "s3k_water_y": -100000,
+      "s3k_ctrl_locked": "0"
+    },
+    "479": {
+      "mode": "pause"
+    },
+    "498": {
+      "mode": "title"
+    },
+    "535": {
+      "mode": "acts"
+    },
+    "568": {
+      "mode": "play",
+      "s3k_zone_index": 5,
+      "s3k_act": "1",
+      "s3k_act_shown": "1",
+      "s3k_boss_camera_lock": "0",
+      "in_water": "false",
+      "lives": "3",
+      "s3k_water_y": -100000,
+      "s3k_ctrl_locked": "1",
+      "icz_entry_phase": "1",
+      "icz_entry_locked": "1",
+      "s3k_sidekick": "3"
+    },
+    "680": {
+      "mode": "play",
+      "s3k_zone_index": 5,
+      "s3k_act": "1",
+      "s3k_act_shown": "1",
+      "icz_frozen_row": "0",
+      "in_water": "false",
+      "icz_entry_phase": "2",
+      "s3k_boss_camera_lock": "0"
+    },
+    "1760": {
+      "mode": "play",
+      "s3k_zone_index": 5,
+      "s3k_act": "1",
+      "s3k_act_shown": "1",
+      "icz_frozen_row": "0",
+      "in_water": "false",
+      "icz_entry_phase": "0",
+      "icz_entry_break_ice": "1",
+      "s3k_boss_camera_lock": "0",
+      "s3k_ctrl_locked": "0"
+    }
+  }
+}

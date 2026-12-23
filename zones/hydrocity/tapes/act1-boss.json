@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1 and drop sonic (25 rings) into the big shaker arena as act1-boss-skip does, then fight it for real: standing on the floor he takes the first dive's sweep from the body and the second dive's from a rocket, each refilled to 25 rings the tick after; with the boss parked above the floor (phase 11, rockets folded) he moves left 1015-1035 beside the engine, holds jump 1045-1077 above the body and homes into it at 1083, then his curled rebound touches it again by 1131 (two real hits, hp 6 -> 4), then, his air action spent until he lands after a boss touch, drifts left off it (left 1133-1165) and walks back near x 14100; he stands through phase 12, where the whirlpool captures him, carries him for about 285 ticks and lets go (capture cooldown 32); the propeller winds down (phases 13-16) and the next dive starts, and with hp set to 1 he walks right under the dive from 1965 (Big Shaker takes no homing while its rockets fire) and jumps at 2031 into the descending body, a rolling hit that defeats it at 2037; 64 ticks into the defeat the act clear's sign (from 2100, dropping at 2219) and the first 157 ticks of the results follow; the big shaker's defeat scores 1000 at 2037, so the run ends w/ score 1000. Re-timed for S3K's timing: the act clear 64 ticks after the defeat (180 before) and the sign's 120-tick wait (S3's 128) bring the clear 116 ticks and the sign and results 124 ticks earlier, and the tape is 124 ticks shorter. Big Shaker's Obj_Wait 2*60 before mus_Miniboss now lasts 121 ticks (120 before), so the fight runs a tick later: the release at 1576 (1575). sub_48874's sway pushes through the centre band, so the capture swings him wider and lets go at x 14096 moving left at 5.75 px a tick; he lands near the left wall (x 14016) and walks right 1621-1647 back toward x 14110",
+  "ticks": 2546,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 73, "set": {"player_x": 14100, "player_y": -1640, "checkpoint_x": 14100, "checkpoint_y": -1640, "vx": 0, "vy": 0, "rings": 25}},
+    {"tick": 693, "set": {"rings": 25}},
+    {"tick": 903, "set": {"rings": 25}},
+    {"key": "left", "from": 1015, "to": 1035},
+    {"key": "z", "from": 1045, "to": 1077},
+    {"key": "up", "from": 1081, "to": 1089},
+    {"key": "z", "from": 1083, "to": 1087},
+    {"key": "left", "from": 1133, "to": 1165},
+    {"key": "right", "from": 1199, "to": 1221},
+    {"key": "right", "from": 1621, "to": 1647},
+    {"key": "right", "from": 1965, "to": 2005},
+    {"tick": 2025, "set": {"obj_boss_hp": 1}},
+    {"key": "z", "from": 2031, "to": 2035}
+  ],
+  "expect": {
+    "1131": {"obj_boss_hp": 4},
+    "1291": {"obj_boss_controlled": "1"},
+    "1576": {"obj_boss_controlled": "0"},
+    "2037": {"score": 1000, "obj_boss_hp": 0, "obj_boss_defeated": "1"},
+    "2101": {"s3k_transition_state": "1"},
+    "2545": {"mode": "play", "s3k_act": 1, "score": 1000, "deaths": "0", "s3k_transition_state": "2", "player_x": 14212.095917295503, "player_y": -1766.2988660927, "stage_ticks": 2531}
+  }
+}

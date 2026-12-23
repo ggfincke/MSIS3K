@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "ticks": 520,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "aiz_opening_skip": 1,
+        "s3k_character": 0
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "right",
+      "from": 141,
+      "to": 431
+    },
+    {
+      "tick": 461,
+      "set": {
+        "player_x": 7420,
+        "previous_x": 7420,
+        "player_y": -600,
+        "previous_y": -600,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 481,
+      "set": {
+        "s3k_p2_player_x": 7616,
+        "s3k_p2_previous_x": 7616,
+        "s3k_p2_player_y": -590,
+        "s3k_p2_previous_y": -590,
+        "s3k_p2_vx": 0,
+        "s3k_p2_vy": -3,
+        "s3k_p2_ground_speed": 0,
+        "s3k_p2_grounded": 0,
+        "s3k_p2_rolling": 1
+      }
+    }
+  ],
+  "expect": {
+    "133": {
+      "mode": "play",
+      "s3k_character": 0,
+      "s3k_char": "0",
+      "s3k_sidekick": "1"
+    },
+    "481": {
+      "score": "0"
+    },
+    "485": {
+      "score": 100,
+      "obj_enemy_defeats": 1,
+      "s3k_p2_vy": 4.28125,
+      "s3k_p2_hurt_active": "0"
+    }
+  }
+}

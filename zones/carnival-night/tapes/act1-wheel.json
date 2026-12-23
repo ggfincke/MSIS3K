@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1 from the title and drop onto the giant wheel at (2816, 1336) at 140, Right held: grounded inside its square sets cnz_stick_to_convex and holds his ground speed at 4..15, so he runs full turns around the convex circle; Z at 600 jumps off, which clears the flag (0 at 620), and he lands at (3125, 1749)",
+  "ticks": 800,
+  "inputs": [
+    { "key": "z", "from": 13, "to": 17 },
+    { "tick": 140, "set": {"player_x": 2816, "player_y": -1226, "previous_x": 2816, "previous_y": -1226, "camera_x": 2816, "camera_y": -1195, "camera_native_x": 2816, "camera_native_y": -1242, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0} },
+    { "key": "right", "from": 140, "to": 799 },
+    { "key": "z", "from": 600, "to": 605 }
+  ],
+  "expect": {
+    "200": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 2772.0235178802823, "player_y": -1281.8538342647, "grounded": "1", "obj_controlled": "false", "cnz_stick_to_convex": "1", "ground_speed": 6.175559957120003 },
+    "300": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 2861.378333208259, "player_y": -1282.8538342647, "grounded": "1", "obj_controlled": "false", "cnz_stick_to_convex": "1", "ground_speed": 7.044775737568005 },
+    "400": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 2821.8982479098363, "player_y": -1402.9470319937, "grounded": "1", "obj_controlled": "false", "cnz_stick_to_convex": "1", "ground_speed": 10.820568131488011 },
+    "599": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 2869.7985457395307, "player_y": -1290.2218254068, "grounded": "1", "obj_controlled": "false", "cnz_stick_to_convex": "1", "ground_speed": 7.469395267712006 },
+    "620": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 2999.52, "player_y": -1347.921380752967, "grounded": "0", "obj_controlled": "false", "cnz_stick_to_convex": "0", "ground_speed": 7.695669437696006 },
+    "799": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 3125, "player_y": -1749, "grounded": "1", "obj_controlled": "false", "cnz_stick_to_convex": "0", "ground_speed": "0" }
+  }
+}

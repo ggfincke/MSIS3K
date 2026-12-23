@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "description": "a returning player's saved options: the tape's localStorage seeds the msis3 namespace w/ non-default values of the mixed types turbowarp saves (opt_shake \"0\", opt_flash \"1\", opt_timer \"0\", opt_detail \"1\", opt_keys \"2\", opt_pad 0, music_volume 40, opt_voice \"0\", opt_music_last 40, options_version \"1\") and one value no option takes (sfx_volume \"55\", outside the available SFX steps); s3k_options_load at the green flag loads each valid value as stored, so tick 1 already holds them (s3k_key_left a and s3k_key_jump j, rebuilt from opt_keys 2) while sfx_volume keeps its default 32; down three rows to OPTIONS (title_row 4) and z at 51 open the options screen, which draws the loaded values; right at 71 turns SCREEN SHAKE (options_row 2) back on (opt_shake 1), down six rows to MUSIC VOLUME (options_row 8) by 141 and right at 161 steps it 40 -> 50 (opt_music_last 50); x at 181 leaves for the title, which saves: the namespace then holds the seeded values w/ opt_shake 1, music_volume 50, opt_music_last 50 and sfx_volume 32 (the rejected seed overwritten by the default), which observe compares between runs as kind storage. Every key edge is on an odd tick. End: mode title, options_row 8, opt_shake 1, music_volume 50, stage_ticks 0",
+  "ticks": 220,
+  "localStorage": {"opt_shake": "0", "opt_flash": "1", "opt_timer": "0", "opt_detail": "1", "opt_keys": "2", "opt_pad": 0, "music_volume": 40, "sfx_volume": "55", "opt_voice": "0", "opt_music_last": 40, "options_version": "1"},
+  "inputs": [
+    {"key": "down", "from": 21, "to": 25},
+    {"key": "down", "from": 31, "to": 35},
+    {"key": "down", "from": 41, "to": 45},
+    {"key": "z", "from": 51, "to": 55},
+    {"key": "right", "from": 71, "to": 75},
+    {"key": "down", "from": 91, "to": 95},
+    {"key": "down", "from": 101, "to": 105},
+    {"key": "down", "from": 111, "to": 115},
+    {"key": "down", "from": 121, "to": 125},
+    {"key": "down", "from": 131, "to": 135},
+    {"key": "down", "from": 141, "to": 145},
+    {"key": "right", "from": 161, "to": 165},
+    {"key": "x", "from": 181, "to": 185}
+  ],
+  "expect": {
+    "1": {"mode": "title", "title_row": "1", "options_row": "2", "opt_shake": "0", "opt_flash": "1", "opt_timer": "0", "opt_detail": "1", "opt_keys": "2", "s3k_key_left": "a", "s3k_key_jump": "j", "opt_pad": 0, "music_volume": 40, "sfx_volume": "32", "opt_voice": "0", "opt_music_last": 40},
+    "51": {"mode": "options", "title_row": 4, "options_row": "2"},
+    "71": {"options_row": "2", "opt_shake": 1},
+    "161": {"options_row": 8, "music_volume": 50, "opt_music_last": 50},
+    "181": {"mode": "title"},
+    "219": {"mode": "title", "options_row": 8, "opt_shake": 1, "music_volume": 50, "opt_music_last": 50, "sfx_volume": "32", "stage_ticks": 0}
+  }
+}

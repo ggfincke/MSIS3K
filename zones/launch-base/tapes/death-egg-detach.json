@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "description": "Supply the ship, detach and camera-rise signals at ticks 81, 101 and 425. Align the level counter at detachment. Rates, window transfers, platform erase and camera displacement advance in the scenery tick.",
+  "ticks": 429,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2, "s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 81, "set": {"camera_x": 17456, "camera_y": -1752, "camera_native_x": 17456, "camera_native_y": -1752, "s3k_cam_min_x": 17456, "s3k_cam_max_x": 17456, "s3k_cam_min_y": -1752, "s3k_cam_max_y": -1752, "player_x": 17456, "player_y": -1730, "previous_x": 17456, "previous_y": -1730, "vx": 0, "vy": 0, "ground_speed": 0, "obj_standing": 0, "s3k_player_hold": 1, "lbz_ship_rise": 1}},
+    {"tick": 101, "set": {"stage_ticks": 0, "lbz_egg_detach": 1}},
+    {"tick": 425, "set": {"lbz_egg_camera_rise": 1}}
+  ],
+  "expect": {
+    "85": {"lbz2_bg_mode": "12", "lbz_egg_swapped": "1"},
+    "129": {"lbz_egg_ship_rate": 256},
+    "130": {"lbz_egg_ship_rate": 0},
+    "228": {"lbz_egg_bg_rate": 0, "lbz2_bg_mode": "12"},
+    "229": {"lbz_egg_bg_rate": -256, "lbz2_bg_mode": "16", "lbz_egg_vint": "16"},
+    "257": {"lbz_egg_vint": "20"},
+    "259": {"lbz_egg_window": "1", "s3k_water_visual_y": -100000},
+    "417": {"lbz_egg_platform": 40},
+    "420": {"lbz_egg_erased": "1", "lbz_egg_vint": "24", "lbz2_bg_mode": "20"},
+    "421": {"lbz_egg_vint": "28"},
+    "423": {"lbz_egg_window": "0"},
+    "429": {"lbz_egg_cam_y": 1630}
+  }
+}

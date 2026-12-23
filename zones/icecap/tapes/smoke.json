@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "description": "Input-only Sonic opening. Start a new game, ride right through the outdoor slope, and check the displayed act and run state.",
+  "ticks": 361,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"key": "right", "from": 61, "to": 359}
+  ],
+  "expect": {
+    "23": {"mode": "play", "s3k_act": 1, "s3k_act_shown": 1},
+    "361": {"mode": "play", "s3k_act": 1, "s3k_act_shown": 1, "deaths": "0"}
+  }
+}

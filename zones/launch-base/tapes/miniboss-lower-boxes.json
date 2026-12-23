@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "description": "Knuckles enters the lower arena's camera window above the release threshold. Move the native camera top to $932 to release both boxes. The pair should stay closed through 119 updates, then produce two six-HP bodies.",
+  "ticks": 306,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 3}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 149, "set": {
+      "player_x": 15552, "previous_x": 15552, "player_y": -2352, "previous_y": -2352,
+      "camera_x": 15552, "camera_y": -2352, "camera_native_x": 15552, "camera_native_y": -2368,
+      "s3k_camera_follow_y": -2352, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0
+    }},
+    {"tick": 171, "set": {
+      "player_y": -2450, "previous_y": -2450, "camera_y": -2450, "camera_native_y": -2466,
+      "s3k_camera_follow_y": -2450, "vy": 0, "grounded": 0
+    }}
+  ],
+  "expect": {
+    "160": {"s3k_char": "2", "lbz_hammer_arena": "1", "lbz_hammer_box_x": 15552, "lbz_hammer_box_y": -2384},
+    "180": {"lbz_hammer_arena": "2"},
+    "289": {"lbz_hammer_arena": "2"},
+    "295": {"lbz_hammer_arena": "3", "obj_boss_started": "1", "obj_boss_hp": 12},
+    "306": {"s3k_act": 1, "obj_boss_hp": 12, "deaths": "0"}
+  }
+}

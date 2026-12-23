@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "description": "Act 2 normal lowering grapple, decoded placement 328. Start from act select and place Sonic four pixels off center inside the capture box. Contact centers him at (10688, -644), then each occupied tick lowers him two pixels. After 104 motion ticks he stays at -852.",
+  "ticks": 253,
+  "inputs": [
+    {"key": "down", "from": 11, "to": 13},
+    {"key": "down", "from": 15, "to": 17},
+    {"key": "z", "from": 19, "to": 21},
+    {"key": "right", "from": 27, "to": 29},
+    {"key": "z", "from": 33, "to": 35},
+    {"tick": 141, "set": {"player_x": 10692, "player_y": -644, "previous_x": 10692, "previous_y": -644, "camera_x": 10692, "camera_y": -613, "s3k_camera_follow_y": -613, "camera_native_x": 10692, "camera_native_y": -660, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}}
+  ],
+  "expect": {
+    "141": {"mode": "play", "s3k_act": 2, "obj_player_pose": "hang", "player_x": 10688, "player_y": -644},
+    "145": {"obj_player_pose": "hang", "player_y": -652},
+    "245": {"obj_player_pose": "hang", "player_y": -852},
+    "253": {"obj_player_pose": "hang", "player_y": -852}
+  }
+}

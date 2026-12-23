@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1 and teleport sonic at 59 onto the top held by the flipped launcher at (10608, 2104) (rows 832-833); the mount sinks the launcher and fires the top left at 12 px/tick into the frame 2 breakable wall at x 10464 (row 829): at tick 93 the rider's side contact pushes him to the wall's face at x 10507 and the wall bursts on that tick (mgz_piece_live 599; loc_2172E clears the contact's status_tertiary bit 6, so mgz_top_side stays 0) while the top keeps its speed, and at tick 94 the rider is pinned back on the top at x 10488; the top rolls on at 12 px/tick into the act 1 rail at (10336, 2118), spirals down around x 10176 and leaves it heading left. End: mode play, deaths 0, still riding (mgz_top 833), sonic at (9388.1, -2607.0), stage tick 345",
+  "ticks": 360,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 59, "set": {"player_x": 10608, "player_y": -2058, "vx": 0, "vy": 0, "grounded": 0}}
+  ],
+  "expect": {
+    "73": {"mgz_top": 833},
+    "93": {"mgz_top_side": "0", "mgz_piece_live": 599, "player_x": 10507},
+    "95": {"mgz_top_side": "0", "mgz_piece_live": 597, "player_x": 10476.115566559201},
+    "359": {"mode": "play", "s3k_act": 1, "deaths": "0", "mgz_top": 833, "player_x": 9388.149604078817, "player_y": -2607, "stage_ticks": 345}
+  }
+}

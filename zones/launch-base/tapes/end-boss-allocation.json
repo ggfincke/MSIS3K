@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "description": "Request the lower Beam Rocket and check its initial position, HP and countdown. Reopen the entrance dispatcher with that row still occupied. The second request must survive. Select the normal sinking routine below the camera to free the row, then reopen the dispatcher. The same pending request must allocate once and start a fresh countdown.",
+  "ticks": 162,
+  "inputs": [
+    {
+      "key": "down",
+      "from": 11,
+      "to": 13
+    },
+    {
+      "key": "down",
+      "from": 15,
+      "to": 17
+    },
+    {
+      "key": "z",
+      "from": 19,
+      "to": 21
+    },
+    {
+      "key": "right",
+      "from": 27,
+      "to": 29
+    },
+    {
+      "key": "z",
+      "from": 33,
+      "to": 35
+    },
+    {
+      "tick": 121,
+      "set": {
+        "lbz_beam_request": 1
+      }
+    },
+    {
+      "tick": 135,
+      "set": {
+        "lbz_final_phase": 0,
+        "lbz_beam_request": 1
+      }
+    },
+    {
+      "tick": 151,
+      "set": {
+        "lbz_final_phase": 7,
+        "lbz_boss_y": 4096
+      }
+    },
+    {
+      "tick": 152,
+      "set": {
+        "lbz_final_phase": 0
+      }
+    }
+  ],
+  "expect": {
+    "120": {
+      "s3k_act": 2,
+      "lbz_final_phase": "0"
+    },
+    "121": {
+      "lbz_final_phase": "2",
+      "lbz_beam_request": "0",
+      "lbz_boss_wait": "127",
+      "lbz_boss_x": 17568,
+      "lbz_boss_y": 1920,
+      "obj_boss_hp": "9"
+    },
+    "134": {
+      "lbz_boss_wait": 114
+    },
+    "135": {
+      "lbz_final_phase": 0,
+      "lbz_beam_request": 1
+    },
+    "150": {
+      "lbz_final_phase": 0,
+      "lbz_beam_request": 1
+    },
+    "151": {
+      "lbz_final_phase": "31",
+      "lbz_beam_request": 1
+    },
+    "152": {
+      "lbz_final_phase": "2",
+      "lbz_beam_request": "0",
+      "lbz_boss_wait": "127",
+      "lbz_boss_x": 17568,
+      "lbz_boss_y": 1920,
+      "obj_boss_hp": "9"
+    },
+    "162": {
+      "lbz_boss_wait": 117
+    }
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "description": "Run with --trace-sounds \"S3K SFX\". Enter the arena, let the ball land, then follow the gravity machine through its first pull and release. The sound counter checks the floor thump, the magnet cadence and silence after release.",
+  "ticks": 1345,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 141,
+      "set": {
+        "player_x": 18048,
+        "player_y": -756,
+        "previous_x": 18048,
+        "previous_y": -756,
+        "camera_x": 18048,
+        "camera_y": -725,
+        "camera_native_x": 18048,
+        "camera_native_y": -772,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "kill_y": -100000,
+        "s3k_cam_min_y": -100000,
+        "s3k_cam_max_y": -180
+      }
+    },
+    {
+      "key": "right",
+      "from": 151,
+      "to": 261
+    },
+    {
+      "tick": 301,
+      "set": {
+        "invulnerable_ticks": 1600
+      }
+    }
+  ],
+  "expect": {
+    "743": {
+      "S3K SFX@sound": "20:floor-thump"
+    },
+    "1053": {
+      "cnz_end_gravity": "1",
+      "S3K SFX@sound": "20:floor-thump"
+    },
+    "1055": {
+      "S3K SFX@sound": "21:gravity-machine"
+    },
+    "1070": {
+      "S3K SFX@sound": "21:gravity-machine"
+    },
+    "1071": {
+      "S3K SFX@sound": "22:gravity-machine"
+    },
+    "1295": {
+      "S3K SFX@sound": "36:gravity-machine"
+    },
+    "1309": {
+      "cnz_end_gravity": "0"
+    },
+    "1345": {
+      "S3K SFX@sound": "36:gravity-machine"
+    }
+  }
+}

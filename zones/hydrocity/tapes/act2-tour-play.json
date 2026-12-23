@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "description": "Act 2 from the title with only the act selection seeded. After the wall chase ends, Sonic boosts up the quarter pipe, rides the spinning column and jumps into the fan shaft. He rides fan rows 1041 and 1034, collects five rings on the ledge and runs west along the terrain. The water-slide and twisting-loop states stay inactive. He ends grounded near (2466, -1131) with nine rings and no deaths.",
+  "ticks": 3341,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2}},
+    {"key": "z", "from": 13, "to": 17},
+    {"key": "right", "from": 113, "to": 441},
+    {"key": "x", "from": 123, "to": 203},
+    {"key": "x", "from": 373, "to": 433},
+    {"key": "left", "from": 447, "to": 495},
+    {"key": "right", "from": 495, "to": 615},
+    {"key": "left", "from": 615, "to": 693},
+    {"key": "right", "from": 693, "to": 1017},
+    {"key": "x", "from": 721, "to": 839},
+    {"key": "x", "from": 983, "to": 1013},
+    {"key": "x", "from": 1723, "to": 1783},
+    {"key": "right", "from": 1723, "to": 3143},
+    {"key": "x", "from": 1983, "to": 2043},
+    {"key": "z", "from": 2533, "to": 2543},
+    {"key": "left", "from": 3143, "to": 3341}
+  ],
+  "expect": {
+    "1740": {"s3k_wall_mode": "0"},
+    "2031": {"obj_controlled": "true"},
+    "2533": {"obj_controlled": "0"},
+    "2615": {"obj_fan": 1041},
+    "2767": {"obj_fan": 1034},
+    "3241": {"rings": 9},
+    "3341": {"mode": "play", "s3k_act": 2, "deaths": "0", "rings": 9, "player_x": 2466.4785116555217, "player_y": -1131.2988660927, "grounded": "1", "stage_ticks": 3326}
+  }
+}

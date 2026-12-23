@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1 and set lives 1 at 29, then at 99 with rings 0 drop onto the upright spikes at (4568, -2068): the kill at 116 (deaths 1, s3k_dead 1) and the off-screen tick at 198 on the last life: lives 0, s3k_dead 2, s3k_over 1 (GAME OVER), s3k_music_once_name game-over, the clock stopped at 183; GAME slides in from the left and OVER from the right over the first 23 ticks (overSlideTicks at 640), and the z at 209 (s3k_over_ticks 12, mid-slide) is ignored; the z at 239 (s3k_over_ticks 42) ends the panel: mode title, s3k_over 0, s3k_dead 0; START at 279 begins a new game: lives 3, deaths 0, score 0, the clock at 0. End: mode play in act 1, lives 3, deaths 0, rings 0, stage_ticks 79",
+  "ticks": 360,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 29, "set": {"lives": 1}},
+    {"tick": 99, "set": {"rings": 0, "player_x": 4576, "player_y": -2030, "vx": 0, "vy": 0}},
+    {"key": "z", "from": 209, "to": 213},
+    {"key": "z", "from": 239, "to": 243},
+    {"key": "z", "from": 279, "to": 283}
+  ],
+  "expect": {
+    "117": {"s3k_dead": "1", "deaths": 1},
+    "199": {"lives": "0", "s3k_dead": "2", "s3k_over": "1", "s3k_music_once_name": "game-over", "s3k_timer_ticks": 183},
+    "209": {"s3k_over": "1", "s3k_over_ticks": 12, "mode": "play"},
+    "239": {"mode": "title", "s3k_over": "0", "s3k_dead": "0", "s3k_over_ticks": 42},
+    "359": {"mode": "play", "s3k_act": 1, "lives": "3", "deaths": "0", "rings": "0", "score": "0", "stage_ticks": 79}
+  }
+}

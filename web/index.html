@@ -1,0 +1,26 @@
+<!-- web/index.html -->
+<!-- single viewport for the game, its menus and player controls -->
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob: data:; connect-src 'self' blob: data:; worker-src blob:; font-src 'self' data:; base-uri 'none'; object-src 'none'">
+  <meta name="theme-color" content="#03133e">
+  <title>MSIS3 • HFR Edition</title>
+  <link rel="icon" href="./art/title-1.png">
+  <link rel="stylesheet" href="./player.css">
+  <script defer src="./player.js"></script>
+</head>
+<body>
+  <main id="player">
+    <div id="app" aria-label="Game"></div>
+    <div id="hud" hidden></div>
+    <div id="caption" role="status" hidden></div>
+    <section id="menu" aria-label="Game menu" hidden></section>
+    <aside id="stats" hidden></aside>
+    <div id="notice" role="status" hidden></div>
+    <noscript>Enable JavaScript to play this game.</noscript>
+  </main>
+</body>
+</html>

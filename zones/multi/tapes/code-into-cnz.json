@@ -1,0 +1,329 @@
+{
+  "schemaVersion": 1,
+  "description": "S&T combined-title code flow: reject JJFA2BJA without leaving AIZ, correct its checksum to MGZ-issued JJFA2BJ9, enter CNZ1 with lives5/emerald-mask3/quantized-score50000/next-life100000, and regain rightward control after the S&T opening. Entry checkpoints use real code-screen input and the normal S&T opening.",
+  "ticks": 481,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 0
+      }
+    },
+    {
+      "key": "down",
+      "from": 9,
+      "to": 11
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 15
+    },
+    {
+      "key": "up",
+      "from": 19,
+      "to": 21
+    },
+    {
+      "key": "up",
+      "from": 23,
+      "to": 25
+    },
+    {
+      "key": "up",
+      "from": 27,
+      "to": 29
+    },
+    {
+      "key": "up",
+      "from": 31,
+      "to": 33
+    },
+    {
+      "key": "up",
+      "from": 35,
+      "to": 37
+    },
+    {
+      "key": "up",
+      "from": 39,
+      "to": 41
+    },
+    {
+      "key": "up",
+      "from": 43,
+      "to": 45
+    },
+    {
+      "key": "up",
+      "from": 47,
+      "to": 49
+    },
+    {
+      "key": "right",
+      "from": 51,
+      "to": 53
+    },
+    {
+      "key": "up",
+      "from": 55,
+      "to": 57
+    },
+    {
+      "key": "up",
+      "from": 59,
+      "to": 61
+    },
+    {
+      "key": "up",
+      "from": 63,
+      "to": 65
+    },
+    {
+      "key": "up",
+      "from": 67,
+      "to": 69
+    },
+    {
+      "key": "up",
+      "from": 71,
+      "to": 73
+    },
+    {
+      "key": "up",
+      "from": 75,
+      "to": 77
+    },
+    {
+      "key": "up",
+      "from": 79,
+      "to": 81
+    },
+    {
+      "key": "up",
+      "from": 83,
+      "to": 85
+    },
+    {
+      "key": "right",
+      "from": 87,
+      "to": 89
+    },
+    {
+      "key": "up",
+      "from": 91,
+      "to": 93
+    },
+    {
+      "key": "up",
+      "from": 95,
+      "to": 97
+    },
+    {
+      "key": "up",
+      "from": 99,
+      "to": 101
+    },
+    {
+      "key": "up",
+      "from": 103,
+      "to": 105
+    },
+    {
+      "key": "up",
+      "from": 107,
+      "to": 109
+    },
+    {
+      "key": "right",
+      "from": 111,
+      "to": 113
+    },
+    {
+      "key": "right",
+      "from": 115,
+      "to": 117
+    },
+    {
+      "key": "down",
+      "from": 119,
+      "to": 121
+    },
+    {
+      "key": "down",
+      "from": 123,
+      "to": 125
+    },
+    {
+      "key": "down",
+      "from": 127,
+      "to": 129
+    },
+    {
+      "key": "down",
+      "from": 131,
+      "to": 133
+    },
+    {
+      "key": "down",
+      "from": 135,
+      "to": 137
+    },
+    {
+      "key": "down",
+      "from": 139,
+      "to": 141
+    },
+    {
+      "key": "down",
+      "from": 143,
+      "to": 145
+    },
+    {
+      "key": "down",
+      "from": 147,
+      "to": 149
+    },
+    {
+      "key": "right",
+      "from": 151,
+      "to": 153
+    },
+    {
+      "key": "up",
+      "from": 155,
+      "to": 157
+    },
+    {
+      "key": "right",
+      "from": 159,
+      "to": 161
+    },
+    {
+      "key": "up",
+      "from": 163,
+      "to": 165
+    },
+    {
+      "key": "up",
+      "from": 167,
+      "to": 169
+    },
+    {
+      "key": "up",
+      "from": 171,
+      "to": 173
+    },
+    {
+      "key": "up",
+      "from": 175,
+      "to": 177
+    },
+    {
+      "key": "up",
+      "from": 179,
+      "to": 181
+    },
+    {
+      "key": "up",
+      "from": 183,
+      "to": 185
+    },
+    {
+      "key": "up",
+      "from": 187,
+      "to": 189
+    },
+    {
+      "key": "up",
+      "from": 191,
+      "to": 193
+    },
+    {
+      "key": "right",
+      "from": 195,
+      "to": 197
+    },
+    {
+      "key": "z",
+      "from": 203,
+      "to": 205
+    },
+    {
+      "key": "down",
+      "from": 233,
+      "to": 235
+    },
+    {
+      "key": "z",
+      "from": 237,
+      "to": 239
+    },
+    {
+      "key": "right",
+      "from": 401,
+      "to": 441
+    }
+  ],
+  "expect": {
+    "13": {
+      "mode": "code",
+      "title_row": 2,
+      "s3k_zone_index": 1
+    },
+    "203": {
+      "mode": "code",
+      "s3k_code_typed": "JJFA2BJA",
+      "s3k_code_ok": 0,
+      "s3k_code_shake": "20",
+      "s3k_zone_index": 1
+    },
+    "237": {
+      "mode": "title",
+      "s3k_zone_index": 4,
+      "s3k_zone_pick": 4,
+      "s3k_act": 1,
+      "s3k_character": 0,
+      "lives": 5,
+      "score": 50000,
+      "s3k_emeralds": 3,
+      "s3k_emerald_count": 2,
+      "s3k_next_life": 100000,
+      "s3k_zone_emerald": 0,
+      "rings": 0,
+      "s3k_timer_ticks": 0,
+      "obj_controlled": 0,
+      "obj_boss_controlled": 0
+    },
+    "241": {
+      "mode": "play",
+      "s3k_zone_index": 4,
+      "s3k_act": 1,
+      "s3k_zone_card": "1",
+      "s3k_character": 0,
+      "lives": 5,
+      "score": 50000,
+      "s3k_emeralds": 3,
+      "s3k_emerald_count": 2,
+      "s3k_next_life": 100000
+    },
+    "400": {
+      "mode": "play",
+      "s3k_zone_index": 4,
+      "player_x": 150.7075,
+      "vx": 0
+    },
+    "421": {
+      "mode": "play",
+      "s3k_zone_index": 4,
+      "s3k_act": 1,
+      "input_axis": 1,
+      "obj_boss_controlled": "0",
+      "s3k_cpu_cnz_carry": "0",
+      "deaths": "0",
+      "player_x": 178.42750000000004,
+      "vx": 2.5200000000000014,
+      "move_lock": "0"
+    }
+  }
+}

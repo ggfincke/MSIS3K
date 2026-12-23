@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "description": "Act 2 pipe tunnel (row 2203, act row 704) all the way past Ribot row 2103. Sonic rolls through the plug and enters as in water-pipe-tunnel, now with ten rings. On tick 512 the orbiting weight overlaps him at x 8864. Obj_AutomaticTunnel holds him with object_control $81, so Sonic_Control skips TouchResponse: he keeps his rings and speed and leaves the outlet at tick 605.",
+  "ticks": 605,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2, "s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 140, "set": {
+      "player_x": 9872, "previous_x": 9872, "player_y": -1333, "previous_y": -1333,
+      "camera_x": 9872, "camera_y": -1333, "camera_native_x": 9872, "camera_native_y": -1349,
+      "s3k_camera_follow_y": -1333, "grounded": 1, "surface_angle": 0, "s3k_collision_plane": 0,
+      "vx": 0, "vy": 0, "ground_speed": 0, "obj_standing": 0
+    }},
+    {"tick": 151, "set": {
+      "player_x": 9892, "previous_x": 9892, "rolling": 1, "vx": 8, "ground_speed": 8
+    }},
+    {"tick": 158, "set": {
+      "player_x": 9920, "previous_x": 9920, "player_y": -1314, "previous_y": -1314,
+      "vx": 0, "vy": 0.21875, "ground_speed": 0, "grounded": 0, "obj_standing": 0, "rings": 10
+    }}
+  ],
+  "expect": {
+    "511": {"mode": "play", "s3k_act": 2, "player_x": 8848.00390625, "player_y": -880.0078125, "obj_tunnel": 2203, "rings": 10},
+    "512": {"player_x": 8864.00390625, "player_y": -880.0078125, "obj_tunnel": 2203, "vx": 16, "rings": 10, "hurt_active": "0"},
+    "605": {"player_x": 9280.7109375, "player_y": -300.6640625, "obj_tunnel": "0", "obj_controlled": "0", "vy": -16.4375, "rings": 10, "deaths": "0"}
+  }
+}

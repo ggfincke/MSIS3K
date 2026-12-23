@@ -1,0 +1,11 @@
+{
+  "stepTapes": ["smoke", "opening-seam-restart", "act1-boss-upper", "act2-boss"],
+  "finalTapes": ["opening-duo", "opening-knuckles", "act1-boss-upper", "act1-boss-lower", "objects-bridge", "objects-freezer-escape", "act2-boss"],
+  "soakTapes": ["act1-knuckles-through-launch-base-code", "act1-through-launch-base-code", "act2-tails-to-code", "act2-direct-to-code", "act2-underwater-ring-respawn"],
+  "traceSounds": ["S3K SFX"],
+  "traceLocals": ["S3K SFX.s3k_audio_step"],
+  "costWindows": [
+    {"id":"turbowarp","tape":"smoke","window":"140..340"},
+    {"id":"turbowarp","tape":"act2-boss","window":"220..520"}
+  ]
+}

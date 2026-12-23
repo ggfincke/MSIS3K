@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "description": "Sonic enters the end arena, pauses, and uses the pause restart shortcut. The restart costs a life and resets the loaded fight and the camera bounds. Returning to the arena starts with all eight HP again.",
+  "ticks": 361,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2,
+        "s3k_character": 1
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 141,
+      "set": {
+        "player_x": 17444,
+        "player_y": -1720,
+        "previous_x": 17444,
+        "previous_y": -1720,
+        "camera_x": 17444,
+        "camera_y": -1688,
+        "camera_native_x": 17444,
+        "camera_native_y": -1736,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 1,
+        "surface_angle": 0,
+        "obj_standing": 0,
+        "s3k_act_shown": 2,
+        "invulnerable_ticks": 2000,
+        "s3k_collision_plane": 0
+      }
+    },
+    {
+      "key": "enter",
+      "from": 201,
+      "to": 205
+    },
+    {
+      "key": "r",
+      "from": 213,
+      "to": 217
+    },
+    {
+      "tick": 341,
+      "set": {
+        "player_x": 17444,
+        "player_y": -1720,
+        "previous_x": 17444,
+        "previous_y": -1720,
+        "camera_x": 17444,
+        "camera_y": -1688,
+        "camera_native_x": 17444,
+        "camera_native_y": -1736,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 1,
+        "surface_angle": 0,
+        "obj_standing": 0,
+        "s3k_act_shown": 2,
+        "invulnerable_ticks": 2000,
+        "s3k_collision_plane": 0
+      }
+    }
+  ],
+  "expect": {
+    "143": {
+      "mode": "play",
+      "obj_boss_hp": "8",
+      "s3k_boss_camera_lock": "1",
+      "icz_arena_row": 3177
+    },
+    "203": {
+      "mode": "pause",
+      "obj_boss_hp": "8",
+      "lives": "3"
+    },
+    "233": {
+      "mode": "play",
+      "s3k_act": 2,
+      "s3k_act_shown": 2,
+      "lives": 2,
+      "obj_boss_hp": "0",
+      "icz_arena_row": "0",
+      "icz_capsule_row": "0",
+      "s3k_boss_camera_lock": "0",
+      "icz_outro_ready": "0"
+    },
+    "349": {
+      "mode": "play",
+      "obj_boss_hp": "8",
+      "s3k_boss_camera_lock": "1",
+      "icz_arena_row": 3177
+    }
+  }
+}

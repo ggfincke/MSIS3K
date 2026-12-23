@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "description": "Fresh Act 1 Knuckles materializes at the portal, lands, and uses his glide and climb to cross the lower cave wall.",
+  "ticks": 940,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 3
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "left",
+      "from": 28,
+      "to": 78
+    },
+    {
+      "key": "right",
+      "from": 85,
+      "to": 931
+    },
+    {
+      "key": "down",
+      "from": 199,
+      "to": 277
+    },
+    {
+      "key": "z",
+      "from": 430,
+      "to": 446
+    },
+    {
+      "key": "z",
+      "from": 456,
+      "to": 508
+    },
+    {
+      "key": "up",
+      "from": 456,
+      "to": 614
+    },
+    {
+      "key": "z",
+      "from": 645,
+      "to": 669
+    },
+    {
+      "key": "z",
+      "from": 690,
+      "to": 725
+    },
+    {
+      "key": "up",
+      "from": 690,
+      "to": 840
+    }
+  ],
+  "expect": {
+    "13": {
+      "mode": "play",
+      "s3k_char": "2",
+      "checkpoint_x": 13888,
+      "checkpoint_y": -1630,
+      "camera_native_x": 13888,
+      "icz_entry_phase": "5",
+      "s3k_ctrl_locked": "1",
+      "s3k_player_hold": "1"
+    },
+    "77": {
+      "s3k_ctrl_locked": "1",
+      "s3k_player_hold": "1",
+      "player_x": 13888,
+      "player_y": -1567,
+      "facing": "1",
+      "s3k_saved_x": 13888,
+      "s3k_saved_y": -1630,
+      "camera_native_x": 13888
+    },
+    "78": {
+      "s3k_ctrl_locked": "0",
+      "s3k_player_hold": "0",
+      "grounded": "0",
+      "player_y": -1567,
+      "icz_entry_phase": "0"
+    },
+    "85": {
+      "player_x": 13888.09,
+      "camera_native_x": 13888.09
+    },
+    "115": {
+      "mode": "play",
+      "icz_entry_phase": "0",
+      "s3k_player_hold": "0",
+      "grounded": "1"
+    },
+    "149": {
+      "s3k_ctrl_locked": "0",
+      "grounded": "1",
+      "facing": 1
+    },
+    "456": {
+      "s3k_char_state": "1",
+      "grounded": "0"
+    },
+    "690": {
+      "s3k_char_state": "4",
+      "player_x": 15861
+    },
+    "725": {
+      "s3k_char_state": "4"
+    },
+    "815": {
+      "s3k_char_state": "5"
+    },
+    "835": {
+      "s3k_char_state": "0",
+      "player_x": 15876.593987797107,
+      "grounded": "1",
+      "deaths": "0"
+    }
+  }
+}

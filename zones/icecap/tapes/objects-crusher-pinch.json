@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "description": "Wake the approach-sensitive column, then stand under its descending face.",
+  "ticks": 238,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 1,
+        "s3k_character": 1
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 150,
+      "set": {
+        "player_x": 14359,
+        "player_y": -1620,
+        "previous_x": 14359,
+        "previous_y": -1620,
+        "camera_x": 14359,
+        "camera_y": -1620,
+        "camera_native_x": 14359,
+        "camera_native_y": -1636,
+        "s3k_camera_follow_y": -1620,
+        "checkpoint_x": 14359,
+        "checkpoint_y": -1620,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "obj_standing": 0,
+        "rolling": 0,
+        "hurt_active": 0,
+        "invulnerable_ticks": 0,
+        "rings": 10,
+        "obj_shield": 0,
+        "obj_invincibility_ticks": 0,
+        "s3k_collision_plane": 0,
+        "icz_entry_phase": 0
+      }
+    },
+    {
+      "tick": 162,
+      "set": {
+        "player_x": 14305,
+        "player_y": -1645,
+        "previous_x": 14305,
+        "previous_y": -1645,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "obj_standing": 0,
+        "rolling": 0,
+        "hurt_active": 0,
+        "invulnerable_ticks": 0,
+        "rings": 10
+      }
+    }
+  ],
+  "expect": {
+    "214": {
+      "s3k_death_cause": "crush"
+    }
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "description": "Sonic-alone neutral carry lands125/releases126, then the existing opening keys traverse the fan and all three chained poles:127 at814,135 at834,141 at849, entering cage175 by899. New opening phase avoids the former spike hit, retaining seven rings. Exact positions from reviewed290911dfe6db trace; no physics/timing threshold changed. The previous incompatible ceiling/pole and pre-intro pins remain in retained raw evidence.",
+  "ticks": 900,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 1
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "right",
+      "from": 113,
+      "to": 711
+    },
+    {
+      "key": "right",
+      "from": 727,
+      "to": 899
+    },
+    {
+      "key": "z",
+      "from": 401,
+      "to": 411
+    },
+    {
+      "key": "z",
+      "from": 647,
+      "to": 657
+    }
+  ],
+  "expect": {
+    "133": {
+      "mode": "play",
+      "s3k_act": 1,
+      "player_x": 158.5475,
+      "player_y": -1749,
+      "camera_x": 320,
+      "camera_y": -1689.1875
+    },
+    "400": {
+      "rings": 7,
+      "player_x": 1850.7488387975186,
+      "camera_x": 1960.602028294373
+    },
+    "600": {
+      "player_y": -1770.340310848554,
+      "camera_y": -1739.340310848554
+    },
+    "814": {
+      "cnz_pole": 127
+    },
+    "834": {
+      "cnz_pole": 135
+    },
+    "849": {
+      "cnz_pole": 141
+    },
+    "899": {
+      "mode": "play",
+      "s3k_act": 1,
+      "deaths": "0",
+      "rings": 7,
+      "player_x": 4782,
+      "player_y": -2308.5280345242713,
+      "grounded": "1",
+      "camera_x": 4893.824327543718,
+      "camera_y": -2274.5280345242713,
+      "stage_ticks": 885,
+      "cnz_cage": 175
+    }
+  }
+}

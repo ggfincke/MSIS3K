@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "description": "tails (mode 2) at the act 2 start under the water jumps at 61, swims from the press at 91, steers left 101-161 and flaps on taps every 20 ticks to 251, then glides down",
+  "ticks": 401,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2,
+        "s3k_character": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "z",
+      "from": 61,
+      "to": 65
+    },
+    {
+      "key": "z",
+      "from": 91,
+      "to": 93
+    },
+    {
+      "key": "left",
+      "from": 101,
+      "to": 161
+    },
+    {
+      "key": "z",
+      "from": 111,
+      "to": 113
+    },
+    {
+      "key": "z",
+      "from": 131,
+      "to": 133
+    },
+    {
+      "key": "z",
+      "from": 151,
+      "to": 153
+    },
+    {
+      "key": "z",
+      "from": 171,
+      "to": 173
+    },
+    {
+      "key": "z",
+      "from": 191,
+      "to": 193
+    },
+    {
+      "key": "z",
+      "from": 211,
+      "to": 213
+    },
+    {
+      "key": "z",
+      "from": 231,
+      "to": 233
+    },
+    {
+      "key": "z",
+      "from": 251,
+      "to": 253
+    }
+  ],
+  "expect": {
+    "91": {
+      "in_water": "true",
+      "s3k_char_state": "1",
+      "s3k_char_attack": "0",
+      "tails_anim": "11"
+    },
+    "313": {
+      "s3k_char_state": "0",
+      "grounded": "1"
+    }
+  }
+}

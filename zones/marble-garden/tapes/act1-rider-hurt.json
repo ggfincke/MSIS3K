@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "description": "act 1: drop sonic w/ 0 rings onto the placed top at (5672, 194) (row 380) so he mounts it, then sit still while the bubbles at (5568, 124) (row 374) walks & bobs into him at about tick 700. the hit only knocks a rider back (HurtCharacter's riding branch through the engine's hurtGuard): end: mode play, deaths 0, rings 0, the top dropped (mgz_top 0), invulnerable_ticks ran from 120",
+  "ticks": 1300,
+  "inputs": [
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 59,
+      "set": {
+        "player_x": 5672,
+        "player_y": -160,
+        "vx": 0,
+        "vy": 0,
+        "grounded": 0
+      }
+    }
+  ],
+  "expect": {
+    "67": {
+      "mgz_top": 380,
+      "rings": "0"
+    },
+    "701": {
+      "hurt_active": "1",
+      "invulnerable_ticks": "120",
+      "deaths": "0"
+    },
+    "703": {
+      "mgz_top": "0"
+    },
+    "791": {
+      "hurt_active": "0",
+      "invulnerable_ticks": 118
+    },
+    "1299": {
+      "mode": "play",
+      "s3k_act": 1,
+      "deaths": "0",
+      "rings": "0",
+      "mgz_top": "0",
+      "player_x": 5846.50000000002,
+      "player_y": -548,
+      "stage_ticks": 1285
+    }
+  }
+}

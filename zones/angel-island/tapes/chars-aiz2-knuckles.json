@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 1,
+  "description": "knuckles through act 2's end w/ act2-end's presets & inputs: the capsule & results as sonic's, then loc_69546's stop, where CutsceneKnux_AIZ2 never spawns (aiz_ae_k_routine stays 0) and the button is pressed on the stop's tick, so the drawbridge drops him into StartNewLevel",
+  "ticks": 3800,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2,
+        "s3k_character": 3
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 61,
+      "set": {
+        "player_x": 18856,
+        "player_y": -518,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "aiz_resize_routine": 16,
+        "s3k_cam_min_y": -458,
+        "s3k_cam_max_y": -458,
+        "s3k_water_off": 1,
+        "invulnerable_ticks": 30000,
+        "s3k_cam_max_x": 24736,
+        "camera_lead": -200,
+        "s3k_player_priority": 1
+      }
+    },
+    {
+      "tick": 198,
+      "set": {
+        "hit_request": 1435
+      }
+    },
+    {
+      "tick": 246,
+      "set": {
+        "hit_request": 1435
+      }
+    },
+    {
+      "tick": 660,
+      "set": {
+        "hit_request": 1435
+      }
+    },
+    {
+      "tick": 708,
+      "set": {
+        "hit_request": 1435
+      }
+    },
+    {
+      "tick": 1122,
+      "set": {
+        "hit_request": 1435
+      }
+    },
+    {
+      "tick": 1170,
+      "set": {
+        "hit_request": 1435
+      }
+    },
+    {
+      "tick": 1584,
+      "set": {
+        "hit_request": 1435
+      }
+    },
+    {
+      "tick": 1632,
+      "set": {
+        "hit_request": 1435
+      }
+    },
+    {
+      "tick": 1700,
+      "set": {
+        "player_x": 18856,
+        "vx": 0,
+        "ground_speed": 0
+      }
+    },
+    {
+      "key": "z",
+      "from": 2487,
+      "to": 2507
+    }
+  ],
+  "expect": {
+    "133": {
+      "mode": "play",
+      "s3k_act": 2,
+      "s3k_char": "2"
+    },
+    "1633": {
+      "obj_boss_hp": 0
+    },
+    "2495": {
+      "aiz_ae_cap_pressed": "1"
+    },
+    "3583": {
+      "aiz_end": "1",
+      "aiz_button": "0"
+    },
+    "3585": {
+      "aiz_end": "3",
+      "aiz_button": "1",
+      "aiz_drawbridge_drop": "1",
+      "aiz_ae_k_routine": "0"
+    },
+    "3653": {
+      "mode": "play",
+      "aiz_ae_k_routine": "0"
+    },
+    "3655": {
+      "mode": "clear",
+      "deaths": "0"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1, teleport at 149 beside the giant ring at (4032, -2620) (subtype 4, row 216) so it forms, then onto it at 199: the zone's first giant ring awards the emerald (s3k_emeralds 1, s3k_emerald_count 1, s3k_zone_emerald 1, s3k_special_got [4]) and starts the 221-tick hold (row 216 active 0 at 202, s3k_music_once_name emerald at 240, the hold ends at 420; touched at the ring's own x, so s3k_ring_flip 1 flips the ring until it goes, while the flash starts unflipped and turns at its $40 entry); teleport at 439 beside the giant ring at (3776, -3260) (subtype 3, row 195) and onto it at 489 w/ rings set to 60: a later giant ring pays 50 rings w/o a hold, so rings 110, which crosses 100 for the 1-up the same tick (lives 3 -> 4, s3k_life_flags 2, s3k_music_once_name 1-up), row 195 active 0, s3k_special_got [4, 3]. End: mode play in act 1, lives 4, rings 110, deaths 0, player (3776, -3317) grounded, stage_ticks 545 (the rows' obj_active items are list cells, which the observe trace records only as a hash)",
+  "ticks": 560,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 149, "set": {"player_x": 3972, "player_y": -2620, "previous_x": 3972, "previous_y": -2620, "camera_x": 3972, "camera_y": -2620, "camera_native_x": 3972, "camera_native_y": -2636, "s3k_camera_follow_y": -2620, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}},
+    {"tick": 199, "set": {"player_x": 4032, "player_y": -2620, "previous_x": 4032, "previous_y": -2620, "camera_x": 4032, "camera_y": -2620, "camera_native_x": 4032, "camera_native_y": -2636, "s3k_camera_follow_y": -2620, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}},
+    {"tick": 439, "set": {"player_x": 3716, "player_y": -3260, "previous_x": 3716, "previous_y": -3260, "camera_x": 3716, "camera_y": -3260, "camera_native_x": 3716, "camera_native_y": -3276, "s3k_camera_follow_y": -3260, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}},
+    {"tick": 489, "set": {"player_x": 3776, "player_y": -3260, "previous_x": 3776, "previous_y": -3260, "camera_x": 3776, "camera_y": -3260, "camera_native_x": 3776, "camera_native_y": -3276, "s3k_camera_follow_y": -3260, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rings": 60}}
+  ],
+  "expect": {
+    "199": {"s3k_emeralds": 1, "s3k_emerald_count": 1, "s3k_zone_emerald": "1", "s3k_ring_flip": 1},
+    "241": {"s3k_music_once_name": "emerald"},
+    "489": {"rings": 110, "lives": 4, "s3k_life_flags": 2, "s3k_music_once_name": "1-up"},
+    "559": {"mode": "play", "s3k_act": 1, "lives": 4, "rings": 110, "deaths": "0", "player_x": 3776, "player_y": -3317, "grounded": "1", "stage_ticks": 545}
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "description": "Enter the upper band of the first wide drum, follow one orbit, then cross its exclusive right edge onto the adjacent drum. The ride receives no vertical position writes between entry and exit.",
+  "ticks": 285,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 151, "set": {"player_x": 1536, "player_y": -1526, "previous_x": 1536, "previous_y": -1526, "camera_x": 1536, "camera_y": -1526, "camera_native_x": 1536, "camera_native_y": -1526, "s3k_camera_follow_y": -1526, "vx": 0, "vy": -0.25, "ground_speed": 0, "grounded": 0, "obj_standing": 0, "rolling": 0, "invulnerable_ticks": 0, "hurt_active": 0, "obj_shield": 0, "rings": 20}},
+    {"tick": 281, "set": {"player_x": 1664, "previous_x": 1664, "vx": 1, "ground_speed": 1}}
+  ],
+  "expect": {
+    "151": {"obj_standing": 13, "obj_player_pose": "twirl", "grounded": "1"},
+    "152": {"player_y": -1525, "s3k_player_priority": 1, "obj_player_pose_ticks": 23},
+    "184": {"player_y": -1609},
+    "216": {"player_y": -1690, "s3k_player_priority": 0},
+    "248": {"player_y": -1606},
+    "280": {"player_y": -1525, "s3k_player_priority": 1, "obj_player_pose_ticks": 23, "obj_standing": 13},
+    "281": {"obj_standing": 34, "obj_player_pose": "twirl", "grounded": "1"}
+  }
+}

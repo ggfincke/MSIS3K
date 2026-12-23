@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1 from the title, then three carriers: at 140 into the spiral tube at (5056, 336) (corkscrew in to angle 0 for an even ring count, $C0 ticks 2 px down, then off_33320 path 1 at $C00 to (5472, 640), free by 400 and landing on the trap door at (5472, 644) at 439 (y 624)); at 560 into the wire cage at (4864, 1984) airborne, so he hangs and turns 4 angle units a tick, 1 px a tick down its span (cnz_cage 175 at 700 and 890); at 900 onto the barber pole at (1904, 2448) running right, down the chained poles, each handing him to the next (loc_3342A), turning around the pole at (2032, 2576), over the middle of (2160, 2704) and around (2288, 2832) (cnz_pole 53 at 989), off at 995, then up the mirrored pair at (2832, 2832) and (2960, 2704) from 1016 (loc_3365A's handoff, off at 1050), the lone pole at (3568, 2704) from 1171 and on to (4858.5, 2804.2) at 1299 (989 to 1299 re-pinned for the chained poles' handoff)",
+  "ticks": 1300,
+  "inputs": [
+    { "key": "z", "from": 13, "to": 17 },
+    { "tick": 140, "set": {"player_x": 5030, "player_y": -338, "previous_x": 5030, "previous_y": -338, "camera_x": 5030, "camera_y": -307, "camera_native_x": 5030, "camera_native_y": -354, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0} },
+    { "tick": 560, "set": {"player_x": 4800, "player_y": -1708, "previous_x": 4800, "previous_y": -1708, "camera_x": 4800, "camera_y": -1677, "camera_native_x": 4800, "camera_native_y": -1724, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0} },
+    { "tick": 900, "set": {"player_x": 1862, "player_y": -2350, "previous_x": 1862, "previous_y": -2350, "camera_x": 1862, "camera_y": -2319, "camera_native_x": 1862, "camera_native_y": -2366, "vx": 3, "vy": 0, "ground_speed": 0, "grounded": 0} },
+    { "key": "right", "from": 900, "to": 1299 }
+  ],
+  "expect": {
+    "170": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 5029, "player_y": -374, "grounded": "0", "obj_controlled": "true", "cnz_tube": 179, "cnz_cage": "0", "cnz_pole": "0" },
+    "400": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 5472, "player_y": -482.25, "grounded": "0", "obj_controlled": "false", "cnz_tube": "0", "cnz_cage": "0", "cnz_pole": "0" },
+    "470": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 5472, "player_y": -624, "grounded": "1", "obj_controlled": "false", "cnz_tube": "0", "cnz_cage": "0", "cnz_pole": "0" },
+    "555": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 5472, "player_y": -624, "grounded": "1", "obj_controlled": "false", "cnz_tube": "0", "cnz_cage": "0", "cnz_pole": "0" },
+    "700": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 4825, "player_y": -1848.21875, "grounded": "0", "obj_controlled": "true", "cnz_tube": "0", "cnz_cage": 175, "cnz_pole": "0" },
+    "890": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 4810, "player_y": -2038.21875, "grounded": "0", "obj_controlled": "true", "cnz_tube": "0", "cnz_cage": 175, "cnz_pole": "0" },
+    "989": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 2291, "player_y": -2880, "grounded": "1", "obj_controlled": "true", "cnz_tube": "0", "cnz_cage": "0", "cnz_pole": 53 },
+    "1100": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 3138.2507884046604, "player_y": -2467.807398863197, "grounded": "0", "obj_controlled": "false", "cnz_tube": "0", "cnz_cage": "0", "cnz_pole": "0" },
+    "1299": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 4858.4968850126, "player_y": -2804.187288609673, "grounded": "1", "obj_controlled": "false", "cnz_tube": "0", "cnz_cage": "0", "cnz_pole": "0" }
+  }
+}

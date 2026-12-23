@@ -1,0 +1,277 @@
+{
+  "schemaVersion": 1,
+  "description": "EndSign_CheckPlayerHit steering the end sign onto a hidden monitor: act1-transition's inputs (drop at (11100, -3650) w/ 50 rings, jump + homing every 60 ticks) beat the miniboss at tick 1035 (a boss touch keeps sonic curled w/ his air action spent until he lands, so the fifth hit (842) would bounce into the sixth; a held left 845-861 drifts him off the body & the jump + homing pairs at 893 and 953 go, so the killing hit stays on the pair at 1013), and the sign drops at 1218 at the miniboss's x 11976 (projectile row 1368, state 10, range 1). At 1303 sonic is set standing at x 11979.7 (he reaches it from the arena's left, where the slope snaps him 2.16 px left on the set, so he stands 3 px right of the sign as before) and jumps at 1305; rising curled through the falling sign's range he knocks it at tick 1315 from x 11971: vx (11976 - 11971) * 16/256 = 0.3125, vy 2 up, the $20 re-hit delay in its cooldown, sfx_signpost and score 1000 -> 1100. EndSign_CheckWall never turns it (the original screen's edges are camera x -+ $88). Asserted: the sign's first landing at tick 1419 is at x 12008.5, inside the window [x - $E, x + $E) of the hidden monitor at x 12000 (row 859), which reveals (active 1, visible 1, state 1, popping up at 5) and lands at 1460 as a plain monitor (state 3) at y -3778, while the monitors at 11904 & 12032 (rows 858 & 860) go inert (state 2, sfx_ground_slide); the reveal bounces the sign up at 2 w/ its vx kept, and it lands for good at tick 1505 at (12035.4, -3761) (range 2), shows sonic's face at 1569 (range 3) and the results start (s3k_transition_state 2). End state: mode play, deaths 0, score 1100, row 859 active & visible in state 3, the sign landed (range 3), sonic grounded at (11957.5, -3785.1) (re-pinned for the raised 6.875 jump). Re-timed for S3K's sign: every input past the drop is 8 ticks earlier than on S3's 128-tick wait. Re-timed for the native camera (boss.py reads camera_native_x/_y): the miniboss's cycle starts later, so every input from the first jump on is 18 ticks later (as in act1-transition) and the sign, the knock and the results follow 18 ticks later. The drop is at x 11148, just right of the breakable wall at (11104, 3624): the engine's solid boxes push out of an overlap, so a drop inside the wall (the old x 11100) crushes him; at 232 his walk & the camera are set to the old drop's, so the timing after it is unchanged. Re-pinned for the routine tables (R66: a routine first runs the tick after it is set, so each Obj_Wait lasts its N + 1 ticks): the miniboss's phases come a tick later each; the fight & the sign's run are unchanged and sonic ends at x 11958.5.",
+  "ticks": 1610,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 1}},
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 149,
+      "set": {
+        "player_x": 11148,
+        "player_y": -3650,
+        "camera_x": 11148,
+        "camera_y": -3650,
+        "camera_native_x": 11148,
+        "camera_native_y": -3666,
+        "s3k_camera_follow_y": -3650,
+        "checkpoint_x": 11148,
+        "checkpoint_y": -3650,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "facing": 1,
+        "rings": 50
+      }
+    },
+    {
+      "key": "right",
+      "from": 199,
+      "to": 299
+    },
+    {
+      "tick": 232,
+      "set": {
+        "s3k_view_x": 11221.280881842144,
+        "s3k_view_y": -3622.0529680063,
+        "player_x": 11170.860966230524,
+        "player_y": -3668.8373251425,
+        "vx": 4.360814122033827,
+        "vy": -1.8063083525213797,
+        "ground_speed": 4.720111192672002,
+        "surface_angle": -22.5,
+        "grounded": "1",
+        "rolling": "0",
+        "coyote_ticks": "6",
+        "previous_x": 11168.680559169508,
+        "previous_y": -3667.8373251425,
+        "s3k_ground_angle": -22.5,
+        "s3k_ground_attached": "1",
+        "camera_x": 11221.280881842144,
+        "camera_y": -3622.0529680063,
+        "camera_lead": 50.41991561161927,
+        "camera_fall_lead": 0,
+        "camera_shown_lead": 50.41991561161922,
+        "camera_native_x": 11170.860966230524,
+        "camera_native_y": -3684.8373251425,
+        "s3k_cam_easing": "0",
+        "s3k_camera_follow_y": -3622.0529680063,
+        "s3k_cam_min_y": -1000000000,
+        "s3k_cam_max_y": 1000000000,
+        "s3k_cam_ease": "0",
+        "player_pose": "run",
+        "camera_step": "0",
+        "camera_y_target": -3613.8373251425,
+        "s3k_cam_from_x": 11214.920067720112,
+        "s3k_cam_from_y": -3622.0529680063,
+        "s3k_ground_x": 11166.651448474124,
+        "s3k_ground_y": -3679,
+        "camera_lead_target": 69.77302595254123
+      }
+    },
+    {
+      "key": "z",
+      "from": 353,
+      "to": 365
+    },
+    {
+      "key": "up",
+      "from": 369,
+      "to": 379
+    },
+    {
+      "key": "z",
+      "from": 371,
+      "to": 375
+    },
+    {
+      "key": "z",
+      "from": 413,
+      "to": 425
+    },
+    {
+      "key": "up",
+      "from": 429,
+      "to": 439
+    },
+    {
+      "key": "z",
+      "from": 431,
+      "to": 435
+    },
+    {
+      "key": "z",
+      "from": 473,
+      "to": 485
+    },
+    {
+      "key": "up",
+      "from": 489,
+      "to": 499
+    },
+    {
+      "key": "z",
+      "from": 491,
+      "to": 495
+    },
+    {
+      "key": "z",
+      "from": 533,
+      "to": 545
+    },
+    {
+      "key": "up",
+      "from": 549,
+      "to": 559
+    },
+    {
+      "key": "z",
+      "from": 551,
+      "to": 555
+    },
+    {
+      "key": "z",
+      "from": 593,
+      "to": 605
+    },
+    {
+      "key": "up",
+      "from": 609,
+      "to": 619
+    },
+    {
+      "key": "z",
+      "from": 611,
+      "to": 615
+    },
+    {
+      "key": "z",
+      "from": 653,
+      "to": 665
+    },
+    {
+      "key": "up",
+      "from": 669,
+      "to": 679
+    },
+    {
+      "key": "z",
+      "from": 671,
+      "to": 675
+    },
+    {
+      "key": "z",
+      "from": 713,
+      "to": 725
+    },
+    {
+      "key": "up",
+      "from": 729,
+      "to": 739
+    },
+    {
+      "key": "z",
+      "from": 731,
+      "to": 735
+    },
+    {
+      "key": "z",
+      "from": 773,
+      "to": 785
+    },
+    {
+      "key": "up",
+      "from": 789,
+      "to": 799
+    },
+    {
+      "key": "z",
+      "from": 791,
+      "to": 795
+    },
+    {
+      "key": "z",
+      "from": 833,
+      "to": 845
+    },
+    {
+      "key": "left",
+      "from": 845,
+      "to": 861
+    },
+    {
+      "key": "up",
+      "from": 849,
+      "to": 859
+    },
+    {
+      "key": "z",
+      "from": 851,
+      "to": 855
+    },
+    {
+      "key": "z",
+      "from": 1013,
+      "to": 1025
+    },
+    {
+      "key": "up",
+      "from": 1029,
+      "to": 1039
+    },
+    {
+      "key": "z",
+      "from": 1031,
+      "to": 1035
+    },
+    {
+      "tick": 1303,
+      "set": {
+        "player_x": 11979.7,
+        "previous_x": 11979.7,
+        "vx": 0,
+        "ground_speed": 0,
+        "facing": 1
+      }
+    },
+    {
+      "key": "z",
+      "from": 1305,
+      "to": 1309
+    }
+  ],
+  "expect": {
+    "1035": {
+      "obj_boss_defeated": "1",
+      "score": 1000
+    },
+    "1219": {
+      "s3k_transition_sign": "1"
+    },
+    "1315": {
+      "score": 1100
+    },
+    "1505": {
+      "s3k_transition_sign": "2"
+    },
+    "1569": {
+      "s3k_transition_sign": "3",
+      "s3k_transition_state": "2"
+    },
+    "1609": {
+      "mode": "play",
+      "s3k_act": 1,
+      "deaths": "0",
+      "score": 1100,
+      "player_x": 11958.533076762462,
+      "player_y": -3785.0529680063,
+      "grounded": "1",
+      "stage_ticks": 1595
+    }
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "description": "tails alone (mode 2): the act2-boss-carry approach; no carrier (mgz_tails stays 1): the anchor holds tails 8 px under it, the countdown sets him on its x, then Tails_CPU $1A flies him (s3k_char_state 1, flight timer 240) & $1C auto-flaps Re-pinned for the routine tables (R66: a routine first runs the tick after it is set, so each Obj_Wait lasts its N + 1 ticks): the floor hit comes 6 ticks later, so the countdown ends & Tails_CPU $1A flies him at 1077.",
+  "ticks": 1300,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2,
+        "s3k_character": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 39,
+      "set": {
+        "player_x": 15100,
+        "player_y": -1700,
+        "previous_x": 15100,
+        "previous_y": -1700,
+        "camera_x": 15100,
+        "camera_y": -1645,
+        "camera_native_x": 15100,
+        "camera_native_y": -1716,
+        "s3k_camera_follow_y": -1645,
+        "vx": 0,
+        "vy": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "key": "right",
+      "from": 99,
+      "to": 199
+    }
+  ],
+  "expect": {
+    "1001": {
+      "s3k_char": "1",
+      "mgz_tails": "1",
+      "obj_boss_controlled": "1",
+      "player_y": -2028
+    },
+    "1077": {
+      "player_x": 15552,
+      "player_y": -2019.875,
+      "obj_boss_controlled": "0",
+      "s3k_char_state": "1",
+      "s3k_char_timer": 239
+    },
+    "1079": {
+      "s3k_cpu_routine": "28"
+    },
+    "1299": {
+      "mode": "play",
+      "deaths": "0",
+      "mgz_tails": "1",
+      "mgz_tails_carry": "0",
+      "s3k_sidekick": "0",
+      "s3k_cpu_routine": "30",
+      "s3k_char_state": "1"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "description": "Drop Sonic over the stationary Act 1 cup at pole (2848, 816). Let it carry him to the top, then jump right. The endpoint and the release use the player's position and controls so other families can add rows.",
+  "ticks": 305,
+  "inputs": [
+    {"tick": 10, "set": {"s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 140, "set": {
+      "player_x": 2784, "player_y": -782, "previous_x": 2784, "previous_y": -782,
+      "camera_x": 2784, "camera_y": -751, "camera_native_x": 2784, "camera_native_y": -798,
+      "s3k_camera_follow_y": -782, "grounded": 0, "vx": 0, "vy": -1, "ground_speed": 0
+    }},
+    {"key": "right", "from": 300, "to": 305},
+    {"key": "z", "from": 300, "to": 304}
+  ],
+  "expect": {
+    "139": {"lbz_elevator_rider": "0"},
+    "170": {"mode": "play", "obj_controlled": "true"},
+    "295": {"player_x": 2911, "player_y": -328, "obj_controlled": "true"},
+    "300": {"lbz_elevator_rider": "0", "grounded": "0", "player_pose": "roll"},
+    "305": {"mode": "play", "s3k_act": 1, "lbz_elevator_rider": "0", "obj_controlled": "false", "deaths": "0"}
+  }
+}

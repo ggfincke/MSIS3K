@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1 and at 61 drop sonic (5 rings) right of the Turbo Spiker at (10112, -2160), as act1-turbo-spiker does; it flees left at 2 px from 93, and from 189 sonic stands behind it on the main path. at 237 he crosses the path swapper at (9872, -2120), which puts him on the second path, whose floor ramps up from x 9848 where the main path stays flat. the spiker keeps to the main path's floor (ObjHitFloor2_DoRoutine), so target_y holds at -2159 through 253. a spiker that read sonic's path would climb the ramp 1 px a tick, to -2143 by then. End: mode play in act 1, deaths 0, rings 5, score 0",
+  "ticks": 261,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 61, "set": {"player_x": 10215, "player_y": -2120, "camera_x": 10215, "camera_y": -2088, "camera_native_x": 10215, "camera_native_y": -2136, "checkpoint_x": 10215, "checkpoint_y": -2120, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rings": 5, "facing": 1}},
+    {"tick": 189, "set": {"player_x": 9960, "player_y": -2160, "previous_x": 9960, "previous_y": -2160, "camera_x": 9960, "camera_y": -2160, "camera_native_x": 9960, "camera_native_y": -2176, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "facing": -1}},
+    {"tick": 237, "set": {"player_x": 9864, "player_y": -2160, "previous_x": 9864, "previous_y": -2160, "camera_x": 9864, "camera_y": -2160, "camera_native_x": 9864, "camera_native_y": -2176, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "facing": -1}}
+  ],
+  "expect": {
+    "233": {"s3k_collision_plane": "0", "target_valid": "1", "target_index": 260, "target_y": -2159},
+    "245": {"s3k_collision_plane": 1, "target_valid": "1", "target_index": 260, "target_x": 9815.5, "target_y": -2159},
+    "253": {"s3k_collision_plane": 1, "grounded": "1", "target_valid": "1", "target_index": 260, "target_x": 9799.5, "target_y": -2159},
+    "261": {"mode": "play", "s3k_act": 1, "deaths": "0", "rings": 5, "score": "0"}
+  }
+}

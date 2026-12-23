@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "description": "a death after the end sign must free it (runtime audit R11): act1-boss-skip's drop and stand-in defeat (273), the act clear at 337 and the sign from 456 (s3k_transition_sign 1 at 459); at 601, the sign still coming down, a pit drop kills sonic. He respawns in the arena (checkpoint there) w/ the sign's slot freed: s3k_transition_sign 0 and state 0 at 737, where before the fix the stale sign read 3 from the tick after the respawn. A second stand-in defeat at 933 runs the whole clear again: state 1 holds (1001), the sign drops (s3k_transition_sign 1 at 1125) and lands. End: mode play, deaths 1, sign 3, results state 2, score 2000",
+  "ticks": 1299,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 73, "set": {"player_x": 14100, "player_y": -1640, "checkpoint_x": 14100, "checkpoint_y": -1640, "vx": 0, "vy": 0, "rings": 25}},
+    {"tick": 273, "set": {"obj_boss_hp": 1, "hit_request": 388}},
+    {"tick": 601, "set": {"player_y": -3300, "vx": 0, "vy": 0}},
+    {"tick": 933, "set": {"obj_boss_hp": 1, "hit_request": 388}}
+  ],
+  "expect": {
+    "459": {"s3k_transition_sign": "1", "s3k_transition_state": "1"},
+    "603": {"s3k_dead": "1"},
+    "737": {"s3k_dead": "0", "deaths": 1, "s3k_transition_sign": "0", "s3k_transition_state": "0"},
+    "1001": {"s3k_transition_state": "1", "s3k_transition_sign": "0"},
+    "1125": {"s3k_transition_sign": "1", "s3k_transition_state": "1"},
+    "1299": {"mode": "play", "deaths": 1, "s3k_transition_sign": "3", "s3k_transition_state": "2", "score": 2000}
+  }
+}

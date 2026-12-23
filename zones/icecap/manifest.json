@@ -1,0 +1,21 @@
+{
+  "id": "icecap",
+  "name": "IceCap Zone",
+  "prefix": "icz",
+  "label": "IceCap",
+  "source": "Sonic 3 & Knuckles lock-on",
+  "acts": {
+    "1": {"widthChunks": 216, "heightChunks": 16, "start": [16, -240], "water": null, "wrap": true},
+    "2": {"widthChunks": 146, "heightChunks": 24, "start": [2016, -880], "water": -2776}
+  },
+  "water": {"2": {"levels": [], "top": 2776}},
+  "actShift": {"x": -26752, "y": -256},
+  "archives": [
+    {"profile": "turbowarp", "acts": [1, 2], "tier": "max"},
+    {"profile": "turbowarpHfr", "acts": [1, 2], "tier": "max"}
+  ],
+  "simulation": {"id": "icz_simulation", "name": "IceCap Simulation"},
+  "backdrop": "IceCap backdrop",
+  "catalogs": ["media-catalog.json.gz", "polish-assets.json", "../../assets/player-catalog.json", "../../assets/characters-catalog.json"],
+  "decoded": "reference/icecap/decoded"
+}

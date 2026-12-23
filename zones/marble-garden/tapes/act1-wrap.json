@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1 from the title at the original start (192, 3840) in open air: sonic falls through the map bottom and lands on the opening hill at the top, slides down and runs right onto the monitor ledge, walks back off it into the shaft, rides it down to the bottom and falls into the pit at x 1,520-1,712, which wraps him out of the top (tick 582) onto the slope beyond. End: mode play, deaths 0, 55 rings (the cpu tails adds his), sonic grounded at (2485, -1525)",
+  "ticks": 720,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"key": "right", "from": 159, "to": 231},
+    {"key": "left", "from": 239, "to": 329}
+  ],
+  "expect": {
+    "63": {"player_y": -11.968749999999998},
+    "123": {"grounded": "1", "player_x": 528.1019853239444, "player_y": -1039.8495376206},
+    "581": {"player_y": -4091.2812500000005},
+    "583": {"player_x": 1717, "player_y": -21.3125},
+    "719": {"mode": "play", "s3k_act": 1, "deaths": "0", "rings": 55, "player_x": 2485, "player_y": -1525, "grounded": "1", "stage_ticks": 705}
+  }
+}

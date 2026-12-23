@@ -1,0 +1,24 @@
+// web/hosting/wrangler.jsonc
+// cloudflare worker template for the staged msis3 hfr shell & private r2 archive bucket
+{
+  "name": "msis3-hfr",
+  "main": "./worker.ts",
+  "compatibility_date": "2026-12-01",
+  // keep workers.dev & preview urls disabled; attach your own route or custom domain when deploying
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // static shell files stay asset-first; only /archives routes run the worker first
+    "run_worker_first": ["/archives", "/archives/*"],
+    "not_found_handling": "none"
+  },
+  "r2_buckets": [
+    {
+      "binding": "GAME",
+      // replace with your private r2 bucket name in the staged copy; keep public r2 access disabled
+      "bucket_name": "REPLACE_WITH_PRIVATE_R2_BUCKET_NAME"
+    }
+  ]
+}

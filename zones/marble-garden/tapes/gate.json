@@ -1,0 +1,12 @@
+{
+  "finalTapes": ["smoke", "act1-tour", "act1-boss", "act2-boss"],
+  "stepTapes": ["smoke", "act1-boss", "act2-boss"],
+  "soakTapes": ["act2-tour"],
+  "traceSounds": ["S3K SFX"],
+  "traceLocals": ["S3K SFX.s3k_audio_step"],
+  "costWindows": [
+    {"id": "turbowarp", "tape": "act1-tour"}
+  ],
+  "ignorePattern": ["mgz", "mgz2"],
+  "hfrBlended": ["mgz2_bg_fly_x$", "mgz_capsule_[xy]$", "mgz_button_y$", "mgz_zoom_[xy]$", "mgz_collapse_offset$"]
+}

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "description": "a death while a cannon holds sonic must free the cannon (runtime audit R6): act1-cannon's catch on cannon 333 (set above it at 141, caught by 161) w/ star post 295 as the checkpoint, TIME OVER forced at 261 while the barrel holds him (death 1), z at 451 past the panel and the respawn (cnz_cannon 0). The cannon's respawn tail puts every cannon not at rest back to rest, so the same drop at 561 is caught again (cnz_cannon 333 by 583), where before the fix that cannon kept sweeping, not solid and impossible to enter. End: mode play, deaths 1, held by cannon 333",
+  "ticks": 759,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 141, "set": {"player_x": 7464, "player_y": -2504, "previous_x": 7464, "previous_y": -2504, "camera_x": 7464, "camera_y": -2473, "camera_native_x": 7464, "camera_native_y": -2520, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "checkpoint_x": 6768, "checkpoint_y": -784}},
+    {"tick": 261, "set": {"s3k_timer_ticks": 35998}},
+    {"key": "z", "from": 451, "to": 455},
+    {"tick": 561, "set": {"player_x": 7464, "player_y": -2504, "previous_x": 7464, "previous_y": -2504, "camera_x": 7464, "camera_y": -2473, "camera_native_x": 7464, "camera_native_y": -2520, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}}
+  ],
+  "expect": {
+    "161": {"cnz_cannon": 333},
+    "265": {"s3k_dead": "1", "deaths": 1},
+    "459": {"s3k_dead": "0", "cnz_cannon": "0", "mode": "play"},
+    "559": {"cnz_cannon": "0"},
+    "583": {"cnz_cannon": 333},
+    "759": {"mode": "play", "deaths": 1, "cnz_cannon": 333}
+  }
+}

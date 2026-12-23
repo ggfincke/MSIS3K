@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "description": "knuckles from a fresh act 1 start: no opening & no CutsceneKnux_AIZ1 (the story never leaves idle), starting at ($13A0, $41A) and running right over the cutscene's $1400 spawn",
+  "ticks": 400,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 3
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "right",
+      "from": 141,
+      "to": 399
+    }
+  ],
+  "expect": {
+    "133": {
+      "mode": "play",
+      "aiz_opening": "0",
+      "s3k_star_post_hit": "1",
+      "player_x": 5024,
+      "s3k_sidekick": "0",
+      "aiz_op_routine": "0",
+      "aiz_op_k_routine": "0",
+      "s3k_char": "2"
+    },
+    "205": {
+      "aiz_resize_routine": 2
+    },
+    "207": {
+      "aiz_resize_routine": 4
+    },
+    "399": {
+      "aiz_opening": "0",
+      "aiz_op_k_routine": "0",
+      "deaths": "0"
+    }
+  }
+}

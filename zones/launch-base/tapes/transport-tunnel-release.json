@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "description": "Act 1 tunnel #147 ($73). The initial rise cancels one tick of air gravity so the rider reaches capture with zero speed and integer coordinates. Hold left across the second outlet move and check that steering takes effect on the first free tick.",
+  "ticks": 185,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 151, "set": {
+      "player_x": 7280, "previous_x": 7280, "player_y": -1848, "previous_y": -1848,
+      "camera_x": 7280, "camera_y": -1848, "camera_native_x": 7280, "camera_native_y": -1864,
+      "s3k_camera_follow_y": -1848, "s3k_collision_plane": 0, "surface_angle": 0,
+      "vx": 0, "vy": 0.21875, "ground_speed": 0, "grounded": 0, "rolling": 0, "move_lock": 0,
+      "obj_standing": 0, "obj_controlled": 0, "obj_boss_controlled": 0, "obj_tunnel": 0,
+      "s3k_transition_lock": 0, "hurt_active": 0, "s3k_jumping": 0, "jump_cut_possible": 0,
+      "homing_active": 0, "stomp_active": 0, "air_dash_ticks": 0, "air_boost_ticks": 0
+    }},
+    {"key": "left", "from": 181, "to": 185}
+  ],
+  "expect": {
+    "151": {"mode": "play", "s3k_act": 1, "player_x": 7280, "player_y": -1840, "obj_controlled": "1", "ground_speed": "8"},
+    "152": {"player_x": 7280, "player_y": -1824},
+    "179": {"player_x": 7352, "player_y": -1776, "lbz_exit_ticks": "2"},
+    "180": {"player_x": 7368, "player_y": -1776.21875, "lbz_exit_ticks": 1},
+    "181": {"player_x": 7384, "player_y": -1776.65625, "vx": 16, "vy": -0.4375, "obj_tunnel": "0", "obj_controlled": "0"},
+    "182": {"input_axis": -1, "vx": 15.91}
+  }
+}

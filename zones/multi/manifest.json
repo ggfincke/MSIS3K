@@ -1,0 +1,16 @@
+{
+  "id": "multi",
+  "name": "Multi-Zone Project",
+  "zones": [
+    {"id": "angel-island"},
+    {"id": "hydrocity"},
+    {"id": "marble-garden"},
+    {"id": "carnival-night"},
+    {"id": "icecap"},
+    {"id": "launch-base"}
+  ],
+  "archives": [
+    {"profile": "turbowarp", "acts": [1, 2], "tier": "max"},
+    {"profile": "turbowarpHfr", "acts": [1, 2], "tier": "max"}
+  ]
+}

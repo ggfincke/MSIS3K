@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1; sonic lands at the foot of the opening shaft (640, -1557) at 160, under the water line (-1280); left from 165 and a jump at 169 carry him in a long underwater arc up to the two pointdexters above (rows 5 and 6, home (520, -1440) and (568, -1472), each bobbing on its own Swing_UpAndDown): he meets row 6 at 197 and kills it for 100 (score 100, s3k_chain 1) and, still airborne, the rebound carries him into row 5 at 221, the chain's second kill: 200 (score 300, s3k_chain 2); right 249..289 steers him back over the floor (the spikes left of x 450 would kill him w/ 0 rings) and the landing at 336 ends the chain (s3k_chain 0). End: mode play in act 1, score 300, deaths 0, rings 0, obj_enemy_defeats 2, player (612.2, -1557) grounded, stage_ticks 385",
+  "ticks": 400,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"key": "left", "from": 165, "to": 239},
+    {"key": "z", "from": 169, "to": 181},
+    {"key": "right", "from": 249, "to": 289}
+  ],
+  "expect": {
+    "197": {"score": 100, "s3k_chain": 1},
+    "221": {"score": 300, "s3k_chain": 2},
+    "337": {"s3k_chain": "0", "grounded": "1"},
+    "399": {"mode": "play", "s3k_act": 1, "score": 300, "deaths": "0", "rings": "0", "obj_enemy_defeats": 2, "player_x": 612.158582439286, "player_y": -1557, "grounded": "1", "stage_ticks": 385}
+  }
+}

@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "description": "Exercise the rejected P2-only contact byte at the act start. Move Sonic onto the idle hull and let physical contact, the Knuckles ambush, and scenery run. After ejection, sample the visible empty hull, then shift the native camera left for one update to exercise its previous-frame offscreen check. The bubble shield isolates the long flight from drowning. Check the last seated position and release velocities before the lower Beam Rocket appears.",
+  "ticks": 2851,
+  "inputs": [
+    {
+      "key": "down",
+      "from": 11,
+      "to": 13
+    },
+    {
+      "key": "down",
+      "from": 15,
+      "to": 17
+    },
+    {
+      "key": "z",
+      "from": 19,
+      "to": 21
+    },
+    {
+      "key": "right",
+      "from": 27,
+      "to": 29
+    },
+    {
+      "key": "z",
+      "from": 33,
+      "to": 35
+    },
+    {
+      "tick": 91,
+      "set": {
+        "lbz_ship_contact": 2
+      }
+    },
+    {
+      "tick": 121,
+      "set": {
+        "player_x": 15326,
+        "previous_x": 15326,
+        "player_y": -1620,
+        "previous_y": -1620,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "obj_standing": 0,
+        "camera_native_x": 15326,
+        "camera_x": 15326,
+        "camera_native_y": -1620,
+        "camera_y": -1620,
+        "s3k_camera_follow_y": -1620,
+        "obj_shield": 7
+      }
+    },
+    {
+      "tick": 2847,
+      "set": {
+        "camera_native_x": 16960
+      }
+    }
+  ],
+  "expect": {
+    "92": {
+      "lbz_ship_contact": "0",
+      "lbz_ship_riding": "0"
+    },
+    "121": {
+      "lbz_ship_contact": 1,
+      "lbz_ship_riding": "0"
+    },
+    "122": {
+      "lbz_ship_riding": "1",
+      "s3k_player_hold": "1",
+      "player_x": 15322
+    },
+    "186": {
+      "lbz_ship_hover_y": 1556,
+      "player_x": 15322
+    },
+    "666": {
+      "player_x": 15802
+    },
+    "756": {
+      "lbz_ship_punch": "0",
+      "player_x": 15828
+    },
+    "757": {
+      "lbz_ship_punch": "1",
+      "player_x": 15829,
+      "s3k_music_override": "knuckles"
+    },
+    "918": {
+      "lbz_ship_shaking": "1",
+      "lbz2_bg_mode": "12"
+    },
+    "1174": {
+      "lbz_ship_entry": "9",
+      "lbz_pillar_release": "1"
+    },
+    "2843": {
+      "lbz_ship_riding": "1",
+      "lbz_final_phase": "0"
+    },
+    "2844": {
+      "lbz_ship_riding": "0",
+      "s3k_player_hold": "0",
+      "grounded": "0",
+      "vx": -1,
+      "vy": "6",
+      "player_x": 17468,
+      "lbz_ship_handed_off": "0",
+      "lbz_final_phase": "0"
+    },
+    "2845": {
+      "lbz_ship_handed_off": "0",
+      "lbz_final_phase": "0"
+    },
+    "2847": {
+      "lbz_ship_was_drawn": 0,
+      "lbz_ship_handed_off": "0",
+      "lbz_final_phase": "0"
+    },
+    "2848": {
+      "lbz_ship_handed_off": "0",
+      "lbz_final_phase": "2",
+      "lbz_boss_x": 17568,
+      "lbz_boss_y": 1920
+    },
+    "2851": {
+      "lbz_ship_handed_off": "1",
+      "lbz_beam_request": "0",
+      "lbz_boss_wait": 124
+    }
+  }
+}

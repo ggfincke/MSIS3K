@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "description": "act 2 by request, then a teleport under the subtype $80 balloon at ($15C0, $B60), below the resting line: its bob pops it on Sonic at 285 (the -$380 throw), the first pop with Water_flag makes sub_317AE's four Obj_Bubbler bubbles (effect states 15, 15, 16 and 17 for subtypes 0, 0, 1 and 3, past the animals' and clear of act 1's end sign's 10 and 11; obj_effect_type ends on 17), the subtype 3 bubble on the balloon's centre (the a1 writes) grows to frame 6 in 4 ticks and Sonic, thrown up through it, breathes it (s3k_air_left back to 30 at 289)",
+  "ticks": 400,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 140,
+      "set": {
+        "player_x": 5568,
+        "player_y": -2960,
+        "previous_x": 5568,
+        "previous_y": -2960,
+        "camera_x": 5568,
+        "camera_y": -2929,
+        "camera_native_x": 5568,
+        "camera_native_y": -2976,
+        "vx": 0,
+        "vy": 4,
+        "ground_speed": 0,
+        "grounded": 0,
+        "kill_y": -100000,
+        "s3k_cam_min_y": -100000
+      }
+    }
+  ],
+  "expect": {
+    "141": {
+      "s3k_air_left": 29
+    },
+    "201": {
+      "s3k_air_left": 28
+    },
+    "261": {
+      "s3k_air_left": 27
+    },
+    "285": {
+      "obj_effect_type": "17"
+    },
+    "289": {
+      "s3k_air_left": "30"
+    },
+    "321": {
+      "s3k_air_left": 29
+    },
+    "381": {
+      "s3k_air_left": 28
+    },
+    "399": {
+      "deaths": "0",
+      "mode": "play",
+      "player_x": 5568,
+      "player_y": -2933
+    }
+  }
+}

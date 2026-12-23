@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "description": "Sonic rolls through the $6C inlet at $26C0 on tick 151. Place him in the child capture box just before its deadline and again at the deadline. His fire shield should survive the first contact and clear when the tunnel takes him to path $0C's first point. The inlet leaves Act 2 water at $65E.",
+  "ticks": 158,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2, "s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 140, "set": {
+      "player_x": 9872, "previous_x": 9872, "player_y": -1333, "previous_y": -1333,
+      "camera_x": 9872, "camera_y": -1333, "camera_native_x": 9872, "camera_native_y": -1349,
+      "s3k_camera_follow_y": -1333, "grounded": 1, "surface_angle": 0, "s3k_collision_plane": 0,
+      "vx": 0, "vy": 0, "ground_speed": 0, "obj_standing": 0, "obj_shield": 5
+    }},
+    {"tick": 151, "set": {
+      "player_x": 9892, "previous_x": 9892, "rolling": 1, "vx": 8, "ground_speed": 8
+    }},
+    {"tick": 157, "set": {
+      "player_x": 9920, "previous_x": 9920, "player_y": -1314, "previous_y": -1314,
+      "vx": 0, "vy": 0.21875, "ground_speed": 0, "grounded": 0, "obj_standing": 0
+    }},
+    {"tick": 158, "set": {
+      "player_x": 9920, "previous_x": 9920, "player_y": -1314, "previous_y": -1314,
+      "vx": 0, "vy": 0.21875, "ground_speed": 0, "grounded": 0
+    }}
+  ],
+  "expect": {
+    "150": {"mode": "play", "s3k_act": 2, "s3k_water_y": -1630, "lbz_pipe_open": "0"},
+    "157": {"player_x": 9920, "player_y": -1314, "obj_shield": 5, "s3k_water_target": -1630},
+    "158": {"player_x": 9920, "player_y": -1328, "obj_controlled": "1", "obj_shield": "0", "lbz_pipe_open": "0", "s3k_water_y": -1630}
+  }
+}

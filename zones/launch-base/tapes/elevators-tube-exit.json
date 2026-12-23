@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "description": "Land inside the Act 1 tube at (13408, 1400). Sonic spins at the entrance, rides route 0x12 to (12896, 1528) and takes left input after the doors unlock.",
+  "ticks": 555,
+  "inputs": [
+    {"tick": 10, "set": {"s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 140, "set": {
+      "player_x": 13412, "player_y": -1405, "previous_x": 13412, "previous_y": -1405,
+      "camera_x": 13412, "camera_y": -1374, "camera_native_x": 13412, "camera_native_y": -1421,
+      "s3k_camera_follow_y": -1405, "grounded": 0, "vx": 0, "vy": -1, "ground_speed": 0
+    }},
+    {"key": "left", "from": 541, "to": 554}
+  ],
+  "expect": {
+    "139": {"lbz_elevator_rider": "0"},
+    "190": {"player_x": 13408, "obj_controlled": "true"},
+    "455": {"player_x": 12896, "obj_controlled": "true"},
+    "540": {"lbz_elevator_rider": "0", "obj_controlled": "false"},
+    "550": {"input_axis": -1, "lbz_elevator_rider": "0"},
+    "555": {"mode": "play", "s3k_act": 1, "lbz_elevator_rider": "0", "obj_controlled": "false", "deaths": "0"}
+  }
+}

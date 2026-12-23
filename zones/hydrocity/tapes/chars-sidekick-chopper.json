@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "description": "a Mega Chopper keeps the player it bit (runtime audit R3): sonic & tails; at 61 sonic (10 rings) is dropped at (3960, -1788), 120 px right of & 100 px above mega chopper row 83's home (3840, -1888), and the sidekick record is put on the chopper, uncurled, so it bites tails in his own pass. The lower belt rail (row 81) carries sonic right, uncurled, so nothing he does can attack or shake a chopper, and the rings are set to 0 at 119. The drain tick at 121 finds no rings and kills the player it rides: tails (s3k_sidekick 1 -> 2, he flies back in), while sonic's deaths stay 0; before the fix the chopper that bit tails attached to sonic and the drain killed him at 121. End: mode play, deaths 0, lives 3",
+  "ticks": 199,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 0}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 61, "set": {"player_x": 3960, "player_y": -1788, "camera_x": 3960, "camera_y": -1788, "camera_native_x": 3960, "camera_native_y": -1836, "checkpoint_x": 3960, "checkpoint_y": -1788, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rings": 10, "s3k_p2_player_x": 3840, "s3k_p2_player_y": -1888, "s3k_p2_rolling": 0, "s3k_p2_s3k_char_attack": 0, "s3k_p2_s3k_jumping": 0, "s3k_p2_vx": 0, "s3k_p2_vy": 0, "s3k_p2_s3k_char_state": 0, "s3k_p2_homing_active": 0, "s3k_p2_stomp_active": 0, "s3k_p2_boost_active": 0, "s3k_p2_air_boost_ticks": 0}},
+    {"tick": 119, "set": {"rings": 0}}
+  ],
+  "expect": {
+    "63": {"s3k_sidekick": "1", "rings": 10},
+    "117": {"s3k_sidekick": "1", "rings": 12, "deaths": "0"},
+    "123": {"s3k_sidekick": "2", "deaths": "0", "s3k_dead": "0"},
+    "199": {"mode": "play", "deaths": "0", "lives": "3", "s3k_dead": "0"}
+  }
+}

@@ -1,0 +1,239 @@
+{
+  "schemaVersion": 1,
+  "description": "Seeded Carnival Night boss and capsule approaches. The cannon fires under engine control, and the combined project carries the run into IceCap.",
+  "ticks": 2421,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_zone_index": 4
+      }
+    },
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 141,
+      "set": {
+        "player_x": 18048,
+        "player_y": -756,
+        "previous_x": 18048,
+        "previous_y": -756,
+        "camera_x": 18048,
+        "camera_y": -725,
+        "camera_native_x": 18048,
+        "camera_native_y": -772,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "kill_y": -100000,
+        "s3k_cam_min_y": -100000,
+        "s3k_cam_max_y": -180
+      }
+    },
+    {
+      "key": "right",
+      "from": 151,
+      "to": 261
+    },
+    {
+      "tick": 301,
+      "set": {
+        "invulnerable_ticks": 600
+      }
+    },
+    {
+      "tick": 319,
+      "set": {
+        "hit_request": 1895
+      }
+    },
+    {
+      "tick": 353,
+      "set": {
+        "hit_request": 1895
+      }
+    },
+    {
+      "tick": 387,
+      "set": {
+        "hit_request": 1895
+      }
+    },
+    {
+      "tick": 421,
+      "set": {
+        "hit_request": 1895
+      }
+    },
+    {
+      "tick": 455,
+      "set": {
+        "hit_request": 1895
+      }
+    },
+    {
+      "tick": 489,
+      "set": {
+        "hit_request": 1895
+      }
+    },
+    {
+      "tick": 523,
+      "set": {
+        "hit_request": 1895
+      }
+    },
+    {
+      "tick": 557,
+      "set": {
+        "hit_request": 1895
+      }
+    },
+    {
+      "tick": 701,
+      "set": {
+        "invulnerable_ticks": 600
+      }
+    },
+    {
+      "tick": 801,
+      "set": {
+        "player_x": 18832,
+        "player_y": -664,
+        "previous_x": 18832,
+        "previous_y": -664,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "key": "right",
+      "from": 1841,
+      "to": 1961
+    },
+    {
+      "tick": 2001,
+      "set": {
+        "player_x": 19232,
+        "player_y": -616,
+        "previous_x": 19232,
+        "previous_y": -616,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    }
+  ],
+  "expect": {
+    "197": {
+      "cnz_end": "1"
+    },
+    "319": {
+      "cnz_end": "3",
+      "obj_boss_hp": 7
+    },
+    "353": {
+      "obj_boss_hp": 6
+    },
+    "387": {
+      "obj_boss_hp": 5
+    },
+    "421": {
+      "obj_boss_hp": 4
+    },
+    "455": {
+      "obj_boss_hp": 3
+    },
+    "489": {
+      "obj_boss_hp": 2
+    },
+    "523": {
+      "obj_boss_hp": 1
+    },
+    "557": {
+      "cnz_end": "4",
+      "obj_boss_defeated": "1",
+      "obj_boss_hp": 0
+    },
+    "741": {
+      "cnz_end": "5",
+      "cnz_end_cap": "1"
+    },
+    "813": {
+      "cnz_end_cap": -1
+    },
+    "815": {
+      "cnz_end_cap": "2"
+    },
+    "879": {
+      "cnz_end": "6",
+      "cnz_end_cap": "3",
+      "s3k_transition_state": "2"
+    },
+    "1831": {
+      "cnz_end": "7",
+      "cnz_end_edge": "1",
+      "s3k_transition_state": "0"
+    },
+    "1895": {
+      "cnz_end": "8"
+    },
+    "1897": {
+      "player_x": 18997
+    },
+    "1961": {
+      "cnz_end_box_r": 19056,
+      "s3k_cam_max_y": -624
+    },
+    "2009": {
+      "cnz_cannon_phase": "1",
+      "cnz_end": "9",
+      "s3k_ctrl_locked": "1"
+    },
+    "2033": {
+      "cnz_cannon_phase": "2"
+    },
+    "2101": {
+      "s3k_cam_min_y": -624
+    },
+    "2201": {
+      "cnz_end": "10"
+    },
+    "2299": {
+      "cnz_cannon_force": "1",
+      "cnz_end": "11"
+    },
+    "2301": {
+      "cnz_cannon_force": "0",
+      "cnz_cannon_phase": "3",
+      "vx": 11.3125,
+      "vy": 11.09375
+    },
+    "2309": {
+      "cnz_cannon_phase": "0"
+    },
+    "2343": {
+      "mode": "play",
+      "s3k_zone_index": 5,
+      "s3k_act": 1,
+      "s3k_act_shown": 1,
+      "lives": 4,
+      "score": 51000,
+      "rings": "0",
+      "deaths": "0"
+    }
+  }
+}

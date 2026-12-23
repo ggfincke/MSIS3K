@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "description": "tails (mode 2) dropped at 141 under act 1's first monkey dude (6200, -1040) lands, jumps at 143, flies from the press at 151 and rises into it; the flying attack destroys it from below at 157 and he keeps flying, unrolled",
+  "ticks": 361,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "aiz_opening_skip": 1,
+        "s3k_character": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 141,
+      "set": {
+        "player_x": 6200,
+        "player_y": -1110,
+        "camera_x": 6200,
+        "camera_y": -1078,
+        "camera_native_x": 6200,
+        "camera_native_y": -1126,
+        "vx": 0,
+        "vy": 1,
+        "ground_speed": 0,
+        "grounded": 0,
+        "rolling": 1,
+        "s3k_jumping": 1
+      }
+    },
+    {
+      "key": "z",
+      "from": 143,
+      "to": 145
+    },
+    {
+      "key": "z",
+      "from": 151,
+      "to": 153
+    },
+    {
+      "key": "z",
+      "from": 167,
+      "to": 169
+    },
+    {
+      "key": "z",
+      "from": 183,
+      "to": 185
+    },
+    {
+      "key": "z",
+      "from": 199,
+      "to": 201
+    },
+    {
+      "key": "z",
+      "from": 215,
+      "to": 217
+    },
+    {
+      "key": "z",
+      "from": 231,
+      "to": 233
+    },
+    {
+      "key": "z",
+      "from": 247,
+      "to": 249
+    },
+    {
+      "key": "z",
+      "from": 263,
+      "to": 265
+    },
+    {
+      "key": "z",
+      "from": 279,
+      "to": 281
+    },
+    {
+      "key": "z",
+      "from": 295,
+      "to": 297
+    },
+    {
+      "key": "z",
+      "from": 311,
+      "to": 313
+    }
+  ],
+  "expect": {
+    "151": {
+      "s3k_char_state": "1",
+      "s3k_char_attack": "2",
+      "obj_enemy_defeats": "0"
+    },
+    "157": {
+      "obj_enemy_defeats": 1
+    },
+    "158": {
+      "s3k_char_state": "1",
+      "rolling": "0"
+    }
+  }
+}

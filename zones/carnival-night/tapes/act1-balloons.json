@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "description": "act 1 from the title: dropped onto the balloon at (2016, 1568), which pops at 168 & throws sonic up at $700 w/ x_vel kept; onto the one at (2136, 1596) at 300 (it pops at 326); then a homing attack from (2340, 1560) locks the balloon at (2400, 1624), and its touch at 473 throws him straight up at $700 w/ x_vel 0",
+  "ticks": 640,
+  "inputs": [
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 140,
+      "set": {
+        "player_x": 2016,
+        "player_y": -1450,
+        "previous_x": 2016,
+        "previous_y": -1450,
+        "camera_x": 2016,
+        "camera_y": -1450,
+        "camera_native_x": 2016,
+        "camera_native_y": -1466,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 300,
+      "set": {
+        "player_x": 2136,
+        "player_y": -1500,
+        "previous_x": 2136,
+        "previous_y": -1500,
+        "camera_x": 2136,
+        "camera_y": -1500,
+        "camera_native_x": 2136,
+        "camera_native_y": -1516,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 460,
+      "set": {
+        "player_x": 2340,
+        "player_y": -1560,
+        "previous_x": 2340,
+        "previous_y": -1560,
+        "camera_x": 2340,
+        "camera_y": -1560,
+        "camera_native_x": 2340,
+        "camera_native_y": -1576,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "facing": 1
+      }
+    },
+    {
+      "key": "z",
+      "from": 470,
+      "to": 474
+    }
+  ],
+  "expect": {
+    "168": {
+      "player_x": 2016,
+      "player_y": -1545.15625,
+      "vx": 0,
+      "vy": "7"
+    },
+    "472": {
+      "homing_active": "1",
+      "target_index": 56
+    },
+    "473": {
+      "vx": "0",
+      "vy": "7",
+      "homing_active": "0"
+    },
+    "639": {
+      "mode": "play",
+      "s3k_act": 1,
+      "deaths": "0",
+      "player_x": 2388.3765693239766,
+      "player_y": -1815.3699139509245
+    }
+  }
+}

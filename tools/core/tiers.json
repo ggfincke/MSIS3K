@@ -1,0 +1,5 @@
+{
+  "max": {"hostLimits": {}, "music": "wav", "monoMusic": false, "monoEffects": false, "liteArt": false},
+  "site": {"hostLimits": {"assetBytes": 10485760, "projectJsonSentWarnBytes": 4500000, "projectJsonSentBytes": 5242880}, "music": "mp3-where-breaching", "monoMusic": false, "monoEffects": false, "liteArt": true},
+  "laptop": {"hostLimits": {"tabFootprintBytes": 1000000000}, "music": "mp3", "monoMusic": true, "monoEffects": true, "liteArt": false, "page": {"audioSampleRate": 22050}}
+}

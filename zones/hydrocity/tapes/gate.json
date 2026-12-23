@@ -1,0 +1,17 @@
+{
+  "finalTapes": ["smoke", "act1-tour", "act1-boss", "act2-boss"],
+  "stepTapes": ["smoke", "act1-boss", "act2-boss"],
+  "soakTapes": ["chars-sidekick-kill-fans"],
+  "traceSounds": ["S3K SFX"],
+  "traceLocals": ["S3K SFX.s3k_audio_step"],
+  "costWindows": [
+    {"id": "turbowarp", "tape": "act1-tour", "window": "493..2143"},
+    {"id": "scratch-act1", "tape": "act1-tour", "window": "493..2143"},
+    {"id": "turbowarp", "tape": "act2-boss", "window": "277..2128"},
+    {"id": "scratch-act12", "tape": "act2-boss", "window": "277..3473"}
+  ],
+  "water": {"reach": true, "class": "water32"},
+  "vanillaPair": {"id": "scratch-act12", "tape": "act2-boss"},
+  "ignorePattern": ["hcz", "hcz2"],
+  "hfrBlended": ["hcz_bg2_", "s3k_wall_offset$"]
+}

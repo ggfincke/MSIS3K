@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "description": "act 2 by request, then a teleport above Obj_CNZWaterLevelButton ($2470, $238) after the flood: the line and target at $350 (-848), the lights dark (cnz_lights 2, the objects' dark set) and the drain armed. Sonic lands on the solid button at 157 (Dn, frame 1): the target -2648 ($A58), sfx_Geyser, and the flash (subtype $FF) from Dn+1 with the same steps, Pal_CNZ+$20 back (cnz_lights 0) at Dn+36 (193), as the capture; the line falls 1 px a tick",
+  "ticks": 500,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 140,
+      "set": {
+        "player_x": 9328,
+        "player_y": -520,
+        "previous_x": 9328,
+        "previous_y": -520,
+        "camera_x": 9328,
+        "camera_y": -489,
+        "camera_native_x": 9328,
+        "camera_native_y": -536,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "kill_y": -100000,
+        "s3k_cam_min_y": -100000,
+        "s3k_water_y": -848,
+        "s3k_water_target": -848,
+        "cnz_water_cork": 1,
+        "cnz_drain_armed": 1,
+        "cnz_lights": 2,
+        "obj_palette_set": 2
+      }
+    }
+  ],
+  "expect": {
+    "141": {
+      "cnz_drain_armed": 1,
+      "cnz_lights": 2,
+      "obj_palette_set": 2,
+      "s3k_water_target": -848
+    },
+    "157": {
+      "cnz_drain_armed": "0",
+      "cnz_flash": "1",
+      "s3k_water_target": -2648
+    },
+    "159": {
+      "cnz_lights": 1,
+      "obj_palette_set": 1
+    },
+    "167": {
+      "cnz_lights": 2,
+      "obj_palette_set": 2
+    },
+    "173": {
+      "cnz_lights": 1,
+      "obj_palette_set": 1
+    },
+    "177": {
+      "cnz_lights": 2,
+      "obj_palette_set": 2
+    },
+    "179": {
+      "cnz_lights": 1,
+      "obj_palette_set": 1
+    },
+    "185": {
+      "cnz_lights": 2,
+      "obj_palette_set": 2
+    },
+    "193": {
+      "cnz_flash": "0",
+      "cnz_lights": "0",
+      "obj_palette_set": "0"
+    },
+    "301": {
+      "s3k_water_y": -992
+    },
+    "499": {
+      "deaths": "0",
+      "grounded": "1",
+      "mode": "play",
+      "player_x": 9328,
+      "player_y": -557,
+      "s3k_water_y": -1190
+    }
+  }
+}

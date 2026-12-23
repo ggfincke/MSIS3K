@@ -1,0 +1,414 @@
+{
+  "schemaVersion": 1,
+  "ticks": 1746,
+  "inputs": [
+    {
+      "key": "z",
+      "from": 11,
+      "to": 13
+    },
+    {
+      "key": "enter",
+      "from": 176,
+      "to": 178
+    },
+    {
+      "key": "q",
+      "from": 191,
+      "to": 193
+    },
+    {
+      "key": "down",
+      "from": 212,
+      "to": 214
+    },
+    {
+      "key": "down",
+      "from": 217,
+      "to": 219
+    },
+    {
+      "key": "z",
+      "from": 222,
+      "to": 224
+    },
+    {
+      "key": "right",
+      "from": 227,
+      "to": 229
+    },
+    {
+      "key": "z",
+      "from": 232,
+      "to": 234
+    },
+    {
+      "key": "enter",
+      "from": 397,
+      "to": 399
+    },
+    {
+      "key": "q",
+      "from": 412,
+      "to": 414
+    },
+    {
+      "key": "up",
+      "from": 433,
+      "to": 435
+    },
+    {
+      "key": "right",
+      "from": 438,
+      "to": 440
+    },
+    {
+      "key": "down",
+      "from": 443,
+      "to": 445
+    },
+    {
+      "key": "z",
+      "from": 448,
+      "to": 450
+    },
+    {
+      "key": "enter",
+      "from": 613,
+      "to": 615
+    },
+    {
+      "key": "q",
+      "from": 628,
+      "to": 630
+    },
+    {
+      "key": "down",
+      "from": 649,
+      "to": 651
+    },
+    {
+      "key": "down",
+      "from": 654,
+      "to": 656
+    },
+    {
+      "key": "z",
+      "from": 659,
+      "to": 661
+    },
+    {
+      "key": "right",
+      "from": 664,
+      "to": 666
+    },
+    {
+      "key": "z",
+      "from": 669,
+      "to": 671
+    },
+    {
+      "key": "enter",
+      "from": 834,
+      "to": 836
+    },
+    {
+      "key": "q",
+      "from": 849,
+      "to": 851
+    },
+    {
+      "key": "up",
+      "from": 870,
+      "to": 872
+    },
+    {
+      "key": "right",
+      "from": 875,
+      "to": 877
+    },
+    {
+      "key": "down",
+      "from": 880,
+      "to": 882
+    },
+    {
+      "key": "z",
+      "from": 885,
+      "to": 887
+    },
+    {
+      "key": "enter",
+      "from": 1050,
+      "to": 1052
+    },
+    {
+      "key": "q",
+      "from": 1065,
+      "to": 1067
+    },
+    {
+      "key": "down",
+      "from": 1086,
+      "to": 1088
+    },
+    {
+      "key": "down",
+      "from": 1091,
+      "to": 1093
+    },
+    {
+      "key": "z",
+      "from": 1096,
+      "to": 1098
+    },
+    {
+      "key": "right",
+      "from": 1101,
+      "to": 1103
+    },
+    {
+      "key": "z",
+      "from": 1106,
+      "to": 1108
+    },
+    {
+      "key": "enter",
+      "from": 1271,
+      "to": 1273
+    },
+    {
+      "key": "q",
+      "from": 1286,
+      "to": 1288
+    },
+    {
+      "key": "up",
+      "from": 1307,
+      "to": 1309
+    },
+    {
+      "key": "right",
+      "from": 1312,
+      "to": 1314
+    },
+    {
+      "key": "down",
+      "from": 1317,
+      "to": 1319
+    },
+    {
+      "key": "z",
+      "from": 1322,
+      "to": 1324
+    },
+    {
+      "key": "enter",
+      "from": 1487,
+      "to": 1489
+    },
+    {
+      "key": "q",
+      "from": 1502,
+      "to": 1504
+    },
+    {
+      "key": "down",
+      "from": 1523,
+      "to": 1525
+    },
+    {
+      "key": "down",
+      "from": 1528,
+      "to": 1530
+    },
+    {
+      "key": "z",
+      "from": 1533,
+      "to": 1535
+    },
+    {
+      "key": "right",
+      "from": 1538,
+      "to": 1540
+    },
+    {
+      "key": "z",
+      "from": 1543,
+      "to": 1545
+    },
+    {
+      "key": "enter",
+      "from": 1708,
+      "to": 1710
+    },
+    {
+      "key": "q",
+      "from": 1723,
+      "to": 1725
+    }
+  ],
+  "description": "Input-only menu session selecting all four character modes, playing both acts, pausing, and returning to title each time.",
+  "expect": {
+    "19": {
+      "mode": "play",
+      "s3k_act": 1,
+      "s3k_act_shown": 1,
+      "s3k_character": 0,
+      "s3k_sidekick": "3"
+    },
+    "166": {
+      "mode": "play",
+      "lives": "3",
+      "deaths": "0",
+      "icz_frozen_row": "0",
+      "s3k_boss_camera_lock": "0"
+    },
+    "179": {
+      "mode": "pause"
+    },
+    "196": {
+      "mode": "title"
+    },
+    "240": {
+      "mode": "play",
+      "s3k_act": 2,
+      "s3k_act_shown": 2,
+      "s3k_character": 0,
+      "s3k_sidekick": "1"
+    },
+    "387": {
+      "mode": "play",
+      "lives": "3",
+      "deaths": "0",
+      "icz_frozen_row": "0",
+      "s3k_boss_camera_lock": "0"
+    },
+    "400": {
+      "mode": "pause"
+    },
+    "417": {
+      "mode": "title"
+    },
+    "456": {
+      "mode": "play",
+      "s3k_act": 1,
+      "s3k_act_shown": 1,
+      "s3k_character": 1,
+      "s3k_sidekick": "0"
+    },
+    "603": {
+      "mode": "play",
+      "lives": "3",
+      "deaths": "0",
+      "icz_frozen_row": "0",
+      "s3k_boss_camera_lock": "0"
+    },
+    "616": {
+      "mode": "pause"
+    },
+    "633": {
+      "mode": "title"
+    },
+    "677": {
+      "mode": "play",
+      "s3k_act": 2,
+      "s3k_act_shown": 2,
+      "s3k_character": 1,
+      "s3k_sidekick": "0"
+    },
+    "824": {
+      "mode": "play",
+      "lives": "3",
+      "deaths": "0",
+      "icz_frozen_row": "0",
+      "s3k_boss_camera_lock": "0"
+    },
+    "837": {
+      "mode": "pause"
+    },
+    "854": {
+      "mode": "title"
+    },
+    "893": {
+      "mode": "play",
+      "s3k_act": 1,
+      "s3k_act_shown": 1,
+      "s3k_character": 2,
+      "s3k_sidekick": "0"
+    },
+    "1040": {
+      "mode": "play",
+      "lives": "3",
+      "deaths": "0",
+      "icz_frozen_row": "0",
+      "s3k_boss_camera_lock": "0"
+    },
+    "1053": {
+      "mode": "pause"
+    },
+    "1070": {
+      "mode": "title"
+    },
+    "1114": {
+      "mode": "play",
+      "s3k_act": 2,
+      "s3k_act_shown": 2,
+      "s3k_character": 2,
+      "s3k_sidekick": "0"
+    },
+    "1261": {
+      "mode": "play",
+      "lives": "3",
+      "deaths": "0",
+      "icz_frozen_row": "0",
+      "s3k_boss_camera_lock": "0"
+    },
+    "1274": {
+      "mode": "pause"
+    },
+    "1291": {
+      "mode": "title"
+    },
+    "1330": {
+      "mode": "play",
+      "s3k_act": 1,
+      "s3k_act_shown": 1,
+      "s3k_character": 3,
+      "s3k_sidekick": "0"
+    },
+    "1477": {
+      "mode": "play",
+      "lives": "3",
+      "deaths": "0",
+      "icz_frozen_row": "0",
+      "s3k_boss_camera_lock": "0"
+    },
+    "1490": {
+      "mode": "pause"
+    },
+    "1507": {
+      "mode": "title"
+    },
+    "1551": {
+      "mode": "play",
+      "s3k_act": 2,
+      "s3k_act_shown": 2,
+      "s3k_character": 3,
+      "s3k_sidekick": "0"
+    },
+    "1698": {
+      "mode": "play",
+      "lives": "3",
+      "deaths": "0",
+      "icz_frozen_row": "0",
+      "s3k_boss_camera_lock": "0"
+    },
+    "1711": {
+      "mode": "pause"
+    },
+    "1728": {
+      "mode": "title"
+    }
+  }
+}

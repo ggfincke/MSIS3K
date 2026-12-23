@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1 from the title and drop onto cannon 281 at (7464, 2600) at 140: SolidObjectTop catches him (object control $81, phase 1), he sinks with $38 a tick into the barrel (phase 2 by 185) and the barrel sweeps; Z at 330 fires him 16 px a tick along sub2_mapframe 7 (vx 14.75, vy 5.84 at 331) from 24 px above its centre; 8 ticks later it lets go of him (phase 0) and he flies into the wire cage at (7680, 2624), which holds him to the end",
+  "ticks": 600,
+  "inputs": [
+    { "key": "z", "from": 13, "to": 17 },
+    { "tick": 140, "set": {"player_x": 7464, "player_y": -2504, "previous_x": 7464, "previous_y": -2504, "camera_x": 7464, "camera_y": -2473, "camera_native_x": 7464, "camera_native_y": -2520, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0} },
+    { "key": "z", "from": 330, "to": 334 }
+  ],
+  "expect": {
+    "158": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 7464, "player_y": -2548, "grounded": "0", "obj_controlled": "false", "cnz_cannon": 333, "cnz_cannon_phase": "1", "vx": "0", "vy": "0" },
+    "185": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 7464, "player_y": -2608, "grounded": "0", "obj_controlled": "true", "cnz_cannon": 333, "cnz_cannon_phase": "2", "vx": "0", "vy": "0" },
+    "300": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 7464, "player_y": -2608, "grounded": "0", "obj_controlled": "true", "cnz_cannon": 333, "cnz_cannon_phase": "2", "vx": "0", "vy": "0" },
+    "331": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 7478.75, "player_y": -2578.15625, "grounded": "0", "obj_controlled": "false", "cnz_cannon": 333, "cnz_cannon_phase": "3", "vx": 14.75, "vy": 5.84375 },
+    "335": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 7537.75, "player_y": -2556.96875, "grounded": "0", "obj_controlled": "false", "cnz_cannon": 333, "cnz_cannon_phase": "3", "vx": 14.75, "vy": 4.96875 },
+    "345": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 7606, "player_y": -2545.28125, "grounded": "0", "obj_controlled": "true", "cnz_cannon": "0", "cnz_cannon_phase": "0", "vx": "0", "vy": "0" },
+    "599": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 7600, "player_y": -2799.28125, "grounded": "0", "obj_controlled": "true", "cnz_cannon": "0", "cnz_cannon_phase": "0", "vx": "0", "vy": "0" }
+  }
+}

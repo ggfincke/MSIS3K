@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "description": "A seeded seam approach after the portal opens loads the adjoining map and keeps Act 1 on the HUD. A below-level fall respawns at the saved portal checkpoint with ordinary controls.",
+  "ticks": 428,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 3
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 188,
+      "set": {
+        "player_x": 27320,
+        "player_y": -748,
+        "previous_x": 27320,
+        "previous_y": -748,
+        "camera_x": 27320,
+        "camera_native_x": 27320,
+        "camera_y": -693,
+        "camera_native_y": -693,
+        "s3k_camera_follow_y": -693
+      }
+    },
+    {
+      "key": "right",
+      "from": 189,
+      "to": 212
+    },
+    {
+      "tick": 228,
+      "set": {
+        "player_y": -3312,
+        "previous_y": -3312,
+        "vy": 0
+      }
+    }
+  ],
+  "expect": {
+    "13": {
+      "checkpoint_x": 13888,
+      "icz_entry_phase": "5"
+    },
+    "188": {
+      "s3k_act": "2",
+      "s3k_act_shown": 1,
+      "s3k_saved_act": 1,
+      "s3k_water_y": -2776,
+      "checkpoint_x": 13888,
+      "icz_entry_phase": "0"
+    },
+    "228": {
+      "deaths": 1,
+      "s3k_dead": "1"
+    },
+    "388": {
+      "s3k_act": 1,
+      "s3k_act_shown": 1,
+      "s3k_respawns": 1,
+      "checkpoint_x": 13888,
+      "icz_entry_phase": "0",
+      "s3k_ctrl_locked": "0",
+      "s3k_player_hold": "0"
+    }
+  }
+}

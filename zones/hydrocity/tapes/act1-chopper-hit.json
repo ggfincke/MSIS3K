@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "description": "a hit shakes a Mega Chopper off (runtime audit R5, as Sonic 3 A.I.R. has it): sonic alone is dropped uncurled w/ 5 rings onto mega chopper row 83's home (3840, -1888) at 61, so it bites him in that tick's contact pass; at 81 the tape writes what physics_damage's ring branch writes (rings 0, hurt_active 1, invulnerable_ticks 120, the wet knockback) to stand in for a hit from anything else. The hit flings the chopper before its next drain tick, so the drain at 121 finds no bite: deaths 0 at 123, where before the fix it found no rings and killed him through the invulnerability. End: mode play, deaths 0, lives 3",
+  "ticks": 199,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 61, "set": {"player_x": 3840, "player_y": -1884, "camera_x": 3840, "camera_y": -1884, "camera_native_x": 3840, "camera_native_y": -1932, "checkpoint_x": 3840, "checkpoint_y": -1884, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "rings": 5}},
+    {"tick": 81, "set": {"rings": 0, "hurt_active": 1, "invulnerable_ticks": 120, "vx": -1, "vy": 2, "grounded": 0, "rolling": 0}}
+  ],
+  "expect": {
+    "79": {"rings": 5, "hurt_active": "0"},
+    "83": {"rings": 0, "hurt_active": 1, "invulnerable_ticks": 120},
+    "123": {"deaths": "0", "s3k_dead": "0", "rings": 0},
+    "199": {"mode": "play", "deaths": "0", "lives": "3", "s3k_dead": "0"}
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "description": "Pick Act 2 from the title, run across the first collapsing bridge and continue right with three jumps.",
+  "ticks": 900,
+  "inputs": [
+    {"key": "down", "from": 11, "to": 13},
+    {"key": "down", "from": 15, "to": 17},
+    {"key": "z", "from": 19, "to": 21},
+    {"key": "right", "from": 27, "to": 29},
+    {"key": "z", "from": 33, "to": 35},
+    {"key": "right", "from": 101, "to": 899},
+    {"key": "z", "from": 300, "to": 316},
+    {"key": "z", "from": 520, "to": 536},
+    {"key": "z", "from": 700, "to": 716}
+  ],
+  "expect": {
+    "60": {"mode": "play", "s3k_act": 2, "player_x": 1584, "grounded": "1", "lbz_intro": "0"},
+    "278": {"grounded": "1", "player_x": 2180.0000000000055, "player_y": -1525},
+    "500": {"s3k_act": 2, "player_x": 3400.372991740415, "grounded": "1"},
+    "900": {"mode": "play", "s3k_act": 2, "player_x": 4885, "deaths": "0"}
+  }
+}

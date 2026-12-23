@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "description": "Sonic rides the board through five wraps, clears the impact snow with a jump, boosts into the cave and doubles back to touch the first star post using controller input.",
+  "ticks": 1460,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 1
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "right",
+      "from": 22,
+      "to": 1289
+    },
+    {
+      "key": "z",
+      "from": 1205,
+      "to": 1240
+    },
+    {
+      "key": "x",
+      "from": 1227,
+      "to": 1261
+    },
+    {
+      "key": "left",
+      "from": 1290,
+      "to": 1397
+    },
+    {
+      "key": "right",
+      "from": 1398,
+      "to": 1459
+    }
+  ],
+  "expect": {
+    "43": {
+      "icz_entry_phase": "1"
+    },
+    "132": {
+      "icz_entry_phase": "2"
+    },
+    "1200": {
+      "icz_entry_phase": "3",
+      "grounded": "1",
+      "player_x": 14444.432639628449,
+      "deaths": "0"
+    },
+    "1205": {
+      "icz_entry_phase": "0",
+      "grounded": "0",
+      "s3k_jumping": "1",
+      "icz_entry_break_ice": "1"
+    },
+    "1290": {
+      "s3k_act": 1,
+      "s3k_act_shown": 1,
+      "player_x": 15078.496394578557,
+      "deaths": "0"
+    },
+    "1337": {
+      "checkpoint_x": 15312,
+      "checkpoint_y": -1879,
+      "obj_checkpoint_number": 1,
+      "deaths": "0"
+    }
+  }
+}

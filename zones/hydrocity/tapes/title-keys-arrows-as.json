@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "description": "from the title go down three rows to OPTIONS (title_row 4) and confirm, down four rows to KEY LAYOUT (options_row 6) and press right twice: opt_keys 2 at 119 (WASD + J/K), then 3 at 129 (ARROWS + A/S: s3k_key_left..down the arrow keys, jump a, boost s), x back to the title, up three rows to START and confirm at 199; sonic drops in from the act 1 opening and lands at 346; right held from 349 runs him (the arrows still move: ground_speed 0.27 at 351), z 351..355 does not jump (grounded stays 1) and x 359..363 does not boost (boost stays 100); a at 379 jumps (vy 4.5, s3k_jumping 1) and s at 399 air-boosts (air_boost_ticks 12, vx 10.5, boost 100 -> 80); he lands at 429. End: mode play in act 1, opt_keys 3, deaths 0, rings 0, player (965, -1461) grounded, stage_ticks 259",
+  "ticks": 460,
+  "inputs": [
+    {"key": "down", "from": 19, "to": 23},
+    {"key": "down", "from": 29, "to": 33},
+    {"key": "down", "from": 39, "to": 43},
+    {"key": "z", "from": 49, "to": 53},
+    {"key": "down", "from": 69, "to": 73},
+    {"key": "down", "from": 79, "to": 83},
+    {"key": "down", "from": 89, "to": 93},
+    {"key": "down", "from": 99, "to": 103},
+    {"key": "right", "from": 119, "to": 123},
+    {"key": "right", "from": 129, "to": 133},
+    {"key": "x", "from": 149, "to": 153},
+    {"key": "up", "from": 169, "to": 173},
+    {"key": "up", "from": 179, "to": 183},
+    {"key": "up", "from": 189, "to": 193},
+    {"key": "z", "from": 199, "to": 203},
+    {"key": "right", "from": 349, "to": 439},
+    {"key": "z", "from": 351, "to": 355},
+    {"key": "x", "from": 359, "to": 363},
+    {"key": "a", "from": 379, "to": 389},
+    {"key": "s", "from": 399, "to": 403}
+  ],
+  "expect": {
+    "129": {"opt_keys": 3, "s3k_key_left": "left arrow", "s3k_key_right": "right arrow", "s3k_key_jump": "a", "s3k_key_boost": "s", "options_row": 6},
+    "351": {"mode": "play", "ground_speed": 0.27},
+    "365": {"grounded": "1", "boost": "100"},
+    "379": {"vy": 4.5, "s3k_jumping": "1", "grounded": "0"},
+    "399": {"air_boost_ticks": "12", "vx": 10.5, "boost": 80},
+    "459": {"mode": "play", "s3k_act": 1, "opt_keys": 3, "deaths": "0", "rings": "0", "player_x": 965, "player_y": -1461, "grounded": "1", "stage_ticks": 259}
+  }
+}

@@ -1,0 +1,193 @@
+{
+  "schemaVersion": 1,
+  "description": "Seed a safe repeatable approach inside the frost cloud until the placed trap fires. Then press jump three times to escape naturally. The placement seed stops before the first escape input.",
+  "ticks": 208,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 1
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 150,
+      "set": {
+        "player_x": 16333,
+        "player_y": -824,
+        "previous_x": 16333,
+        "previous_y": -824,
+        "camera_x": 16333,
+        "camera_y": -824,
+        "camera_native_x": 16333,
+        "camera_native_y": -840,
+        "s3k_camera_follow_y": -824,
+        "checkpoint_x": 16333,
+        "checkpoint_y": -824,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "obj_standing": 0,
+        "hurt_active": 0,
+        "invulnerable_ticks": 0,
+        "camera_lead": 0,
+        "camera_shown_lead": 0,
+        "camera_fall_lead": 0,
+        "icz_entry_phase": 0,
+        "obj_shield": 0,
+        "obj_invincibility_ticks": 0,
+        "s3k_sidekick": 0
+      }
+    },
+    {
+      "tick": 153,
+      "set": {
+        "player_x": 16333,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0
+      }
+    },
+    {
+      "tick": 156,
+      "set": {
+        "player_x": 16333,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0
+      }
+    },
+    {
+      "tick": 159,
+      "set": {
+        "player_x": 16333,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0
+      }
+    },
+    {
+      "tick": 162,
+      "set": {
+        "player_x": 16333,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0
+      }
+    },
+    {
+      "tick": 165,
+      "set": {
+        "player_x": 16333,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0
+      }
+    },
+    {
+      "tick": 168,
+      "set": {
+        "player_x": 16333,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0
+      }
+    },
+    {
+      "tick": 171,
+      "set": {
+        "player_x": 16333,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0
+      }
+    },
+    {
+      "tick": 174,
+      "set": {
+        "player_x": 16333,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0
+      }
+    },
+    {
+      "tick": 177,
+      "set": {
+        "player_x": 16333,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0
+      }
+    },
+    {
+      "tick": 180,
+      "set": {
+        "player_x": 16333,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0
+      }
+    },
+    {
+      "tick": 183,
+      "set": {
+        "player_x": 16333,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0
+      }
+    },
+    {
+      "tick": 186,
+      "set": {
+        "player_x": 16333,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0
+      }
+    },
+    {
+      "tick": 189,
+      "set": {
+        "player_x": 16333,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0
+      }
+    },
+    {
+      "key": "z",
+      "from": 195,
+      "to": 196
+    },
+    {
+      "key": "z",
+      "from": 198,
+      "to": 199
+    },
+    {
+      "key": "z",
+      "from": 201,
+      "to": 202
+    }
+  ],
+  "expect": {
+    "192": {
+      "mode": "play",
+      "icz_frozen_row": 71
+    },
+    "198": {
+      "icz_escape_taps": 2
+    },
+    "202": {
+      "icz_frozen_row": "0",
+      "icz_escape_taps": "0"
+    }
+  }
+}

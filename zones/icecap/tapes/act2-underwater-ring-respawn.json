@@ -1,0 +1,272 @@
+{
+  "schemaVersion": 1,
+  "ticks": 3720,
+  "inputs": [
+    {
+      "key": "up",
+      "from": 11,
+      "to": 13
+    },
+    {
+      "key": "left",
+      "from": 17,
+      "to": 19
+    },
+    {
+      "key": "up",
+      "from": 27,
+      "to": 29
+    },
+    {
+      "key": "up",
+      "from": 31,
+      "to": 33
+    },
+    {
+      "key": "up",
+      "from": 37,
+      "to": 39
+    },
+    {
+      "key": "z",
+      "from": 41,
+      "to": 43
+    },
+    {
+      "key": "right",
+      "from": 47,
+      "to": 49
+    },
+    {
+      "key": "z",
+      "from": 53,
+      "to": 55
+    },
+    {
+      "key": "left",
+      "from": 71,
+      "to": 243
+    },
+    {
+      "key": "right",
+      "from": 245,
+      "to": 451
+    },
+    {
+      "key": "z",
+      "from": 455,
+      "to": 477
+    },
+    {
+      "key": "right",
+      "from": 465,
+      "to": 491
+    },
+    {
+      "key": "left",
+      "from": 495,
+      "to": 521
+    },
+    {
+      "key": "right",
+      "from": 535,
+      "to": 993
+    },
+    {
+      "key": "z",
+      "from": 873,
+      "to": 879
+    },
+    {
+      "key": "z",
+      "from": 975,
+      "to": 993
+    },
+    {
+      "key": "right",
+      "from": 2701,
+      "to": 2755
+    },
+    {
+      "key": "right",
+      "from": 2945,
+      "to": 3125
+    },
+    {
+      "key": "z",
+      "from": 3127,
+      "to": 3129
+    },
+    {
+      "key": "right",
+      "from": 3129,
+      "to": 3145
+    },
+    {
+      "key": "right",
+      "from": 3175,
+      "to": 3719
+    },
+    {
+      "key": "z",
+      "from": 3521,
+      "to": 3527
+    },
+    {
+      "key": "z",
+      "from": 3623,
+      "to": 3641
+    }
+  ],
+  "expect": {
+    "60": {
+      "mode": "play",
+      "s3k_act": 2,
+      "s3k_char": "2",
+      "player_x": 2016,
+      "player_y": -2417.28125,
+      "checkpoint_x": 2016,
+      "checkpoint_y": -2414,
+      "rings": "0",
+      "lives": "3",
+      "deaths": "0",
+      "score": "0"
+    },
+    "240": {
+      "mode": "play",
+      "s3k_act": 2,
+      "player_x": 1107.6883393526882,
+      "player_y": -2232,
+      "checkpoint_x": 1090,
+      "checkpoint_y": -2200,
+      "rings": "0",
+      "lives": "3",
+      "deaths": "0"
+    },
+    "600": {
+      "mode": "play",
+      "player_x": 2755.4667563755247,
+      "player_y": -2179.2113619156,
+      "checkpoint_x": 1090,
+      "checkpoint_y": -2200,
+      "rings": "0",
+      "lives": "3",
+      "deaths": "0"
+    },
+    "800": {
+      "mode": "play",
+      "player_x": 3610.8715588319765,
+      "player_y": -2299.2113619156,
+      "rings": 8,
+      "lives": "3",
+      "deaths": "0",
+      "s3k_emeralds": "0"
+    },
+    "1000": {
+      "mode": "play",
+      "player_x": 5048.736249999998,
+      "player_y": -2917,
+      "in_water": "true",
+      "s3k_air_left": 29,
+      "rings": 8,
+      "lives": "3",
+      "deaths": "0",
+      "s3k_emeralds": "0"
+    },
+    "2749": {
+      "mode": "play",
+      "player_x": 5158.986249999996,
+      "player_y": -2917,
+      "s3k_air_left": 0,
+      "s3k_emeralds": "0",
+      "deaths": "0",
+      "s3k_death_cause": "none",
+      "rings": 8,
+      "lives": "3"
+    },
+    "2750": {
+      "mode": "play",
+      "player_x": 5163.486249999996,
+      "player_y": -2917,
+      "s3k_emeralds": 1,
+      "s3k_emerald_count": 1,
+      "s3k_ring_hold": "0",
+      "deaths": 1,
+      "s3k_death_cause": "drown",
+      "rings": 8,
+      "lives": "3"
+    },
+    "2931": {
+      "mode": "play",
+      "player_x": 1090,
+      "player_y": -2200,
+      "s3k_emeralds": 1,
+      "s3k_zone_emerald": "1",
+      "checkpoint_x": 1090,
+      "checkpoint_y": -2200,
+      "s3k_checkpoint_timer": 184,
+      "s3k_timer_ticks": 180,
+      "s3k_respawns": 1,
+      "rings": "0",
+      "lives": 2,
+      "deaths": 1
+    },
+    "3240": {
+      "mode": "play",
+      "player_x": 2744.3239059619136,
+      "player_y": -2181.0529680063,
+      "checkpoint_x": 1090,
+      "checkpoint_y": -2200,
+      "rings": "0",
+      "lives": 2,
+      "deaths": 1,
+      "s3k_emeralds": 1,
+      "s3k_respawns": 1
+    },
+    "3640": {
+      "mode": "play",
+      "player_x": 5048.736249999998,
+      "player_y": -2917,
+      "in_water": "true",
+      "rings": "0",
+      "lives": 2,
+      "deaths": 1,
+      "s3k_emeralds": 1
+    },
+    "3705": {
+      "mode": "play",
+      "player_x": 5158.986249999996,
+      "player_y": -2917,
+      "s3k_emeralds": 1,
+      "rings": "0",
+      "deaths": 1,
+      "lives": 2
+    },
+    "3706": {
+      "mode": "play",
+      "player_x": 5163.486249999996,
+      "player_y": -2917,
+      "s3k_emeralds": 1,
+      "s3k_emerald_count": 1,
+      "s3k_ring_hold": "0",
+      "rings": "0",
+      "deaths": 1,
+      "lives": 2
+    },
+    "3720": {
+      "mode": "play",
+      "player_x": 5231.406250000004,
+      "player_y": -2917,
+      "s3k_emeralds": 1,
+      "s3k_emerald_count": 1,
+      "rings": "0",
+      "deaths": 1,
+      "lives": 2,
+      "s3k_respawns": 1,
+      "checkpoint_x": 1090,
+      "checkpoint_y": -2200,
+      "score": "0"
+    }
+  },
+  "description": "Knuckles earns the Act 2 lower-corridor underwater giant ring as his air expires, respawns at the lower checkpoint, and returns through the ring without receiving another payment. Uses Knuckles because the lower chamber is Knuckles's route and unreachable by Sonic or Sonic and Tails."
+}

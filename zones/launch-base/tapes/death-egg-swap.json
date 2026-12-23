@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "description": "Clamp the camera one pixel short on each axis, then at both loc_1CA52 thresholds. Check the bank latch again after backing out and re-entering. All latch changes come from the resize routine.",
+  "ticks": 99,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2, "s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 81, "set": {"camera_x": 15455, "camera_y": -1392, "camera_native_x": 15455, "camera_native_y": -1392, "s3k_cam_min_x": 15455, "s3k_cam_max_x": 15455, "s3k_cam_min_y": -1392, "s3k_cam_max_y": -1392, "player_x": 15455, "player_y": -1380, "previous_x": 15455, "previous_y": -1380, "vx": 0, "vy": 0, "ground_speed": 0, "obj_standing": 0, "s3k_player_hold": 1}},
+    {"tick": 85, "set": {"camera_x": 15456, "camera_y": -1391, "camera_native_x": 15456, "camera_native_y": -1391, "s3k_cam_min_x": 15456, "s3k_cam_max_x": 15456, "s3k_cam_min_y": -1391, "s3k_cam_max_y": -1391, "player_x": 15456, "player_y": -1379, "previous_x": 15456, "previous_y": -1379, "vx": 0, "vy": 0, "ground_speed": 0, "obj_standing": 0, "s3k_player_hold": 1}},
+    {"tick": 89, "set": {"camera_x": 15456, "camera_y": -1392, "camera_native_x": 15456, "camera_native_y": -1392, "s3k_cam_min_x": 15456, "s3k_cam_max_x": 15456, "s3k_cam_min_y": -1392, "s3k_cam_max_y": -1392, "player_x": 15456, "player_y": -1380, "previous_x": 15456, "previous_y": -1380, "vx": 0, "vy": 0, "ground_speed": 0, "obj_standing": 0, "s3k_player_hold": 1}},
+    {"tick": 93, "set": {"camera_x": 15455, "camera_y": -1391, "camera_native_x": 15455, "camera_native_y": -1391, "s3k_cam_min_x": 15455, "s3k_cam_max_x": 15455, "s3k_cam_min_y": -1391, "s3k_cam_max_y": -1391, "player_x": 15455, "player_y": -1379, "previous_x": 15455, "previous_y": -1379, "vx": 0, "vy": 0, "ground_speed": 0, "obj_standing": 0, "s3k_player_hold": 1}},
+    {"tick": 97, "set": {"camera_x": 15456, "camera_y": -1392, "camera_native_x": 15456, "camera_native_y": -1392, "s3k_cam_min_x": 15456, "s3k_cam_max_x": 15456, "s3k_cam_min_y": -1392, "s3k_cam_max_y": -1392, "player_x": 15456, "player_y": -1380, "previous_x": 15456, "previous_y": -1380, "vx": 0, "vy": 0, "ground_speed": 0, "obj_standing": 0, "s3k_player_hold": 1}}
+  ],
+  "expect": {
+    "83": {"lbz_egg_cam_x": 15295, "lbz_egg_cam_y": 1280, "lbz_egg_swapped": "0"},
+    "87": {"lbz_egg_cam_x": 15296, "lbz_egg_cam_y": 1279, "lbz_egg_swapped": "0"},
+    "91": {"lbz_egg_cam_x": 15296, "lbz_egg_cam_y": 1280, "lbz_egg_swapped": "1"},
+    "95": {"lbz_egg_cam_x": 15295, "lbz_egg_cam_y": 1279, "lbz_egg_swapped": "1"},
+    "99": {"lbz_egg_cam_x": 15296, "lbz_egg_cam_y": 1280, "lbz_egg_swapped": "1"}
+  }
+}

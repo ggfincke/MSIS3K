@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1 and teleport at 119 beside the giant ring at (5184, -1472) (subtype 1, row 150): it starts forming as it comes into view (obj_timer 1 at 119, touchable from 41 at 159); teleport at 199 to (7000, -1440): the object window moves past it (obj_win_obj_lo 81 -> 158) and homes the row (obj_timer 0, still active 1); teleport back at 229 (obj_win_obj_lo 81): it forms again from obj_timer 1 (41 at 269); right 279..309 and a jump at 309: the touch at 315 awards the emerald (s3k_emeralds 1, s3k_emerald_count 1, s3k_zone_emerald 1) and starts the 221-tick hold: row 150 active 0 at 318, s3k_music_once_name emerald at 356, the hold ends at 536 and he lands at 555. End: mode play in act 1, lives 3, deaths 0, rings 0, s3k_emeralds 1, player (5162.9, -1525) grounded, stage_ticks 565 (the row's obj_timer and obj_active items and their ticks come from the list-item probe runner; the observe trace records list cells only as a hash)",
+  "ticks": 580,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 119, "set": {"player_x": 5100, "player_y": -1440, "previous_x": 5100, "previous_y": -1440, "camera_x": 5100, "camera_y": -1440, "camera_native_x": 5100, "camera_native_y": -1456, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}},
+    {"tick": 199, "set": {"player_x": 7000, "player_y": -1440, "previous_x": 7000, "previous_y": -1440, "camera_x": 7000, "camera_y": -1440, "camera_native_x": 7000, "camera_native_y": -1456, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}},
+    {"tick": 229, "set": {"player_x": 5100, "player_y": -1440, "previous_x": 5100, "previous_y": -1440, "camera_x": 5100, "camera_y": -1440, "camera_native_x": 5100, "camera_native_y": -1456, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}},
+    {"key": "right", "from": 279, "to": 309},
+    {"key": "z", "from": 309, "to": 325}
+  ],
+  "expect": {
+    "119": {"obj_win_obj_lo": 81},
+    "199": {"obj_win_obj_lo": 158},
+    "229": {"obj_win_obj_lo": 81},
+    "315": {"s3k_emeralds": 1, "s3k_emerald_count": 1, "s3k_zone_emerald": "1"},
+    "357": {"s3k_music_once_name": "emerald"},
+    "579": {"mode": "play", "s3k_act": 1, "lives": "3", "deaths": "0", "rings": "0", "s3k_emeralds": 1, "player_x": 5162.880000000003, "player_y": -1525, "grounded": "1", "stage_ticks": 565}
+  }
+}

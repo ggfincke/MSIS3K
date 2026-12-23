@@ -1,0 +1,302 @@
+{
+  "schemaVersion": 1,
+  "description": "act 2 by request, then a teleport to the floor left of the end boss arena at 141 (the capture's endboss restart, ($4680, $2EC), w/ the act's own top bound, CNZ2_ScreenEvent's past x $940, which the teleport skips) and a walk right: the native camera in word_6E46E locks the arena at 197 (cnz_end 1, obj_boss_started, Pal_CNZEndBoss on line 2), the top and bottom bounds take $240 at 199 and the left-anchored x bounds at 237 (s3k_cam_min_x 18592, max 18912 at 640 px); 121 ticks after the lock the body starts (cnz_end 3 at 319, routine 2), and the cycle runs as the capture's: routine 4 at 447 (128 ticks), the ball drop at 629 (181), the ball at rest at 743 after its 924-490-287-164-114-83-70 bounces, the move over it, the dock at 861, the gravity machine at 1053 ($BF + 1) pulling Sonic (who walked left from 801) right by dword_6EC7E, the magnets' release at 1309 and the next routine at 1565 ($FF + 1 each), down, up and back to the chase at 1783. Eight hits as the capture's harness made them (hit_request on the body, routines 2 and 4, two a cycle; invulnerability held as the capture's): each flashes line 2 (cnz_line2 3 on the hit's even cooldown ticks, 2 after 32); the eighth at 3151 beats it (cnz_end 4, routine 16), 64 ticks on it breaks up (cnz_end_broken), and at D+184 (3335) the level music, the capsule (cnz_end 5) and the right bound's ease to $4760 + $190 (s3k_inc_end_x)",
+  "ticks": 3361,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 141,
+      "set": {
+        "player_x": 18048,
+        "player_y": -756,
+        "previous_x": 18048,
+        "previous_y": -756,
+        "camera_x": 18048,
+        "camera_y": -725,
+        "camera_native_x": 18048,
+        "camera_native_y": -772,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "kill_y": -100000,
+        "s3k_cam_min_y": -100000,
+        "s3k_cam_max_y": -180
+      }
+    },
+    {
+      "key": "right",
+      "from": 151,
+      "to": 261
+    },
+    {
+      "tick": 301,
+      "set": {
+        "invulnerable_ticks": 600
+      }
+    },
+    {
+      "tick": 319,
+      "set": {
+        "hit_request": 1895
+      }
+    },
+    {
+      "tick": 367,
+      "set": {
+        "hit_request": 1895
+      }
+    },
+    {
+      "tick": 447,
+      "set": {
+        "hit_request": 1895
+      }
+    },
+    {
+      "tick": 495,
+      "set": {
+        "hit_request": 1895
+      }
+    },
+    {
+      "tick": 701,
+      "set": {
+        "invulnerable_ticks": 600
+      }
+    },
+    {
+      "key": "left",
+      "from": 801,
+      "to": 861
+    },
+    {
+      "tick": 1101,
+      "set": {
+        "invulnerable_ticks": 600
+      }
+    },
+    {
+      "tick": 1501,
+      "set": {
+        "invulnerable_ticks": 600
+      }
+    },
+    {
+      "tick": 1783,
+      "set": {
+        "hit_request": 1895
+      }
+    },
+    {
+      "tick": 1831,
+      "set": {
+        "hit_request": 1895
+      }
+    },
+    {
+      "tick": 1901,
+      "set": {
+        "invulnerable_ticks": 600
+      }
+    },
+    {
+      "tick": 2301,
+      "set": {
+        "invulnerable_ticks": 600
+      }
+    },
+    {
+      "tick": 2701,
+      "set": {
+        "invulnerable_ticks": 600
+      }
+    },
+    {
+      "tick": 3101,
+      "set": {
+        "invulnerable_ticks": 600
+      }
+    },
+    {
+      "tick": 3103,
+      "set": {
+        "hit_request": 1895
+      }
+    },
+    {
+      "tick": 3151,
+      "set": {
+        "hit_request": 1895
+      }
+    }
+  ],
+  "expect": {
+    "197": {
+      "cnz_end": "1",
+      "obj_boss_started": "1"
+    },
+    "199": {
+      "cnz_end_ylock": "1",
+      "s3k_cam_max_y": -688,
+      "s3k_cam_min_y": -688
+    },
+    "237": {
+      "cnz_end_xlock": "1",
+      "s3k_cam_max_x": 18912,
+      "s3k_cam_min_x": 18592
+    },
+    "319": {
+      "cnz_end": "3",
+      "cnz_end_music": "1",
+      "cnz_end_rt": "2",
+      "obj_boss_hp": 7
+    },
+    "321": {
+      "cnz_line2": 3
+    },
+    "349": {
+      "cnz_line2": 3
+    },
+    "351": {
+      "cnz_line2": 2
+    },
+    "367": {
+      "obj_boss_hp": 6
+    },
+    "447": {
+      "cnz_end_rt": "4",
+      "obj_boss_hp": 5
+    },
+    "495": {
+      "obj_boss_hp": 4
+    },
+    "629": {
+      "cnz_end_drop": "1",
+      "cnz_end_rt": "6"
+    },
+    "743": {
+      "cnz_end_drop": "0"
+    },
+    "745": {
+      "cnz_end_rt": "8"
+    },
+    "861": {
+      "cnz_end_dock": "1",
+      "cnz_end_rt": "10"
+    },
+    "1053": {
+      "cnz_end_gravity": "1"
+    },
+    "1061": {
+      "player_x": 18354.4
+    },
+    "1101": {
+      "player_x": 18398.4
+    },
+    "1151": {
+      "player_x": 18464.65
+    },
+    "1201": {
+      "player_x": 18545.15
+    },
+    "1251": {
+      "player_x": 18642.9
+    },
+    "1301": {
+      "player_x": 18698.5
+    },
+    "1309": {
+      "cnz_end_gravity": "0",
+      "cnz_end_release": "1"
+    },
+    "1565": {
+      "cnz_end_dock": "0",
+      "cnz_end_release": "0",
+      "cnz_end_rt": "12"
+    },
+    "1677": {
+      "cnz_end_rt": "14"
+    },
+    "1783": {
+      "cnz_end_rt": "4",
+      "obj_boss_hp": 3
+    },
+    "1831": {
+      "obj_boss_hp": 2
+    },
+    "1965": {
+      "cnz_end_drop": "1",
+      "cnz_end_rt": "6"
+    },
+    "2071": {
+      "cnz_end_drop": "0"
+    },
+    "2073": {
+      "cnz_end_rt": "8"
+    },
+    "2181": {
+      "cnz_end_dock": "1",
+      "cnz_end_rt": "10"
+    },
+    "2373": {
+      "cnz_end_gravity": "1"
+    },
+    "2629": {
+      "cnz_end_gravity": "0",
+      "cnz_end_release": "1"
+    },
+    "2885": {
+      "cnz_end_dock": "0",
+      "cnz_end_release": "0",
+      "cnz_end_rt": "12"
+    },
+    "2997": {
+      "cnz_end_rt": "14"
+    },
+    "3103": {
+      "cnz_end_rt": "4",
+      "obj_boss_hp": 1
+    },
+    "3151": {
+      "cnz_end": "4",
+      "cnz_end_rt": "16",
+      "obj_boss_defeated": "1",
+      "obj_boss_hp": 0
+    },
+    "3215": {
+      "cnz_end_broken": "1",
+      "cnz_end_rt": "18"
+    },
+    "3335": {
+      "cnz_end": "5",
+      "cnz_end_cap": "1",
+      "cnz_end_rt": "20",
+      "obj_boss_started": "0"
+    },
+    "3337": {
+      "s3k_inc_end_x": 18992,
+      "score": 1000
+    },
+    "3361": {
+      "cnz_line2": 2,
+      "deaths": "0",
+      "mode": "play",
+      "player_x": 18592.068628814428,
+      "player_y": -757,
+      "s3k_act": 2,
+      "s3k_cam_max_x": 18992,
+      "score": 1000
+    }
+  }
+}

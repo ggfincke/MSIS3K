@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "ticks": 300,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 3
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    }
+  ],
+  "expect": {
+    "15": {
+      "s3k_sidekick": "0",
+      "player_y": -1536.21875,
+      "vy": -0.21875
+    },
+    "60": {
+      "grounded": "1",
+      "player_x": 24,
+      "player_y": -1749
+    },
+    "133": {
+      "mode": "play",
+      "s3k_act": 1,
+      "s3k_character": 3,
+      "s3k_char": "2"
+    },
+    "299": {
+      "mode": "play",
+      "player_x": 24,
+      "player_y": -1749,
+      "grounded": "1"
+    }
+  }
+}

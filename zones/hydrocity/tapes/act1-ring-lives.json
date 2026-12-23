@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1; at 59 set rings 99 and drop sonic onto the column of three rings at (4312, -1548..-1596): the first makes 100 at once (lives 3 -> 4, s3k_life_flags 2, s3k_music_once_name 1-up); rings set to 199 at 65, so the second at 71 makes 200 (lives 5, s3k_life_flags 6) and the third at 78 makes 201 w/o a life; at 149 a drop onto the upright spikes at (4568, -2068): the hit at 166 (hurt_active 1, invulnerable_ticks 120) scatters the rings (ring_loss 201, rings 0) and clears both flags (s3k_life_flags 0); he picks 4 scattered rings back up (230..259); at 299 rings set to 99 and a drop onto the ring at (4528, -1472): 100 again gives a life (lives 6, s3k_life_flags 2), then 101..103 at 326, 336 and 347. End: mode play in act 1, lives 6, deaths 0, rings 103, s3k_life_flags 2, player (4715.7, -1653) grounded, stage_ticks 385",
+  "ticks": 400,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 59, "set": {"rings": 99, "player_x": 4312, "player_y": -1530, "camera_x": 4312, "camera_y": -1498, "camera_native_x": 4312, "camera_native_y": -1546, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}},
+    {"tick": 65, "set": {"rings": 199}},
+    {"tick": 149, "set": {"player_x": 4576, "player_y": -2030, "vx": 0, "vy": 0}},
+    {"tick": 299, "set": {"rings": 99, "player_x": 4528, "player_y": -1450, "camera_x": 4528, "camera_y": -1418, "camera_native_x": 4528, "camera_native_y": -1466, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}}
+  ],
+  "expect": {
+    "59": {"lives": 4, "s3k_life_flags": 2, "rings": 100, "s3k_music_once_name": "1-up"},
+    "71": {"lives": 5, "s3k_life_flags": 6, "rings": 200},
+    "79": {"lives": 5, "rings": 201},
+    "167": {"hurt_active": "1", "invulnerable_ticks": "120", "ring_loss": 201, "rings": "0", "s3k_life_flags": "0"},
+    "299": {"lives": 6, "s3k_life_flags": 2, "rings": 100},
+    "399": {"mode": "play", "s3k_act": 1, "lives": 6, "deaths": "0", "rings": 103, "s3k_life_flags": 2, "player_x": 4715.722705434722, "player_y": -1653, "grounded": "1", "stage_ticks": 385}
+  }
+}

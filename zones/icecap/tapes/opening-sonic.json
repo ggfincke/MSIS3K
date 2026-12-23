@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "description": "An immediate jump and brake stay masked while Sonic catches the board. Normal right input reaches the downhill wrap and a later jump dismounts.",
+  "ticks": 1900,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 1
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "right",
+      "from": 22,
+      "to": 1860
+    },
+    {
+      "key": "left",
+      "from": 132,
+      "to": 135
+    },
+    {
+      "key": "z",
+      "from": 132,
+      "to": 135
+    },
+    {
+      "key": "z",
+      "from": 1770,
+      "to": 1775
+    }
+  ],
+  "expect": {
+    "13": {
+      "mode": "play",
+      "s3k_sidekick": "0",
+      "checkpoint_x": "16",
+      "icz_entry_phase": "1"
+    },
+    "132": {
+      "icz_entry_phase": "2",
+      "s3k_ctrl_locked": "1",
+      "edge_z": "false",
+      "s3k_jumping": "0"
+    },
+    "135": {
+      "icz_entry_phase": "2",
+      "s3k_ctrl_locked": "1",
+      "edge_z": "false",
+      "s3k_jumping": "0"
+    },
+    "175": {
+      "grounded": "1",
+      "deaths": "0",
+      "icz_entry_phase": "2"
+    },
+    "1769": {
+      "icz_entry_phase": "3",
+      "s3k_ctrl_locked": "1",
+      "grounded": "1"
+    },
+    "1771": {
+      "icz_entry_phase": "0",
+      "s3k_ctrl_locked": "0",
+      "grounded": "0",
+      "s3k_jumping": "1",
+      "deaths": "0"
+    }
+  }
+}

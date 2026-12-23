@@ -1,0 +1,352 @@
+{
+  "schemaVersion": 1,
+  "description": "Enter IceCap’s JSDAJB6R code at the combined title. Launch Base Act 1 starts with three lives, one emerald and the encoded score of 70,000.",
+  "ticks": 275,
+  "inputs": [
+    {
+      "key": "down",
+      "from": 9,
+      "to": 11
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 15
+    },
+    {
+      "key": "up",
+      "from": 19,
+      "to": 21
+    },
+    {
+      "key": "up",
+      "from": 23,
+      "to": 25
+    },
+    {
+      "key": "up",
+      "from": 27,
+      "to": 29
+    },
+    {
+      "key": "up",
+      "from": 31,
+      "to": 33
+    },
+    {
+      "key": "up",
+      "from": 35,
+      "to": 37
+    },
+    {
+      "key": "up",
+      "from": 39,
+      "to": 41
+    },
+    {
+      "key": "up",
+      "from": 43,
+      "to": 45
+    },
+    {
+      "key": "up",
+      "from": 47,
+      "to": 49
+    },
+    {
+      "key": "right",
+      "from": 51,
+      "to": 53
+    },
+    {
+      "key": "up",
+      "from": 55,
+      "to": 57
+    },
+    {
+      "key": "up",
+      "from": 59,
+      "to": 61
+    },
+    {
+      "key": "up",
+      "from": 63,
+      "to": 65
+    },
+    {
+      "key": "up",
+      "from": 67,
+      "to": 69
+    },
+    {
+      "key": "up",
+      "from": 71,
+      "to": 73
+    },
+    {
+      "key": "up",
+      "from": 75,
+      "to": 77
+    },
+    {
+      "key": "up",
+      "from": 79,
+      "to": 81
+    },
+    {
+      "key": "up",
+      "from": 83,
+      "to": 85
+    },
+    {
+      "key": "up",
+      "from": 87,
+      "to": 89
+    },
+    {
+      "key": "up",
+      "from": 91,
+      "to": 93
+    },
+    {
+      "key": "up",
+      "from": 95,
+      "to": 97
+    },
+    {
+      "key": "up",
+      "from": 99,
+      "to": 101
+    },
+    {
+      "key": "up",
+      "from": 103,
+      "to": 105
+    },
+    {
+      "key": "up",
+      "from": 107,
+      "to": 109
+    },
+    {
+      "key": "up",
+      "from": 111,
+      "to": 113
+    },
+    {
+      "key": "up",
+      "from": 115,
+      "to": 117
+    },
+    {
+      "key": "right",
+      "from": 119,
+      "to": 121
+    },
+    {
+      "key": "up",
+      "from": 123,
+      "to": 125
+    },
+    {
+      "key": "up",
+      "from": 127,
+      "to": 129
+    },
+    {
+      "key": "up",
+      "from": 131,
+      "to": 133
+    },
+    {
+      "key": "right",
+      "from": 135,
+      "to": 137
+    },
+    {
+      "key": "right",
+      "from": 139,
+      "to": 141
+    },
+    {
+      "key": "up",
+      "from": 143,
+      "to": 145
+    },
+    {
+      "key": "up",
+      "from": 147,
+      "to": 149
+    },
+    {
+      "key": "up",
+      "from": 151,
+      "to": 153
+    },
+    {
+      "key": "up",
+      "from": 155,
+      "to": 157
+    },
+    {
+      "key": "up",
+      "from": 159,
+      "to": 161
+    },
+    {
+      "key": "up",
+      "from": 163,
+      "to": 165
+    },
+    {
+      "key": "up",
+      "from": 167,
+      "to": 169
+    },
+    {
+      "key": "up",
+      "from": 171,
+      "to": 173
+    },
+    {
+      "key": "right",
+      "from": 175,
+      "to": 177
+    },
+    {
+      "key": "up",
+      "from": 179,
+      "to": 181
+    },
+    {
+      "key": "right",
+      "from": 183,
+      "to": 185
+    },
+    {
+      "key": "down",
+      "from": 187,
+      "to": 189
+    },
+    {
+      "key": "down",
+      "from": 191,
+      "to": 193
+    },
+    {
+      "key": "down",
+      "from": 195,
+      "to": 197
+    },
+    {
+      "key": "down",
+      "from": 199,
+      "to": 201
+    },
+    {
+      "key": "right",
+      "from": 203,
+      "to": 205
+    },
+    {
+      "key": "up",
+      "from": 207,
+      "to": 209
+    },
+    {
+      "key": "up",
+      "from": 211,
+      "to": 213
+    },
+    {
+      "key": "up",
+      "from": 215,
+      "to": 217
+    },
+    {
+      "key": "up",
+      "from": 219,
+      "to": 221
+    },
+    {
+      "key": "up",
+      "from": 223,
+      "to": 225
+    },
+    {
+      "key": "up",
+      "from": 227,
+      "to": 229
+    },
+    {
+      "key": "up",
+      "from": 231,
+      "to": 233
+    },
+    {
+      "key": "up",
+      "from": 235,
+      "to": 237
+    },
+    {
+      "key": "up",
+      "from": 239,
+      "to": 241
+    },
+    {
+      "key": "up",
+      "from": 243,
+      "to": 245
+    },
+    {
+      "key": "up",
+      "from": 247,
+      "to": 249
+    },
+    {
+      "key": "up",
+      "from": 251,
+      "to": 253
+    },
+    {
+      "key": "up",
+      "from": 255,
+      "to": 257
+    },
+    {
+      "key": "up",
+      "from": 259,
+      "to": 261
+    },
+    {
+      "key": "up",
+      "from": 263,
+      "to": 265
+    },
+    {
+      "key": "z",
+      "from": 267,
+      "to": 269
+    }
+  ],
+  "expect": {
+    "265": {
+      "mode": "code",
+      "s3k_zone_index": 1
+    },
+    "273": {
+      "mode": "play",
+      "s3k_zone_index": 6,
+      "s3k_act": 1,
+      "lives": 3,
+      "score": 70000,
+      "s3k_emeralds": 1,
+      "s3k_emerald_count": 1,
+      "s3k_next_life": 100000,
+      "rings": "0",
+      "deaths": "0",
+      "s3k_code": "",
+      "lbz_intro": "1"
+    }
+  }
+}

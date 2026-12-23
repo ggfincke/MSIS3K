@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "description": "Use the Act 1 freezer while Tails is carrying Sonic. The shell captures Tails and releases Sonic on the same tick.",
+  "ticks": 2243,
+  "inputs": [
+    {
+      "key": "up",
+      "from": 18,
+      "to": 20
+    },
+    {
+      "key": "down",
+      "from": 30,
+      "to": 32
+    },
+    {
+      "key": "z",
+      "from": 38,
+      "to": 42
+    },
+    {
+      "key": "right",
+      "from": 51,
+      "to": 1359
+    },
+    {
+      "key": "z",
+      "from": 1266,
+      "to": 1300
+    },
+    {
+      "key": "x",
+      "from": 1288,
+      "to": 1322
+    },
+    {
+      "key": "left",
+      "from": 1359,
+      "to": 1425
+    },
+    {
+      "key": "right",
+      "from": 1426,
+      "to": 1463
+    },
+    {
+      "key": "z",
+      "from": 1437,
+      "to": 1467
+    },
+    {
+      "key": "left",
+      "from": 1463,
+      "to": 1480
+    },
+    {
+      "key": "right",
+      "from": 1481,
+      "to": 1715
+    },
+    {
+      "key": "z",
+      "from": 1482,
+      "to": 1509
+    },
+    {
+      "key": "x",
+      "from": 1504,
+      "to": 1549
+    },
+    {
+      "key": "x",
+      "from": 1575,
+      "to": 1578
+    },
+    {
+      "key": "z",
+      "from": 1575,
+      "to": 1623
+    },
+    {
+      "key": "right",
+      "from": 1715,
+      "to": 1725
+    },
+    {
+      "key": "z",
+      "from": 1715,
+      "to": 1725
+    },
+    {
+      "key": "z",
+      "from": 1725,
+      "to": 1780
+    },
+    {
+      "key": "right",
+      "from": 1810,
+      "to": 1860
+    },
+    {
+      "key": "right",
+      "from": 1994,
+      "to": 2034
+    },
+    {
+      "key": "left",
+      "from": 2034,
+      "to": 2043
+    },
+    {
+      "key": "z",
+      "from": 2143,
+      "to": 2144
+    },
+    {
+      "key": "up",
+      "from": 2147,
+      "to": 2148
+    },
+    {
+      "key": "z",
+      "from": 2147,
+      "to": 2148
+    },
+    {
+      "key": "right",
+      "from": 2197,
+      "to": 2219
+    }
+  ],
+  "expect": {
+    "2216": {
+      "s3k_p2_icz_frozen_row": "0",
+      "s3k_assist": "2",
+      "obj_boss_controlled": "1",
+      "s3k_p2_s3k_char_state": "1",
+      "s3k_assist_cooldown": "0"
+    },
+    "2217": {
+      "s3k_p2_icz_frozen_row": 71,
+      "s3k_assist": "0",
+      "obj_boss_controlled": "0",
+      "s3k_p2_s3k_char_state": "0",
+      "s3k_assist_cooldown": "0"
+    }
+  }
+}

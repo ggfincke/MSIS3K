@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "ticks": 200,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "aiz_opening_skip": 1,
+        "s3k_character": 0
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "z",
+      "from": 151,
+      "to": 153
+    },
+    {
+      "key": "up",
+      "from": 163,
+      "to": 170
+    },
+    {
+      "tick": 165,
+      "set": {
+        "s3k_p2_player_x": 5424
+      }
+    },
+    {
+      "key": "z",
+      "from": 167,
+      "to": 169
+    }
+  ],
+  "expect": {
+    "133": {
+      "mode": "play",
+      "s3k_character": 0,
+      "s3k_sidekick": "1"
+    },
+    "167": {
+      "s3k_assist": "0"
+    }
+  }
+}

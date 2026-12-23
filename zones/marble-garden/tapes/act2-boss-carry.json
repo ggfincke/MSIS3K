@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "description": "Tails' carry over the collapsed arena: the phase 1 tape's approach (teleport to (15100, -1700), run right 99-199), no hits; tails arrives at 1070 and takes the carry at 1232 (the end boss spawns 14 ticks later than on the look-ahead camera, as in act2-boss-phase1, so every input from here on is 14 ticks later); up held 1239-1303 climbs about 0.6 px a tick (Tails CPU $18 flaps every $20 w/ up held), left 1303-1333 & right 1343-1359 steer him (0.09375 a tick, no drag), z at 1373 lets go (vy 3.5, rolling 1, air_action_used 0, regrab cooldown 18), and tails steers back & regrabs sonic at tick 1405 (sfx_grab). End state (1513): mode play, deaths 0, obj_boss_hp 8, mgz_tails 3, mgz_tails_carry 1, obj_boss_controlled 1, sonic hanging 28 px under tails at about (15552, -1855). Re-pinned for the routine tables (R66: a routine first runs the tick after it is set, so each Obj_Wait lasts its N + 1 ticks): the floor hit comes 6 ticks later (717), so tails arrives at 1076 & takes the carry at 1238 under the same inputs; sonic is at y -1826.8 at 1303 and ends hanging at about (15552, -1841).",
+  "ticks": 1514,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 39,
+      "set": {
+        "player_x": 15100,
+        "player_y": -1700,
+        "previous_x": 15100,
+        "previous_y": -1700,
+        "camera_x": 15100,
+        "camera_y": -1645,
+        "camera_native_x": 15100,
+        "camera_native_y": -1716,
+        "s3k_camera_follow_y": -1645,
+        "vx": 0,
+        "vy": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "key": "right",
+      "from": 99,
+      "to": 199
+    },
+    {
+      "key": "up",
+      "from": 1239,
+      "to": 1303
+    },
+    {
+      "key": "left",
+      "from": 1303,
+      "to": 1333
+    },
+    {
+      "key": "right",
+      "from": 1343,
+      "to": 1359
+    },
+    {
+      "key": "z",
+      "from": 1373,
+      "to": 1377
+    }
+  ],
+  "expect": {
+    "41": {
+      "mgz_boss2_arena": "1"
+    },
+    "199": {
+      "mgz_boss2_arena": "2",
+      "mgz_boss2_routine": "1"
+    },
+    "717": {
+      "mgz_collapse": "1",
+      "kill_y": -1000000000,
+      "mgz_tails": "1"
+    },
+    "1029": {
+      "mgz_collapse": "3",
+      "mgz2_bg_mode": "16",
+      "obj_boss_controlled": "1"
+    },
+    "1077": {
+      "mgz_tails": "2"
+    },
+    "1239": {
+      "mgz_tails": "3",
+      "mgz_tails_carry": "1"
+    },
+    "1303": {
+      "player_y": -1826.78125
+    },
+    "1373": {
+      "mgz_tails": "4",
+      "mgz_tails_carry": "0",
+      "rolling": "1",
+      "vy": 3.5,
+      "air_action_used": "0",
+      "mgz_tails_cooldown": 18
+    },
+    "1405": {
+      "mgz_tails": "3",
+      "mgz_tails_carry": "1",
+      "obj_boss_controlled": "1"
+    },
+    "1513": {
+      "mode": "play",
+      "s3k_act": 2,
+      "deaths": "0",
+      "obj_boss_hp": "8",
+      "mgz_tails": "3",
+      "mgz_tails_carry": "1",
+      "obj_boss_controlled": "1",
+      "player_x": 15552.25218916854,
+      "player_y": -1841.125,
+      "stage_ticks": 1498
+    }
+  }
+}

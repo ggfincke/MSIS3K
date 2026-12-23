@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "ticks": 300,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 0
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    }
+  ],
+  "expect": {
+    "15": {
+      "s3k_sidekick": "3",
+      "s3k_cpu_routine": "12",
+      "s3k_p2_player_x": "24",
+      "s3k_p2_player_y": -1536
+    },
+    "16": {
+      "s3k_cpu_routine": "14",
+      "s3k_cpu_cnz_carry": "1",
+      "obj_boss_controlled": "1",
+      "obj_player_pose": "carried",
+      "s3k_p2_s3k_char_timer": 240,
+      "s3k_p2_vx": "1",
+      "player_x": 25,
+      "player_y": -1564.03125
+    },
+    "110": {
+      "s3k_p2_vx": 1.28125,
+      "s3k_p2_player_x": 128.28125,
+      "s3k_p2_player_y": -1678.5,
+      "player_x": 128.28125,
+      "player_y": -1706.5
+    },
+    "123": {
+      "s3k_cpu_cnz_carry": "0",
+      "obj_boss_controlled": "0",
+      "s3k_sidekick": "3"
+    },
+    "124": {
+      "s3k_sidekick": "1",
+      "s3k_cpu_routine": "6",
+      "grounded": "1",
+      "s3k_p2_vx": -0.0871875,
+      "s3k_p2_vy": 0.125,
+      "s3k_p2_s3k_char_timer": 185
+    },
+    "133": {
+      "mode": "play",
+      "s3k_act": 1,
+      "s3k_character": 0,
+      "s3k_char": "0"
+    },
+    "299": {
+      "mode": "play",
+      "player_x": 150.7075,
+      "player_y": -1749,
+      "grounded": "1",
+      "s3k_sidekick": "1"
+    }
+  }
+}

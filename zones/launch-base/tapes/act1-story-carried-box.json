@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "description": "Hold solo Sonic above the ship in its camera admission window, then supply the grounded player and camera position after the cutscene. The ship must start the fall, wait for its completion and carry the sealed box to the arena. Move Sonic within the approach radius to lift and release it. Neither the foreground signal nor the box latches are injected.",
+  "ticks": 1000,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 100, "set": {
+      "player_x": 14752, "previous_x": 14752, "player_y": -1200, "previous_y": -1200,
+      "camera_native_x": 14752, "camera_x": 14752, "camera_native_y": -1456, "camera_y": -1456,
+      "s3k_camera_follow_y": -1456, "s3k_player_hold": 1
+    }},
+    {"tick": 260, "set": {
+      "player_x": 15408, "previous_x": 15408, "player_y": -520, "previous_y": -520,
+      "camera_native_x": 15408, "camera_x": 15408, "camera_native_y": -536, "camera_y": -520,
+      "s3k_camera_follow_y": -520, "s3k_cam_max_x": 15408, "grounded": 1
+    }},
+    {"tick": 910, "set": {"player_x": 16016, "previous_x": 16016}}
+  ],
+  "expect": {
+    "108": {"mode": "play", "lbz_hammer_carried": "1", "lbz_hammer_release": "0", "lbz_hammer_arena": "1"},
+    "250": {"lbz_hammer_box_x": 16064, "lbz_hammer_box_y": -468, "lbz_building_gone": "0"},
+    "270": {"lbz_fg_signal": "1", "lbz_barrier_active": "1", "lbz_hammer_release": "0"},
+    "890": {"lbz_building_gone": "1", "lbz_fg_signal": "0", "lbz_hammer_arena": "1", "lbz_hammer_release": "0"},
+    "950": {"lbz_hammer_box_x": 16064, "lbz_hammer_box_y": -352, "lbz_hammer_carried": "1", "lbz_hammer_release": "1", "lbz_hammer_arena": "2"},
+    "1000": {"s3k_act": 1, "lbz_hammer_arena": "3", "lbz_fg_signal": "0", "lbz_hammer_box_x": 16064, "lbz_hammer_box_y": -352}
+  }
+}

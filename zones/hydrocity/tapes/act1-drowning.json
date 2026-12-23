@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "description": "start hydrocity act 1, place sonic underwater at tick 73 (verifying water entry resets air to 30 -> 29), then set s3k_air_left to 2 at tick 75 so the 60-tick air countdown ticks down 2 -> 1 -> 0 -> drown at tick 253 (s3k_dead -1, cause drown, deaths 1, s3k_air_drown 120), sinks for 120 ticks, and transitions to death fall and life loss at ticks 373..374",
+  "ticks": 390,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 73, "set": {"player_x": 14100, "player_y": -1740, "vx": 0, "vy": 0}},
+    {"tick": 75, "set": {"s3k_air_left": 2}}
+  ],
+  "expect": {
+    "73": {"mode": "play", "s3k_act": 1, "in_water": "true", "s3k_air_left": 29},
+    "133": {"in_water": "true", "s3k_air_left": 1, "s3k_dead": "0"},
+    "193": {"in_water": "true", "s3k_air_left": 0, "s3k_dead": "0"},
+    "253": {"s3k_dead": -1, "s3k_death_cause": "drown", "deaths": 1, "s3k_air_drown": "120"},
+    "373": {"s3k_dead": "1", "s3k_air_drown": 0, "deaths": 1},
+    "374": {"s3k_dead": "2", "lives": 2, "deaths": 1}
+  }
+}

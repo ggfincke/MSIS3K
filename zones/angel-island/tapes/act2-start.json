@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "description": "request act 2 before the title confirm, confirm, and run right from the direct act 2 start ($18A0, $4DA): fall into the first wet ground (one ring by tick 200), stop against the wall at 6453, jump at 301 over it, run on and settle into the underwater pit past the pushable rock, rocking on its 48 degree side. End: mode play, act 2, deaths 0, 2 rings (the cpu tails takes one)",
+  "ticks": 900,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "right",
+      "from": 113,
+      "to": 899
+    },
+    {
+      "key": "z",
+      "from": 301,
+      "to": 321
+    }
+  ],
+  "expect": {
+    "133": {
+      "mode": "play",
+      "s3k_act": 2
+    },
+    "200": {
+      "rings": 2
+    },
+    "899": {
+      "mode": "play",
+      "s3k_act": 2,
+      "deaths": "0",
+      "rings": 2
+    }
+  }
+}

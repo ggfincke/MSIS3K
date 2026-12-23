@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "description": "act 1 gates (teleports by set): sonic lands on the 02 bridge at (2432,1552) left of centre, which arms, breaks after 40 ticks w/ the flipped table and drops him when his column falls; below it he boosts right through the subtype 0 wall at (2528,1720) (row 74 inactive, 20 pieces); then three homing hits on head trigger 0 at (4164,3400), each from (4370,-3360) w/ a teleport out of the arrow's line after it, set trigger 0 and he rides its slab (row 255) 128 px right until it leaves for good; last he spin-charges on dash trigger 2 at (5520,1596), is flung, trigger 2 holds for 60 ticks and both pillars (rows 375, 379) sink 64 & 128 px, and he lands on the first; end: play, x 5609, y -1673 on row 375, 52 rings, 0 deaths, mgz_triggers item 1 (trigger 0) set, every other item clear",
+  "ticks": 720,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 19, "set": {"player_x": 2400, "player_y": -1500, "checkpoint_x": 2400, "checkpoint_y": -1500, "vx": 0, "vy": 0, "ground_speed": 0, "rings": 50}},
+    {"key": "right", "from": 157, "to": 185},
+    {"key": "x", "from": 157, "to": 169},
+    {"tick": 199, "set": {"player_x": 4370, "player_y": -3360, "checkpoint_x": 4370, "checkpoint_y": -3360, "vx": 0, "vy": 0, "ground_speed": 0, "facing": -1}},
+    {"key": "z", "from": 205, "to": 209},
+    {"tick": 229, "set": {"player_x": 4450, "player_y": -3455, "checkpoint_x": 4450, "checkpoint_y": -3455, "vx": 0, "vy": 0, "ground_speed": 0, "facing": -1}},
+    {"tick": 285, "set": {"player_x": 4370, "player_y": -3360, "checkpoint_x": 4370, "checkpoint_y": -3360, "vx": 0, "vy": 0, "ground_speed": 0, "facing": -1}},
+    {"key": "z", "from": 291, "to": 295},
+    {"tick": 315, "set": {"player_x": 4450, "player_y": -3455, "checkpoint_x": 4450, "checkpoint_y": -3455, "vx": 0, "vy": 0, "ground_speed": 0, "facing": -1}},
+    {"tick": 369, "set": {"player_x": 4370, "player_y": -3360, "checkpoint_x": 4370, "checkpoint_y": -3360, "vx": 0, "vy": 0, "ground_speed": 0, "facing": -1}},
+    {"key": "z", "from": 375, "to": 379},
+    {"tick": 399, "set": {"player_x": 4240, "player_y": -3440, "checkpoint_x": 4240, "checkpoint_y": -3440, "vx": 0, "vy": 0, "ground_speed": 0}},
+    {"tick": 519, "set": {"player_x": 5515, "player_y": -1555, "checkpoint_x": 5515, "checkpoint_y": -1555, "vx": 0, "vy": 0, "ground_speed": 0}},
+    {"key": "down", "from": 529, "to": 559},
+    {"key": "z", "from": 539, "to": 543}
+  ],
+  "expect": {
+    "33": {"obj_standing": 67},
+    "95": {"obj_standing": "0"},
+    "413": {"obj_standing": 255, "player_x": 4242, "player_y": -3465},
+    "451": {"obj_standing": "0", "player_x": 4298.748983307203},
+    "613": {"obj_standing": 375, "rings": 52},
+    "719": {"mode": "play", "s3k_act": 1, "player_x": 5609.034972661572, "player_y": -1673, "rings": 52, "deaths": "0", "obj_standing": 375, "stage_ticks": 705}
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "ticks": 600,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 0
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "right",
+      "from": 101,
+      "to": 581
+    },
+    {
+      "key": "z",
+      "from": 301,
+      "to": 311
+    },
+    {
+      "key": "z",
+      "from": 421,
+      "to": 431
+    }
+  ],
+  "expect": {
+    "41": {
+      "mode": "play",
+      "s3k_character": 0,
+      "s3k_sidekick": "1"
+    },
+    "141": {
+      "s3k_p2_in_water": "true",
+      "s3k_p2_environment_gravity": 0.5
+    },
+    "599": {
+      "deaths": "0",
+      "s3k_sidekick": "1"
+    }
+  }
+}

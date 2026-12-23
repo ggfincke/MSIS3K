@@ -1,0 +1,30 @@
+{
+  "id": "hydrocity",
+  "name": "Hydrocity Zone",
+  "prefix": "hcz",
+  "label": "Hydrocity",
+  "source": "original Sonic 3",
+  "acts": {
+    "1": {"widthChunks": 112, "heightChunks": 24, "start": [640, -32], "water": -1280},
+    "2": {"widthChunks": 144, "heightChunks": 24, "start": [368, -2092], "water": -1792}
+  },
+  "water": {
+    "1": {"levels": [{"fromLeft": 0, "y": 1280}, {"fromLeft": 2304, "y": 1664}, {"fromLeft": 13568, "y": 1696}], "snap": true, "hold": "bossCameraLock", "holdCentre": 14112, "drawFrom": 2304, "fill": [180, 181, 182, 183]},
+    "2": {"levels": [{"fromLeft": 0, "y": 1792}, {"fromLeft": 15872, "y": 2016}], "top": 1696, "freeze": "transitionLock"}
+  },
+  "actShift": {"x": -13824},
+  "archives": [
+    {"profile": "turbowarp", "acts": [1, 2], "tier": "max"},
+    {"profile": "scratch", "acts": [1], "tier": "site"},
+    {"profile": "scratch", "acts": [2], "tier": "site"},
+    {"profile": "turbowarpHfr", "acts": [1, 2], "tier": "max"},
+    {"profile": "turbowarpHfr43", "acts": [1, 2], "tier": "max"},
+    {"profile": "turbowarpHfr219", "acts": [1, 2], "tier": "max"},
+    {"profile": "scratch", "acts": [1, 2], "tier": "site"},
+    {"profile": "scratch", "acts": [1, 2], "tier": "site", "standalone": true}
+  ],
+  "simulation": {"id": "hcz_simulation", "name": "Hydrocity Simulation"},
+  "backdrop": "Hydrocity backdrop",
+  "catalogs": ["media-catalog.json", "polish-assets.json", "../../assets/player-catalog.json", "../../assets/characters-catalog.json"],
+  "decoded": "reference/hydrocity/decoded"
+}

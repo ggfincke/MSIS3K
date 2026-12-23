@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "description": "tails alone from a fresh act 1 start: no Obj_AIZPlaneIntro (Player_mode 2), so he starts at Sonic_Start_Locations' ($13A0, $41A) past the forced checkpoint w/ the card, then runs right past $1400",
+  "ticks": 400,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "right",
+      "from": 141,
+      "to": 399
+    }
+  ],
+  "expect": {
+    "133": {
+      "mode": "play",
+      "aiz_opening": "0",
+      "s3k_star_post_hit": "1",
+      "player_x": 5024,
+      "s3k_sidekick": "0",
+      "aiz_op_routine": "0",
+      "aiz_op_k_routine": "0",
+      "s3k_char": "1"
+    },
+    "205": {
+      "aiz_resize_routine": 2
+    },
+    "207": {
+      "aiz_resize_routine": 4
+    },
+    "399": {
+      "aiz_opening": "0",
+      "aiz_op_k_routine": "0",
+      "deaths": "0"
+    }
+  }
+}

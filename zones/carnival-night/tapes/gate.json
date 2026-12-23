@@ -1,0 +1,11 @@
+{
+  "finalTapes": ["smoke", "act2-start", "act1-badniks", "act1-bumpers", "act1-balloons", "act1-fans", "act1-barrels", "act1-tubes", "act1-wheel", "act1-cannon", "act1-tour", "act2-tour"],
+  "stepTapes": ["smoke", "act2-start"],
+  "traceSounds": ["S3K SFX"],
+  "traceLocals": ["S3K SFX.s3k_audio_step"],
+  "costWindows": [
+    {"id": "turbowarp", "tape": "smoke"}
+  ],
+  "ignorePattern": ["cnz", "cnz2"],
+  "hfrBlended": ["cnz_tails_[xy]$", "cnz_bg_offset$"]
+}

@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 1,
+  "description": "Place the player at the capsule spawn after the last hit. The arena clamps the player to its right edge until the boss clears. Keep pushing right as the capsule falls and stop against its side without losing rings or a life.",
+  "ticks": 220,
+  "inputs": [
+    {
+      "key": "up",
+      "from": 18,
+      "to": 20
+    },
+    {
+      "key": "left",
+      "from": 24,
+      "to": 26
+    },
+    {
+      "key": "down",
+      "from": 30,
+      "to": 32
+    },
+    {
+      "key": "down",
+      "from": 36,
+      "to": 38
+    },
+    {
+      "key": "down",
+      "from": 42,
+      "to": 44
+    },
+    {
+      "key": "z",
+      "from": 48,
+      "to": 50
+    },
+    {
+      "key": "right",
+      "from": 56,
+      "to": 58
+    },
+    {
+      "key": "z",
+      "from": 64,
+      "to": 66
+    },
+    {
+      "tick": 125,
+      "set": {
+        "player_x": 17760,
+        "player_y": -1717.0529680063,
+        "previous_x": 17760,
+        "previous_y": -1717.0529680063,
+        "camera_x": 17552,
+        "camera_y": -1686.0529680063,
+        "camera_native_x": 17552,
+        "camera_native_y": -1733.0529680063,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": "1",
+        "surface_angle": 0,
+        "obj_standing": "0",
+        "facing": 1,
+        "rings": 3,
+        "rolling": "0",
+        "s3k_collision_plane": 0,
+        "s3k_cam_min_x": 17552,
+        "s3k_cam_max_x": 17552,
+        "s3k_boss_camera_lock": "1",
+        "obj_boss_hp": 0,
+        "obj_boss_started": "1",
+        "obj_boss_defeated": "1",
+        "obj_boss_phase": "5",
+        "icz_arena_row": 3177,
+        "icz_arena_center": 17552,
+        "icz_arena_floor": -1728.0529680063,
+        "icz_arena_safe_x": 17406.794255055738,
+        "icz_arena_final": "1",
+        "icz_arena_ticks": 31,
+        "icz_arena_previous_left": 320,
+        "icz_arena_previous_right": 18368,
+        "icz_arena_camera_x": 17552,
+        "icz_capsule_row": 3178
+      }
+    },
+    {
+      "key": "right",
+      "from": 151,
+      "to": 189
+    }
+  ],
+  "expect": {
+    "125": {
+      "player_x": 17698,
+      "obj_boss_phase": "5",
+      "icz_capsule_row": 3178,
+      "grounded": "1"
+    },
+    "154": {
+      "player_x": 17698,
+      "obj_boss_phase": "5",
+      "rings": 3,
+      "deaths": "0"
+    },
+    "156": {
+      "obj_boss_phase": "6",
+      "icz_capsule_row": 3178,
+      "deaths": "0"
+    },
+    "189": {
+      "player_x": 17717,
+      "grounded": "1",
+      "obj_standing": "0",
+      "rings": 3,
+      "deaths": "0"
+    },
+    "220": {
+      "player_x": 17717,
+      "grounded": "1",
+      "obj_standing": "0",
+      "rings": 3,
+      "deaths": "0"
+    }
+  }
+}

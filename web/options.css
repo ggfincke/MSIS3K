@@ -1,0 +1,58 @@
+/* web/options.css */
+/* share the act selector's frames, category heading and selection colors */
+.op, .credits {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 27cqw minmax(0,1fr);
+  grid-template-rows: auto minmax(0,1fr) 9.5cqw;
+  gap: 2.2cqw;
+  background: var(--checks);
+  font: 2.05cqw/1.12 var(--grid);
+  text-transform: uppercase;
+}
+.op header, .credits header { grid-column: 1/-1; }
+.op nav, .op .op-rows, .credits pre { padding: .7cqw; min-height: 0; }
+.op nav { display: flex; flex-direction: column; margin-left: 2.5cqw; }
+.op button, .credits button {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  text-align: left;
+}
+.op nav button, .credits button { padding-inline: .85cqw; min-height: 4.05cqw; }
+.op nav .op-back { margin-top: auto; color: var(--cyan); }
+.op .op-rows, .credits pre {
+  margin-right: 2.5cqw;
+  overflow: auto;
+  scrollbar-color: var(--cyan) var(--navy);
+  overscroll-behavior: contain;
+}
+.op-row { display: flex; min-height: 4.34cqw; padding: 0 1cqw; }
+.op-row .op-label { flex: 1; }
+.op-row .op-value { width: 20cqw; overflow-wrap: anywhere; text-align: center; color: var(--cyan); }
+.op-row .op-value:last-child { margin-inline: 4cqw; }
+.op-row .op-arrow { text-align: center; width: 4cqw; font-size: 3cqw; }
+.op nav .picked { color: var(--gold); background: var(--blue); }
+.op .op-row.picked { background: var(--gold); color: var(--ink); }
+.op .picked .op-value { color: inherit; }
+.op button:hover, .credits button:hover { cursor: pointer; }
+.op .op-rows { scroll-snap-type: y mandatory; padding-block: 0; }
+.op .op-row { min-height: calc(100% / 7); scroll-snap-align: start; }
+.op footer {
+  grid-column: 1/-1;
+  font-size: 1.67cqw;
+  text-align: center;
+  white-space: pre;
+  color: var(--cyan);
+  background: var(--ink);
+  border-top: .25cqw solid var(--blue);
+}
+.op footer p { display: grid; place-items: center; height: 5.4cqw; font: 600 1.78cqw/1.16 Arial,sans-serif; text-transform: none; white-space: normal; color: white; margin: 0 2cqw; }
+.credits { grid-template-columns: 1fr; grid-template-rows: auto minmax(0,1fr) 6.5cqw; }
+.credits pre { margin: 0 2.5cqw; padding: 2cqw; font: 500 1.78cqw/1.5 monospace; text-transform: none; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.credits footer button { padding: 0; }
+.op footer kbd { font: inherit; color: white; }

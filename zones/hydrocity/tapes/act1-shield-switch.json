@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1 and drop sonic (25 rings) into the big shaker arena as act1-boss-skip does, give him a bubble shield at 301 (obj_shield 7, as its monitor would), then stand in for a homing arrival on the boss's last hit point (273): the defeat, the sign and the results run, and at 1579 the seamless switch to act 2 (s3k_act 2) keeps the shield, since HCZ1BGE_DoTransition only shifts the live objects and writes none of the player's status; the current sinks him into act 2's water with the shield still up (in water at 1877), and right from 2049 runs him to the first breakable wall. Re-timed for S3K's timing: the act clear 64 ticks after the defeat (180 before) moved every input after it 116 ticks earlier, and the sign's 120-tick wait (S3's 128) those past the drop 8 more. End: mode play in act 2, obj_shield 7, deaths 0, player (405, -2101)",
+  "ticks": 2277,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 73, "set": {"player_x": 14100, "player_y": -1640, "checkpoint_x": 14100, "checkpoint_y": -1640, "vx": 0, "vy": 0, "rings": 25}},
+    {"tick": 273, "set": {"obj_boss_hp": 1, "hit_request": 388}},
+    {"tick": 301, "set": {"obj_shield": 7}},
+    {"key": "right", "from": 2049, "to": 2249}
+  ],
+  "expect": {
+    "301": {"obj_shield": 7},
+    "1579": {"s3k_act": "2", "obj_shield": 7},
+    "1877": {"in_water": "true", "obj_shield": 7},
+    "2277": {"mode": "play", "s3k_act": "2", "obj_shield": 7, "deaths": "0", "player_x": 405, "player_y": -2101}
+  }
+}

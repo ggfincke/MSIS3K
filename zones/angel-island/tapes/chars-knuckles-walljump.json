@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "ticks": 260,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "aiz_opening_skip": 1,
+        "s3k_character": 3
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 135,
+      "set": {
+        "player_x": 7960,
+        "player_y": -677,
+        "camera_x": 7960,
+        "camera_y": -622,
+        "camera_native_x": 7960,
+        "camera_native_y": -661,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0
+      }
+    },
+    {
+      "key": "z",
+      "from": 145,
+      "to": 150
+    },
+    {
+      "key": "z",
+      "from": 155,
+      "to": 171
+    },
+    {
+      "key": "down",
+      "from": 181,
+      "to": 195
+    },
+    {
+      "key": "z",
+      "from": 205,
+      "to": 207
+    }
+  ],
+  "expect": {
+    "163": {
+      "s3k_char_state": "4"
+    },
+    "205": {
+      "s3k_char_state": "0",
+      "vx": -4,
+      "vy": 3.5,
+      "facing": -1
+    }
+  }
+}

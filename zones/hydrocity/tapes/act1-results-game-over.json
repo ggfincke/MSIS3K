@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "description": "the results must not run on under GAME OVER (runtime audit R10): act1-boss-skip to the results hold (s3k_transition_lock 1 at 629), a 3:36 clock set at 601 so the time bonus is the table minimum, then at 641 the last life and no air, so sonic drowns under the results and GAME OVER follows (s3k_over 1 at 765) w/ no key pressed. The results state and its tick count stand still while he is dead: score stays 1000 and the act stays 1 (1001, 1201), where before the fix the tally paid out (score 1100 at 989) and the act switch loaded act 2 under the panel (1080). End: mode title, act 1, score 1000",
+  "ticks": 1299,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 73, "set": {"player_x": 14100, "player_y": -1640, "checkpoint_x": 14100, "checkpoint_y": -1640, "vx": 0, "vy": 0, "rings": 25}},
+    {"tick": 273, "set": {"obj_boss_hp": 1, "hit_request": 388}},
+    {"tick": 601, "set": {"s3k_timer_ticks": 13000, "rings": 0}},
+    {"tick": 641, "set": {"lives": 1, "s3k_air_left": 0, "s3k_air_second": 0}}
+  ],
+  "expect": {
+    "629": {"s3k_transition_lock": "1", "s3k_transition_state": "2", "score": 1000},
+    "765": {"s3k_over": "1", "s3k_dead": "2", "lives": "0"},
+    "1001": {"score": 1000, "s3k_act": 1, "s3k_transition_state": "2", "s3k_over": "1"},
+    "1201": {"score": 1000, "s3k_act": 1, "s3k_transition_state": "2"},
+    "1299": {"mode": "title", "s3k_act": 1, "score": 1000}
+  }
+}

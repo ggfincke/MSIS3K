@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "description": "MGZ2_QuakeEvent site 2 (X-flipped robotnik) & MGZ2_ChunkEvent site 2: request act 2, confirm, teleport at tick 39 to (12950, -560) right of the site; left from 99 enters the rectangle at tick 147 (mgz_quake 2: camera min x 12288 = cx($2F60), min y -592 = cy($1E0)); the site's lock needs the camera west of knuckles' subtype $10 wall at (12448, 616) and trigger 9's pillars at x 12320 & 12384, which SolidObject's side test keeps sonic from passing (the pre-6f build let a jump slip him through), so a teleport at 205 puts him at (12260, -640) past them and the camera reaches the bound at 206: the screen locks (max x = min x 12288), the shake starts and mgz_drill_request 2 brings the flipped robotnik at ($2FA0, $2D0); it leaves at tick 626 (mgz_drill_done 1) and min x eases back to 320 by tick 936 (Child6_DecLevX); max x stays 12288 (QuakeEvent2Cont needs sonic above y $100, which this tape skips). A teleport at 999 to (14120, -760) right of chunk site 2 and left 1039-1059 start the chunk event at tick 1056 (mgz_chunk 2): 23 steps every 7 ticks rewrite chunks 177 & 234 (the act2_chunk_tiles & mgz2_chunk_art hashes change each step); the tick after the last (1211) frees max x (16064) and idles the event (mgz_chunk 5); the shake stays on, as in the original, until a trigger platform ends it. End state: mode play, deaths 0, mgz_drill_done 1, mgz_quake 5, min x 320, max x 16064, sonic grounded at (14027, -777.1). Re-pinned for the routine tables (R66: a routine first runs the tick after it is set, so each Obj_Wait lasts its N + 1 ticks): the robotnik leaves at tick 630, 4 ticks later, and min x is back at 320 by tick 940.",
+  "ticks": 1350,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 39,
+      "set": {
+        "player_x": 12950,
+        "player_y": -560,
+        "previous_x": 12950,
+        "previous_y": -560,
+        "camera_x": 12950,
+        "camera_y": -505,
+        "camera_native_x": 12950,
+        "camera_native_y": -576,
+        "s3k_camera_follow_y": -505,
+        "vx": 0,
+        "vy": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "key": "left",
+      "from": 99,
+      "to": 299
+    },
+    {
+      "tick": 205,
+      "set": {
+        "player_x": 12260,
+        "player_y": -640,
+        "previous_x": 12260,
+        "previous_y": -640
+      }
+    },
+    {
+      "tick": 999,
+      "set": {
+        "player_x": 14120,
+        "player_y": -760,
+        "previous_x": 14120,
+        "previous_y": -760,
+        "camera_x": 14120,
+        "camera_y": -705,
+        "camera_native_x": 12288,
+        "camera_native_y": -592,
+        "s3k_camera_follow_y": -705,
+        "vx": 0,
+        "vy": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "key": "left",
+      "from": 1039,
+      "to": 1059
+    }
+  ],
+  "expect": {
+    "147": {
+      "mgz_quake": "2",
+      "s3k_cam_min_x": 12288,
+      "s3k_cam_min_y": -592
+    },
+    "207": {
+      "mgz_quake_shake": "1",
+      "mgz_drill_request": "2",
+      "s3k_cam_max_x": 12288
+    },
+    "631": {
+      "mgz_drill_done": "1",
+      "mgz_drill_request": "0"
+    },
+    "941": {
+      "s3k_cam_min_x": 320
+    },
+    "1057": {
+      "mgz_chunk": "2"
+    },
+    "1349": {
+      "mode": "play",
+      "s3k_act": 2,
+      "deaths": "0",
+      "mgz_drill_done": "1",
+      "mgz_quake": "5",
+      "mgz_chunk": "5",
+      "mgz_quake_shake": "1",
+      "s3k_cam_min_x": 320,
+      "s3k_cam_max_x": 16064,
+      "player_x": 14027,
+      "player_y": -777.0529680063,
+      "grounded": "1",
+      "stage_ticks": 1334
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "description": "request act 2, confirm, then drop sonic onto the first snake-block group (native $1AD0,$5B8) while its lead block holds at the top-right corner; he rides it left along the top side and down the left side",
+  "ticks": 773,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 233, "set": {"player_x": 6928, "player_y": -1350, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}}
+  ],
+  "expect": {
+    "13": {"mode": "play", "s3k_act": 2},
+    "247": {"obj_standing": 1105, "grounded": "1", "player_x": 6928, "player_y": -1373},
+    "401": {"obj_standing": 1105, "player_x": 6898, "player_y": -1373},
+    "601": {"obj_standing": 1105, "player_x": 6800, "player_y": -1373},
+    "701": {"obj_standing": 1105, "player_x": 6800, "player_y": -1469},
+    "773": {"mode": "play", "s3k_act": 2, "deaths": "0", "obj_standing": 1105, "player_x": 6800, "player_y": -1501, "grounded": "1", "stage_ticks": 758}
+  }
+}

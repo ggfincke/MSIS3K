@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "description": "act 2's lifted kill line must not reach an act 1 start in the same session (runtime audit R1): act2-boss's opening to the end boss's floor hit at 719, which lifts the kill line (mgz_boss2_kill_lifted 1), then the pause QUIT (enter 771, down three times, z 811) and START (z 831) into act 1. The stage start clears the flag after the load set act 1's own line, so sonic stands at act 1's start w/ no death; before the fix the reset wrote act 2's saved line over it and he died at 834, 979 and 1124 to GAME OVER at 1208. End: mode play, act 1, deaths 0, lives 3",
+  "ticks": 1299,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 39, "set": {"player_x": 15100, "player_y": -1700, "previous_x": 15100, "previous_y": -1700, "camera_x": 15100, "camera_y": -1645, "camera_native_x": 15100, "camera_native_y": -1716, "s3k_camera_follow_y": -1645, "vx": 0, "vy": 0, "grounded": 0}},
+    {"key": "right", "from": 101, "to": 199},
+    {"key": "left", "from": 205, "to": 259},
+    {"key": "right", "from": 393, "to": 395},
+    {"key": "z", "from": 423, "to": 451},
+    {"key": "z", "from": 457, "to": 461},
+    {"key": "right", "from": 713, "to": 761},
+    {"key": "enter", "from": 771, "to": 775},
+    {"key": "down", "from": 781, "to": 785},
+    {"key": "down", "from": 791, "to": 795},
+    {"key": "down", "from": 801, "to": 805},
+    {"key": "z", "from": 811, "to": 815},
+    {"key": "z", "from": 831, "to": 835}
+  ],
+  "expect": {
+    "719": {"mgz_boss2_kill_lifted": "1", "s3k_act": 2},
+    "829": {"mode": "title"},
+    "833": {"mode": "play", "s3k_act": 1, "mgz_boss2_kill_lifted": "0", "deaths": "0"},
+    "1299": {"mode": "play", "s3k_act": 1, "deaths": "0", "lives": "3", "s3k_over": "0", "s3k_dead": "0"}
+  }
+}

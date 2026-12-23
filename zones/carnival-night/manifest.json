@@ -1,0 +1,23 @@
+{
+  "id": "carnival-night",
+  "name": "Carnival Night Zone",
+  "prefix": "cnz",
+  "label": "Carnival Night",
+  "source": "original Sonic 3",
+  "acts": {
+    "1": {"widthChunks": 112, "heightChunks": 25, "start": [24, -1536], "water": null},
+    "2": {"widthChunks": 152, "heightChunks": 25, "start": [704, -1712], "water": -2704}
+  },
+  "water": {
+    "2": {"levels": [], "top": 848}
+  },
+  "actShift": {"x": -12288, "y": -512},
+  "archives": [
+    {"profile": "turbowarp", "acts": [1, 2], "tier": "max"},
+    {"profile": "turbowarpHfr", "acts": [1, 2], "tier": "max"}
+  ],
+  "simulation": {"id": "cnz_simulation", "name": "Carnival Night Simulation"},
+  "backdrop": "Carnival Night backdrop",
+  "catalogs": ["media-catalog.json.gz", "polish-assets.json", "../../assets/player-catalog.json", "../../assets/characters-catalog.json"],
+  "decoded": "reference/carnival-night/decoded"
+}

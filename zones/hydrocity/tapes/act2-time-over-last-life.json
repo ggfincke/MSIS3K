@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "description": "request act 2, start, set lives 1 at 29 and s3k_timer_ticks 35900 at 39 while sonic stands at the act's start: the clock reaches 9:59:59f (35999) at 137 and kills him (s3k_time_over 1, deaths 1, s3k_dead 1, s3k_death_cause time); he falls off the view's bottom at 220 w/ the last life (lives 0, s3k_dead 2), so the panel is GAME OVER, not TIME OVER (s3k_over 1, s3k_music_once_name game-over) and the clock stays at 35999; s3k_time_over reads 1 from the kill until the last life clears it at 220 (the stopped clock cannot re-raise it under the panel); the z at 299 (s3k_over_ticks 80, after the 23-tick slide) ends the panel: mode title, s3k_over 0, s3k_dead 0; START at 339 begins a new game in act 1: lives 3, deaths 0, s3k_time_over 0, the clock at 0. End: mode play in act 1, lives 3, deaths 0, rings 0, player (640, -706.0) falling down the opening shaft, s3k_timer_ticks 78, stage_ticks 78",
+  "ticks": 420,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 29, "set": {"lives": 1}},
+    {"tick": 39, "set": {"s3k_timer_ticks": 35900}},
+    {"key": "z", "from": 299, "to": 303},
+    {"key": "z", "from": 339, "to": 343}
+  ],
+  "expect": {
+    "137": {"s3k_timer_ticks": 35999, "s3k_time_over": "1", "deaths": 1, "s3k_dead": "1", "s3k_death_cause": "time", "s3k_act": 2},
+    "221": {"lives": "0", "s3k_dead": "2", "s3k_time_over": "0", "s3k_over": "1", "s3k_music_once_name": "game-over", "s3k_timer_ticks": 35999},
+    "299": {"mode": "title", "s3k_over": "0", "s3k_dead": "0", "s3k_over_ticks": 80},
+    "339": {"mode": "play", "s3k_act": 1, "lives": "3", "deaths": "0", "s3k_time_over": "0"},
+    "419": {"mode": "play", "s3k_act": 1, "lives": "3", "deaths": "0", "rings": "0", "player_x": 640, "player_y": -705.96875, "s3k_timer_ticks": 78, "stage_ticks": 78}
+  }
+}

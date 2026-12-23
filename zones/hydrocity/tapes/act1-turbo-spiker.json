@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1 and at 61 drop sonic (5 rings) at x 10215 on the floor right of the act's first patrolling Turbo Spiker (row 260, placed at (10112, -2160)): Set_VelocityXTrackSonic starts it walking toward him (vx 0.5, facing right, loc_87BEC); at 77, with him 95.5 px in front of it (loc_87C48's |dx| < $60 in front only), it stops for 16 ticks, turned around (loc_87C72/loc_87C8E), then flees left at 2 px from 93 instead of charging him; sonic, unhurt, boosts left from 121 and catches it at 136 (obj_enemy_defeats 1, score 100), where it has fled to x 10033.5. End: mode play in act 1, deaths 0, rings 5, score 100",
+  "ticks": 201,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 61, "set": {"player_x": 10215, "player_y": -2120, "camera_x": 10215, "camera_y": -2088, "camera_native_x": 10215, "camera_native_y": -2136, "checkpoint_x": 10215, "checkpoint_y": -2120, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rings": 5, "facing": 1}},
+    {"key": "left", "from": 121, "to": 201},
+    {"key": "x", "from": 121, "to": 161}
+  ],
+  "expect": {
+    "75": {"rings": 5, "hurt_active": "0", "obj_enemy_defeats": "0"},
+    "121": {"rings": 5, "hurt_active": "0", "obj_enemy_defeats": "0", "player_x": 10206.357718769097},
+    "135": {"obj_enemy_defeats": "0", "score": "0"},
+    "137": {"obj_enemy_defeats": 1, "score": 100, "player_x": 10037.431211334739},
+    "201": {"mode": "play", "s3k_act": 1, "deaths": "0", "rings": 5, "score": 100, "obj_enemy_defeats": 1}
+  }
+}

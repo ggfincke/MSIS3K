@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "description": "Sonic-alone silent T+1 grab during the title card; real carried collision lands125 and releases126, then departure and pre-post death/restart. Measured on290911dfe6db; port body radii account for later landing than ROM107, without global geometry changes.",
+  "ticks": 1450,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 1
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 950,
+      "set": {
+        "player_y": -3400,
+        "previous_y": -3400,
+        "vy": 0,
+        "kill_y": -3328
+      }
+    }
+  ],
+  "expect": {
+    "30": {
+      "cnz_tails": "2",
+      "cnz_tails_carry": "1",
+      "obj_boss_controlled": "1",
+      "s3k_sidekick": "0"
+    },
+    "124": {
+      "grounded": "0",
+      "cnz_tails_carry": "1",
+      "cnz_tails_contact": "0",
+      "obj_player_pose": "cnzCarried"
+    },
+    "125": {
+      "cnz_tails": "2",
+      "cnz_tails_carry": "1",
+      "obj_boss_controlled": "1",
+      "s3k_sidekick": "0",
+      "grounded": "1",
+      "cnz_tails_contact": "1",
+      "player_y": -1749
+    },
+    "126": {
+      "cnz_tails_carry": "0",
+      "obj_boss_controlled": "0",
+      "grounded": "1",
+      "s3k_jumping": "0",
+      "cnz_tails_contact": "1",
+      "vy": "1",
+      "obj_player_pose": ""
+    },
+    "900": {
+      "cnz_tails_carry": "0",
+      "obj_boss_controlled": "0",
+      "cnz_tails": "0",
+      "s3k_star_post_hit": "0"
+    },
+    "951": {
+      "deaths": 1,
+      "s3k_dead": "1"
+    },
+    "1090": {
+      "cnz_tails": "2",
+      "cnz_tails_carry": "1",
+      "obj_boss_controlled": "1",
+      "s3k_sidekick": "0"
+    },
+    "1449": {
+      "cnz_tails_carry": "0",
+      "obj_boss_controlled": "0",
+      "deaths": 1
+    }
+  }
+}

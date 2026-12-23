@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "ticks": 340,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "aiz_opening_skip": 1,
+        "s3k_character": 3
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "z",
+      "from": 141,
+      "to": 145
+    },
+    {
+      "key": "z",
+      "from": 151,
+      "to": 301
+    }
+  ],
+  "expect": {
+    "235": {
+      "s3k_char_state": "3",
+      "grounded": "1"
+    },
+    "279": {
+      "s3k_char_state": "0",
+      "player_pose": "getup"
+    }
+  }
+}

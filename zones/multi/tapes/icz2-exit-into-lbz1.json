@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "description": "Use the IceCap objects-exit snow-pile setup with the results flag clear, then arm it and walk right carrying 63,547 points. By tick 189 the player is in the Launch Base Act 1 launch hold with the same score, six lives and both emeralds.",
+  "ticks": 190,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 1, "s3k_act_request": 2, "s3k_zone_index": 5}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 150, "set": {"player_x": 18430, "player_y": -1734, "previous_x": 18430, "previous_y": -1734, "camera_x": 18430, "camera_y": -1734, "camera_native_x": 18430, "camera_native_y": -1750, "s3k_camera_follow_y": -1734, "checkpoint_x": 18430, "checkpoint_y": -1734, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "obj_standing": 0, "hurt_active": 0, "invulnerable_ticks": 0, "camera_lead": 0, "camera_shown_lead": 0, "camera_fall_lead": 0, "icz_entry_phase": 0, "icz_outro_ready": 0}},
+    {"tick": 166, "set": {"player_x": 18430, "player_y": -1734, "previous_x": 18430, "previous_y": -1734, "camera_x": 18430, "camera_y": -1734, "camera_native_x": 18430, "camera_native_y": -1750, "s3k_camera_follow_y": -1734, "checkpoint_x": 18430, "checkpoint_y": -1734, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "obj_standing": 0, "hurt_active": 0, "invulnerable_ticks": 0, "camera_lead": 0, "camera_shown_lead": 0, "camera_fall_lead": 0, "icz_entry_phase": 0, "icz_outro_ready": 1}},
+    {"tick": 166, "set": {"lives": 6, "score": 63547, "s3k_next_life": 100000, "s3k_emeralds": 5, "s3k_emerald_count": 2, "rings": 14, "s3k_zone_emerald": 1}},
+    {"key": "right", "from": 167, "to": 186}
+  ],
+  "expect": {
+    "161": {"mode": "play", "s3k_zone_index": 5, "s3k_act_shown": 2, "icz_outro_ready": 0},
+    "176": {"mode": "play", "s3k_zone_index": 5, "s3k_act_shown": 2, "icz_outro_ready": 1, "rings": 14, "s3k_code": "", "lives": 6, "score": 63547, "s3k_next_life": 100000, "s3k_emeralds": 5, "s3k_emerald_count": 2},
+    "189": {"mode": "play", "s3k_zone_index": 6, "s3k_act": 1, "lbz_intro": "1", "player_x": 176, "rings": "0", "deaths": "0", "s3k_zone_emerald": 0, "s3k_code": "", "lives": 6, "score": 63547, "s3k_next_life": 100000, "s3k_emeralds": 5, "s3k_emerald_count": 2}
+  }
+}

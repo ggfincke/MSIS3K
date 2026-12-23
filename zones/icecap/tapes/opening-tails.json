@@ -1,0 +1,156 @@
+{
+  "schemaVersion": 1,
+  "description": "Tails lands in the drift, jumps out after impact, spin dashes through the column and flies up the cave wall.",
+  "ticks": 830,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "right",
+      "from": 26,
+      "to": 392
+    },
+    {
+      "key": "z",
+      "from": 271,
+      "to": 284
+    },
+    {
+      "key": "down",
+      "from": 406,
+      "to": 442
+    },
+    {
+      "key": "z",
+      "from": 409,
+      "to": 410
+    },
+    {
+      "key": "z",
+      "from": 414,
+      "to": 415
+    },
+    {
+      "key": "z",
+      "from": 419,
+      "to": 420
+    },
+    {
+      "key": "z",
+      "from": 424,
+      "to": 425
+    },
+    {
+      "key": "right",
+      "from": 444,
+      "to": 829
+    },
+    {
+      "key": "z",
+      "from": 548,
+      "to": 560
+    },
+    {
+      "key": "z",
+      "from": 570,
+      "to": 579
+    },
+    {
+      "key": "z",
+      "from": 590,
+      "to": 600
+    },
+    {
+      "key": "z",
+      "from": 612,
+      "to": 620
+    },
+    {
+      "key": "z",
+      "from": 637,
+      "to": 643
+    },
+    {
+      "key": "z",
+      "from": 662,
+      "to": 670
+    },
+    {
+      "key": "z",
+      "from": 690,
+      "to": 700
+    },
+    {
+      "key": "z",
+      "from": 710,
+      "to": 720
+    }
+  ],
+  "expect": {
+    "13": {
+      "mode": "play",
+      "s3k_char": "1",
+      "checkpoint_x": 14208,
+      "checkpoint_y": -480,
+      "camera_native_x": 14208,
+      "icz_entry_phase": "4"
+    },
+    "89": {
+      "icz_entry_phase": "6",
+      "s3k_ctrl_locked": "1",
+      "s3k_jumping": "0"
+    },
+    "199": {
+      "icz_entry_phase": "3",
+      "s3k_ctrl_locked": "1",
+      "grounded": "1",
+      "icz_entry_break_ice": "0"
+    },
+    "270": {
+      "icz_entry_phase": "3",
+      "icz_entry_snow_offset": -302,
+      "player_x": 14442.820785731521,
+      "deaths": "0"
+    },
+    "271": {
+      "icz_entry_phase": "0",
+      "s3k_ctrl_locked": "0",
+      "s3k_jumping": "1",
+      "icz_entry_break_ice": "1"
+    },
+    "443": {
+      "player_x": 14672.82,
+      "rolling": "1"
+    },
+    "620": {
+      "s3k_char_state": "1",
+      "deaths": "0"
+    },
+    "720": {
+      "s3k_char_state": "1",
+      "player_x": 15861,
+      "icz_entry_break_ice": "1",
+      "deaths": "0"
+    },
+    "800": {
+      "s3k_char_state": "0",
+      "grounded": "1",
+      "player_x": 16065.382879059654,
+      "deaths": "0"
+    },
+    "830": {
+      "grounded": "1",
+      "player_x": 16101,
+      "deaths": "0"
+    }
+  }
+}

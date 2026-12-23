@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1 from the title, drop in and run right down the opening hill, jump the pit off the ledge (the slope jump at 331, 2 ticks earlier than before the raised 6.875 jump, keeps the old rings) and land partway up the 42-degree hill, where he now keeps climbing w/o the move lock until the boost at 599 carries him up it, jump the first spikes; a jump at 825 and a homing z at 835 destroy the bubbles at (2736, 3488) at tick 838 (obj_enemy_defeats 1; dash trigger 4's sloped top carries him down its curve at 777-785 rather than off a flat end) before its spikes can take his rings. End: mode play, deaths 0, 31 rings (the cpu tails adds his), score 100 (the bubbles kill's chain point), sonic lands on the 42-degree slope past the bubbles at 878 and slides back down it (move_lock 30 from 881), grounded at (2794.0, -3591) moving left at 5.9",
+  "ticks": 900,
+  "inputs": [
+    {"key": "right", "from": 1, "to": 899},
+    {"key": "z", "from": 133, "to": 139},
+    {"key": "z", "from": 331, "to": 337},
+    {"key": "z", "from": 517, "to": 537},
+    {"key": "x", "from": 599, "to": 639},
+    {"key": "z", "from": 699, "to": 719},
+    {"key": "z", "from": 825, "to": 829},
+    {"key": "z", "from": 835, "to": 839}
+  ],
+  "expect": {
+    "133": {"mode": "play", "s3k_act": 1},
+    "573": {"move_lock": "0"},
+    "839": {"obj_enemy_defeats": 1, "score": 100},
+    "879": {"grounded": "1"},
+    "881": {"move_lock": "30"},
+    "899": {"mode": "play", "s3k_act": 1, "deaths": "0", "rings": 31, "score": 100, "player_x": 2794.041004492405, "player_y": -3591, "grounded": "1", "ground_speed": -5.9276241920884996, "stage_ticks": 765}
+  }
+}

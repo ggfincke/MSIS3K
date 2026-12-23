@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "description": "request act 2, confirm, boost through the opening corridor as act2-wall-chase does onto the low block row's top block, against the 1-up monitor at (2543, 1584), then let go and wait: the wall pushes sonic into the monitor, whose solid box pushes him back out (SolidObject_cont) until his centre passes its own and it pushes him out its far side, against the wall behind it, and the wall crushes him there at 1418 (deaths 1, cause crush, at (2562, -1589)); the death sequence launches him and he falls off the view's bottom at 1502 (lives 3 -> 2), and after the 60-tick hold he respawns at 1562 at the star post at (1634, 2028) his run passed, w/ s3k_respawns 1 and the clock back to the post's 180; the tape runs 157 ticks past the respawn, as before the death sequence (1573 -> 1719 ticks, the respawn moving from the kill tick to 144 ticks after it). End: mode play in act 2, lives 2, deaths 1, rings 0, player (1634, -2037) grounded, s3k_timer_ticks 337, stage_ticks 1704",
+  "ticks": 1719,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2}},
+    {"key": "z", "from": 13, "to": 17},
+    {"key": "right", "from": 113, "to": 473},
+    {"key": "x", "from": 123, "to": 203},
+    {"key": "x", "from": 373, "to": 433}
+  ],
+  "expect": {
+    "13": {"mode": "play", "s3k_act": 2},
+    "1419": {"deaths": 1, "s3k_death_cause": "crush", "s3k_dead": "1", "player_x": 2562, "player_y": -1582},
+    "1503": {"lives": 2, "s3k_dead": "2"},
+    "1563": {"s3k_respawns": 1, "s3k_dead": "0", "player_x": 1634, "player_y": -2004.0625, "s3k_timer_ticks": 181},
+    "1719": {"mode": "play", "s3k_act": 2, "lives": 2, "deaths": 1, "rings": "0", "player_x": 1634, "player_y": -2037, "grounded": "1", "s3k_timer_ticks": 337, "stage_ticks": 1704}
+  }
+}

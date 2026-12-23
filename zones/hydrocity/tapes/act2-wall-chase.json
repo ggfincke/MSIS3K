@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "description": "request act 2, confirm, boost through the opening corridor (sonic3k.asm's layout has no breakable walls there) and up the stairs past $680 (the wall starts), past the star post at (1634, 2028) and onto the low block row's top block against the 1-up monitor at (2543, 1584) (S3K's in place of S3's left-facing spring); left (447-495) and right (495-615) run him back west and into the block row's left edge, which drops him into the shaft at 548; left & right take him off the low block row into the floor pocket, where an air boost from 721 carries him over the spikes at (2552, 2035) to the right steps, 10 ticks behind the S3 route from there on; up the right steps to the top exit beyond $C10; wait there until the wall stops at offset -$600 (timed shake + crash), then boost right until camera left reaches $C00 and wall mode ends (1739, s3k_wall_offset -1536.125); holding right on, he lands on the 48-degree ramp near x 3673 at 1816 too slow to climb it, slides back under the move lock (move_lock 30 at 1821), runs up it again and slides back a second time. Re-routed for the S3K placements, so the tape runs 10 ticks longer. End: mode play, deaths 0, 3 rings, sonic grounded at (3531.9, -1653) moving left at 5.6, s3k_wall_mode 0",
+  "ticks": 1983,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2}},
+    {"key": "z", "from": 13, "to": 17},
+    {"key": "right", "from": 113, "to": 441},
+    {"key": "x", "from": 123, "to": 203},
+    {"key": "x", "from": 373, "to": 433},
+    {"key": "left", "from": 447, "to": 495},
+    {"key": "right", "from": 495, "to": 615},
+    {"key": "left", "from": 615, "to": 693},
+    {"key": "right", "from": 693, "to": 1017},
+    {"key": "x", "from": 721, "to": 839},
+    {"key": "x", "from": 983, "to": 1013},
+    {"key": "right", "from": 1723, "to": 1983},
+    {"key": "x", "from": 1723, "to": 1783}
+  ],
+  "expect": {
+    "13": {"mode": "play", "s3k_act": 2, "s3k_wall_mode": 1},
+    "1740": {"s3k_wall_mode": "0", "s3k_wall_offset": -1536.125},
+    "1817": {"grounded": "1", "player_x": 3672.8495376206},
+    "1821": {"move_lock": "30"},
+    "1983": {"mode": "play", "s3k_act": 2, "deaths": "0", "rings": 3, "player_x": 3531.8953930828684, "player_y": -1653, "grounded": "1", "vx": -5.550464943048149, "s3k_wall_mode": "0", "stage_ticks": 1968}
+  }
+}

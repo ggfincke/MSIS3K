@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "description": "The 640-wide view stays in Act 1 one pixel before the aligned map threshold. At the threshold, physical Act 2 loads while displayed Act 1 and the previous checkpoint stay live.",
+  "ticks": 125,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 1
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 95,
+      "set": {
+        "player_x": 27070,
+        "player_y": -748,
+        "previous_x": 27070,
+        "previous_y": -748,
+        "vx": 0,
+        "vy": 0,
+        "camera_x": 27070,
+        "camera_native_x": 27070,
+        "camera_y": -693,
+        "camera_native_y": -693,
+        "s3k_camera_follow_y": -693
+      }
+    },
+    {
+      "tick": 99,
+      "set": {
+        "player_x": 27071,
+        "player_y": -748,
+        "previous_x": 27071,
+        "previous_y": -748,
+        "vx": 0,
+        "vy": 0,
+        "camera_x": 27071,
+        "camera_native_x": 27071,
+        "camera_y": -693,
+        "camera_native_y": -693,
+        "s3k_camera_follow_y": -693
+      }
+    },
+    {
+      "tick": 101,
+      "set": {
+        "player_x": 27072,
+        "player_y": -748,
+        "previous_x": 27072,
+        "previous_y": -748,
+        "vx": 0,
+        "vy": 0,
+        "camera_x": 27072,
+        "camera_native_x": 27072,
+        "camera_y": -693,
+        "camera_native_y": -693,
+        "s3k_camera_follow_y": -693
+      }
+    }
+  ],
+  "expect": {
+    "99": {
+      "s3k_act": 1,
+      "s3k_act_shown": 1,
+      "camera_native_x": 27071
+    },
+    "101": {
+      "s3k_act": "2",
+      "s3k_act_shown": 1,
+      "camera_native_x": 320,
+      "s3k_saved_act": 1,
+      "s3k_water_y": -2776,
+      "icz_entry_phase": "0"
+    }
+  }
+}

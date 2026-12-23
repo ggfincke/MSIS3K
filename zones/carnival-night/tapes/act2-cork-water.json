@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "description": "act 2 by request, then a teleport over Obj_CNZWaterLevelCorkFloor's floor at ($1A60, $498) falling curled: the landing breaks it (Obj_CorkFloor subtype 1, sfx_Collapse) at 146 and, its water flag set and _unkFAA2 (cnz_water_cork) clear, the target goes to -2392 ($958); the line rises 1 px a tick from -2704 ($A90) and rests at -2392 312 ticks later (458)",
+  "ticks": 600,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 140,
+      "set": {
+        "player_x": 6752,
+        "player_y": -1176,
+        "previous_x": 6752,
+        "previous_y": -1176,
+        "camera_x": 6752,
+        "camera_y": -1145,
+        "camera_native_x": 6752,
+        "camera_native_y": -1192,
+        "vx": 0,
+        "vy": -3,
+        "ground_speed": 0,
+        "grounded": 0,
+        "kill_y": -100000,
+        "s3k_cam_min_y": -100000,
+        "rolling": 1
+      }
+    }
+  ],
+  "expect": {
+    "147": {
+      "cnz_water_cork": "1",
+      "s3k_water_target": -2392
+    },
+    "301": {
+      "s3k_water_y": -2549
+    },
+    "457": {
+      "s3k_water_y": -2393
+    },
+    "459": {
+      "s3k_water_y": -2392
+    },
+    "599": {
+      "deaths": "0",
+      "grounded": "1",
+      "mode": "play",
+      "player_x": 6752,
+      "player_y": -1461,
+      "s3k_water_y": -2392
+    }
+  }
+}

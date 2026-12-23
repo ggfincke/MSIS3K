@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "description": "Enter the first gate at a known even frame. Probe the harmless outer beam and its damaging origin. At the bottom of travel the floor raises Sonic above the hitbox. Check the gap and contact on the next pulse.",
+  "ticks": 279,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 1}},
+    {"key": "down", "from": 11, "to": 13},
+    {"key": "down", "from": 15, "to": 17},
+    {"key": "z", "from": 19, "to": 21},
+    {"key": "right", "from": 27, "to": 29},
+    {"key": "z", "from": 33, "to": 35},
+    {"tick": 201, "set": {"player_x": 8300, "player_y": -334, "previous_x": 8300, "previous_y": -334, "camera_x": 8300, "camera_y": -334, "camera_native_x": 8300, "camera_native_y": -334, "s3k_camera_follow_y": -334, "vx": 0, "vy": 0, "ground_speed": 0, "stage_ticks": 199, "obj_shield": 0, "grounded": 0, "obj_standing": 0, "rolling": 0, "invulnerable_ticks": 0, "hurt_active": 0, "rings": 20}},
+    {"tick": 202, "set": {"player_x": 8276, "player_y": -338, "previous_x": 8276, "previous_y": -338, "camera_x": 8276, "camera_y": -338, "camera_native_x": 8276, "camera_native_y": -338, "s3k_camera_follow_y": -338, "vx": 0, "vy": 0, "ground_speed": 0, "obj_shield": 0, "grounded": 0, "obj_standing": 0, "rolling": 0, "invulnerable_ticks": 0, "hurt_active": 0, "rings": 20}},
+    {"tick": 216, "set": {"player_x": 8276, "player_y": -394, "previous_x": 8276, "previous_y": -394, "camera_x": 8276, "camera_y": -394, "camera_native_x": 8276, "camera_native_y": -394, "s3k_camera_follow_y": -394, "vx": 0, "vy": 0, "ground_speed": 0, "obj_shield": 0, "grounded": 0, "obj_standing": 0, "rolling": 0, "invulnerable_ticks": 0, "hurt_active": 0, "rings": 20}},
+    {"tick": 217, "set": {"player_x": 8276, "player_y": -394, "previous_x": 8276, "previous_y": -394, "camera_x": 8276, "camera_y": -394, "camera_native_x": 8276, "camera_native_y": -394, "s3k_camera_follow_y": -394, "vx": 0, "vy": 0, "ground_speed": 0, "obj_shield": 0, "grounded": 0, "obj_standing": 0, "rolling": 0, "invulnerable_ticks": 0, "hurt_active": 0, "rings": 20}},
+    {"tick": 274, "set": {"player_x": 8276, "player_y": -334, "previous_x": 8276, "previous_y": -334, "camera_x": 8276, "camera_y": -334, "camera_native_x": 8276, "camera_native_y": -334, "s3k_camera_follow_y": -334, "vx": 0, "vy": 0, "ground_speed": 0, "obj_shield": 0, "grounded": 0, "obj_standing": 0, "rolling": 0, "invulnerable_ticks": 0, "hurt_active": 0, "rings": 20}}
+  ],
+  "expect": {
+    "201": {"s3k_act": 2, "stage_ticks": 200, "hurt_active": 0, "rings": 20},
+    "202": {"hurt_active": "1", "damage_source_x": 8276, "rings": "0"},
+    "216": {"grounded": "1", "player_y": -373},
+    "217": {"stage_ticks": 216, "hurt_active": 0, "rings": 20},
+    "273": {"hurt_active": 0, "rings": 20},
+    "274": {"stage_ticks": 273, "hurt_active": "1", "damage_source_x": 8276, "rings": "0", "deaths": "0"}
+  }
+}

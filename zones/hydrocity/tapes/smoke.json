@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "description": "start from the title, run right through the opening with periodic jumps and one boost",
+  "ticks": 773,
+  "inputs": [
+    {"key": "right", "from": 1, "to": 773},
+    {"key": "z", "from": 133, "to": 139},
+    {"key": "z", "from": 293, "to": 299},
+    {"key": "z", "from": 473, "to": 479},
+    {"key": "x", "from": 573, "to": 633}
+  ],
+  "expect": {
+    "133": {"mode": "play", "s3k_act": 1},
+    "265": {"grounded": "1", "player_pose": "push"},
+    "317": {"player_pose": "bar"},
+    "535": {"player_pose": "bar", "player_x": 1900, "player_y": -1425},
+    "773": {"mode": "play", "s3k_act": 1, "deaths": "0", "rings": "0", "player_x": 1900, "player_y": -1425, "player_pose": "bar", "stage_ticks": 639}
+  }
+}

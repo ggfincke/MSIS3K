@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "description": "tails (mode 2) jumps at 141 and starts flight at 171, flaps on taps every 20 ticks 181-621 (right held 301-361), tires once the 480-tick timer runs out at 651, a tap at 671 cannot flap, glides down tired and lands",
+  "ticks": 1001,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "aiz_opening_skip": 1,
+        "s3k_character": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "z",
+      "from": 141,
+      "to": 145
+    },
+    {
+      "key": "z",
+      "from": 171,
+      "to": 173
+    },
+    {
+      "key": "z",
+      "from": 181,
+      "to": 183
+    },
+    {
+      "key": "z",
+      "from": 201,
+      "to": 203
+    },
+    {
+      "key": "z",
+      "from": 221,
+      "to": 223
+    },
+    {
+      "key": "z",
+      "from": 241,
+      "to": 243
+    },
+    {
+      "key": "z",
+      "from": 261,
+      "to": 263
+    },
+    {
+      "key": "z",
+      "from": 281,
+      "to": 283
+    },
+    {
+      "key": "z",
+      "from": 301,
+      "to": 303
+    },
+    {
+      "key": "z",
+      "from": 321,
+      "to": 323
+    },
+    {
+      "key": "z",
+      "from": 341,
+      "to": 343
+    },
+    {
+      "key": "z",
+      "from": 361,
+      "to": 363
+    },
+    {
+      "key": "z",
+      "from": 381,
+      "to": 383
+    },
+    {
+      "key": "z",
+      "from": 401,
+      "to": 403
+    },
+    {
+      "key": "z",
+      "from": 421,
+      "to": 423
+    },
+    {
+      "key": "z",
+      "from": 441,
+      "to": 443
+    },
+    {
+      "key": "z",
+      "from": 461,
+      "to": 463
+    },
+    {
+      "key": "z",
+      "from": 481,
+      "to": 483
+    },
+    {
+      "key": "z",
+      "from": 501,
+      "to": 503
+    },
+    {
+      "key": "z",
+      "from": 521,
+      "to": 523
+    },
+    {
+      "key": "z",
+      "from": 541,
+      "to": 543
+    },
+    {
+      "key": "z",
+      "from": 561,
+      "to": 563
+    },
+    {
+      "key": "z",
+      "from": 581,
+      "to": 583
+    },
+    {
+      "key": "z",
+      "from": 601,
+      "to": 603
+    },
+    {
+      "key": "z",
+      "from": 621,
+      "to": 623
+    },
+    {
+      "key": "z",
+      "from": 671,
+      "to": 673
+    },
+    {
+      "key": "right",
+      "from": 301,
+      "to": 361
+    }
+  ],
+  "expect": {
+    "171": {
+      "s3k_char_state": "1",
+      "tails_flap": "1",
+      "s3k_char_timer": 240,
+      "s3k_char_attack": "2",
+      "tails_anim": "9"
+    },
+    "651": {
+      "s3k_char_state": "1",
+      "s3k_char_timer": 0,
+      "tails_anim": "10"
+    },
+    "672": {
+      "tails_flap": "1",
+      "tails_anim": "10"
+    },
+    "820": {
+      "s3k_char_state": "0",
+      "s3k_char_attack": "0",
+      "grounded": "1",
+      "tails_anim": "0"
+    }
+  }
+}

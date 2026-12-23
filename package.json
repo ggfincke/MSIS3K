@@ -1,0 +1,37 @@
+{
+  "name": "msis3k",
+  "description": "Modern Sonic in Sonic 3 & Knuckles",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "build": "node tools/build/build.mjs",
+    "build:multi": "npm run build -- --zone multi",
+    "build:compact": "node tools/verify/local.ts compact",
+    "play": "node tools/play/play.mjs",
+    "play:multi": "npm run play -- --zone multi",
+    "export:hfr": "node tools/export/export-hfr.ts",
+    "export:player": "node tools/export/export-player.ts",
+    "observe": "node tools/replay/observe.mjs",
+    "count": "node tools/replay/count-blocks.mjs",
+    "size": "node tools/build/size.mjs",
+    "site-time": "node tools/replay/site-time.mjs",
+    "certify": "node tools/certify/certify.mjs",
+    "gate": "node tools/gate/gate.mjs",
+    "test": "npm run test:public",
+    "assets:status": "uv run --no-project --offline --python 3.14 python -B tools/assets/library.py status",
+    "assets:verify": "uv run --no-project --offline --python 3.14 python -B tools/assets/library.py verify",
+    "assets:restore": "uv run --no-project --offline --python 3.14 python -B tools/assets/library.py restore",
+    "verify:plan": "node tools/verify/run.ts plan",
+    "verify:focused": "node tools/verify/run.ts focused",
+    "verify:integrated": "node tools/verify/run.ts integrated",
+    "verify:release": "node tools/verify/run.ts release",
+    "verify:status": "uv run --no-project --offline --python 3.14 python -B tools/verify/coordinator.py status",
+    "verify:cancel": "uv run --no-project --offline --python 3.14 python -B tools/verify/coordinator.py cancel",
+    "test:private": "node tools/verify/local.ts private",
+    "test:public": "node tools/verify/public.ts",
+    "typecheck": "node tools/verify/typecheck.ts"
+  }
+}

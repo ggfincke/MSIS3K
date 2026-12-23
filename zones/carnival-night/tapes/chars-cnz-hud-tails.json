@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "ticks": 300,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    }
+  ],
+  "expect": {
+    "15": {
+      "s3k_cpu_routine": "34",
+      "s3k_char_state": "1",
+      "vx": 0.96875,
+      "grounded": "0"
+    },
+    "46": {
+      "input_axis": 1
+    },
+    "47": {
+      "input_axis": 0
+    },
+    "133": {
+      "mode": "play",
+      "s3k_act": 1,
+      "s3k_character": 2,
+      "s3k_char": "1"
+    },
+    "299": {
+      "mode": "play"
+    }
+  }
+}

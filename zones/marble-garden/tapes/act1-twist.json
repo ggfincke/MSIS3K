@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1, teleport sonic onto the plane-0 floor west of Obj_MGZTwistingLoop i234 (row 435, (6016, 2752), height 576) and boost right through the loop-de-loop, whose top swaps him to plane 1 so he runs down the pillar's right face; on that wall (surface angle -90), 0..31 px under the loop's top and moving down, the loop takes him at tick 179 (mgz_twist 435, twirl pose, phase 0) and spirals him down around the pillar (x 6016 +- 43, draw priority alternating w/ the side) at the 12 px cap, 9 px a tick, for 576 px; at tick 242 it lets go walking on the wall (grounded, angle -90, ground speed 12.32) and he runs down the quarter pipe and right along the floor. The original loop is a downward corkscrew entered from its top, not a climb. End: mode play, deaths 0, sonic grounded at (6443.6, -3464.1), mgz_twist 0",
+  "ticks": 275,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 59, "set": {"player_x": 5550, "player_y": -2740, "vx": 0, "vy": 0, "grounded": 0, "s3k_collision_plane": 0}},
+    {"key": "right", "from": 79, "to": 275},
+    {"key": "x", "from": 89, "to": 111}
+  ],
+  "expect": {
+    "179": {"mgz_twist": 435, "player_x": 6059, "player_y": -2764.941175329619},
+    "241": {"mgz_twist": 435, "player_y": -3322.941175329619},
+    "243": {"mgz_twist": "0", "grounded": "1", "surface_angle": -90, "ground_speed": 12.32},
+    "275": {"mode": "play", "s3k_act": 1, "deaths": "0", "mgz_twist": "0", "player_x": 6443.561579705459, "player_y": -3464.0529680063, "grounded": "1", "stage_ticks": 261}
+  }
+}

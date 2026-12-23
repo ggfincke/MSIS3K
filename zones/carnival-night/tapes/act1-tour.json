@@ -1,0 +1,508 @@
+{
+  "schemaVersion": 1,
+  "description": "Sonic-alone segmented tour. Neutral carry lands125/releases126; real pole127/135/141 handoffs814/834/849, grounded jump885, cage175 regrab920 and right-side passage950 (4943,-2312), free on the pedestal977. The old917 jump missed after the approved intro changed the approach. Existing synthetic boundaries1047/1800/2164/2724/2884/2924/2965/3865 reset camera lead/look/follow; boundaries are not continuous-route proof. Jump over the left-facing spring at 1391, home onto the enemy at 1401 and jump the step at 1451. The jump at 1523 reaches cannon 348 and the shot at 1665 keeps the original landing. At1799 rings21; five real balloon pickups2836..2854 bring2963 to26. At2965 explicitly seed the retained segment-entry15 rings because loc_33252 selects spiral phase using rings%2; tube376 at3301 and all later traversal/count assertions remain. Final camera4213 is the exact12504.523495579944 after consistent camera resets (old difference9.2e-6px). Reviewed290911dfe6db traces and rejected input variants are retained in deferred-completion-1107/checks.",
+  "ticks": 4215,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 1
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "right",
+      "from": 113,
+      "to": 711
+    },
+    {
+      "key": "right",
+      "from": 727,
+      "to": 1001
+    },
+    {
+      "key": "z",
+      "from": 401,
+      "to": 411
+    },
+    {
+      "key": "z",
+      "from": 647,
+      "to": 657
+    },
+    {
+      "key": "z",
+      "from": 885,
+      "to": 891
+    },
+    {
+      "tick": 1047,
+      "set": {
+        "player_x": 4997.9848040265815,
+        "player_y": -2355.8373251425,
+        "previous_x": 4997.9848040265815,
+        "previous_y": -2355.8373251425,
+        "camera_x": 5041.77921626279,
+        "camera_y": -2291.6113660927,
+        "camera_native_x": 4997.9848040265815,
+        "camera_native_y": -2371.8373251425,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 1,
+        "surface_angle": 22.5,
+        "camera_lead": 0,
+        "camera_lead_target": 0,
+        "camera_shown_lead": 43.7944122362087,
+        "camera_fall_lead": 0,
+        "s3k_camera_follow_y": -2291.6113660927,
+        "s3k_look_state": 0,
+        "s3k_look_ticks": 0,
+        "s3k_look_offset": 0
+      }
+    },
+    {
+      "key": "down",
+      "from": 1051,
+      "to": 1075
+    },
+    {
+      "key": "z",
+      "from": 1055,
+      "to": 1057
+    },
+    {
+      "key": "z",
+      "from": 1061,
+      "to": 1063
+    },
+    {
+      "key": "z",
+      "from": 1067,
+      "to": 1069
+    },
+    {
+      "key": "right",
+      "from": 1075,
+      "to": 1083
+    },
+    {
+      "key": "right",
+      "from": 1111,
+      "to": 1491
+    },
+    {
+      "key": "z",
+      "from": 1391,
+      "to": 1399
+    },
+    {
+      "key": "z",
+      "from": 1401,
+      "to": 1411
+    },
+    {
+      "key": "z",
+      "from": 1451,
+      "to": 1459
+    },
+    {
+      "key": "z",
+      "from": 1523,
+      "to": 1535
+    },
+    {
+      "key": "right",
+      "from": 1523,
+      "to": 1553
+    },
+    {
+      "key": "z",
+      "from": 1665,
+      "to": 1669
+    },
+    {
+      "tick": 1800,
+      "set": {
+        "player_x": 672,
+        "player_y": -1720,
+        "previous_x": 672,
+        "previous_y": -1720,
+        "camera_x": 672,
+        "camera_y": -1689,
+        "camera_native_x": 672,
+        "camera_native_y": -1736,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "camera_lead": 0,
+        "camera_lead_target": 0,
+        "camera_shown_lead": 0,
+        "camera_fall_lead": 0,
+        "s3k_camera_follow_y": -1689,
+        "s3k_look_state": 0,
+        "s3k_look_ticks": 0,
+        "s3k_look_offset": 0
+      }
+    },
+    {
+      "key": "up",
+      "from": 1883,
+      "to": 1887
+    },
+    {
+      "key": "down",
+      "from": 1888,
+      "to": 1923
+    },
+    {
+      "key": "up",
+      "from": 1924,
+      "to": 1964
+    },
+    {
+      "key": "down",
+      "from": 1965,
+      "to": 2012
+    },
+    {
+      "key": "up",
+      "from": 2013,
+      "to": 2061
+    },
+    {
+      "key": "down",
+      "from": 2062,
+      "to": 2112
+    },
+    {
+      "key": "up",
+      "from": 2113,
+      "to": 2163
+    },
+    {
+      "key": "z",
+      "from": 2155,
+      "to": 2160
+    },
+    {
+      "key": "right",
+      "from": 2156,
+      "to": 2163
+    },
+    {
+      "tick": 2164,
+      "set": {
+        "player_x": 2816,
+        "player_y": -1226,
+        "previous_x": 2816,
+        "previous_y": -1226,
+        "camera_x": 2816,
+        "camera_y": -1195,
+        "camera_native_x": 2816,
+        "camera_native_y": -1242,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "camera_lead": 0,
+        "camera_lead_target": 0,
+        "camera_shown_lead": 0,
+        "camera_fall_lead": 0,
+        "s3k_camera_follow_y": -1195,
+        "s3k_look_state": 0,
+        "s3k_look_ticks": 0,
+        "s3k_look_offset": 0
+      }
+    },
+    {
+      "key": "right",
+      "from": 2164,
+      "to": 2723
+    },
+    {
+      "key": "z",
+      "from": 2624,
+      "to": 2629
+    },
+    {
+      "tick": 2724,
+      "set": {
+        "player_x": 2016,
+        "player_y": -1450,
+        "previous_x": 2016,
+        "previous_y": -1450,
+        "camera_x": 2016,
+        "camera_y": -1450,
+        "camera_native_x": 2016,
+        "camera_native_y": -1466,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "camera_lead": 0,
+        "camera_lead_target": 0,
+        "camera_shown_lead": 0,
+        "camera_fall_lead": 0,
+        "s3k_camera_follow_y": -1450,
+        "s3k_look_state": 0,
+        "s3k_look_ticks": 0,
+        "s3k_look_offset": 0
+      }
+    },
+    {
+      "tick": 2884,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "camera_lead": 0,
+        "camera_lead_target": 0,
+        "camera_shown_lead": 0,
+        "camera_fall_lead": 0,
+        "s3k_camera_follow_y": -1690,
+        "s3k_look_state": 0,
+        "s3k_look_ticks": 0,
+        "s3k_look_offset": 0
+      }
+    },
+    {
+      "tick": 2924,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "camera_lead": 0,
+        "camera_lead_target": 0,
+        "camera_shown_lead": 0,
+        "camera_fall_lead": 0,
+        "s3k_camera_follow_y": -1690,
+        "s3k_look_state": 0,
+        "s3k_look_ticks": 0,
+        "s3k_look_offset": 0
+      }
+    },
+    {
+      "tick": 2965,
+      "set": {
+        "player_x": 7350,
+        "player_y": -780,
+        "previous_x": 7350,
+        "previous_y": -780,
+        "camera_x": 7350,
+        "camera_y": -749,
+        "camera_native_x": 7350,
+        "camera_native_y": -796,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "camera_lead": 0,
+        "camera_lead_target": 0,
+        "camera_shown_lead": 0,
+        "camera_fall_lead": 0,
+        "s3k_camera_follow_y": -749,
+        "s3k_look_state": 0,
+        "s3k_look_ticks": 0,
+        "s3k_look_offset": 0,
+        "rings": 15
+      }
+    },
+    {
+      "key": "right",
+      "from": 2985,
+      "to": 3845
+    },
+    {
+      "tick": 3865,
+      "set": {
+        "player_x": 10150,
+        "player_y": -200,
+        "previous_x": 10150,
+        "previous_y": -200,
+        "camera_x": 10150,
+        "camera_y": -169,
+        "camera_native_x": 10150,
+        "camera_native_y": -216,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "camera_lead": 0,
+        "camera_lead_target": 0,
+        "camera_shown_lead": 0,
+        "camera_fall_lead": 0,
+        "s3k_camera_follow_y": -169,
+        "s3k_look_state": 0,
+        "s3k_look_ticks": 0,
+        "s3k_look_offset": 0
+      }
+    },
+    {
+      "key": "right",
+      "from": 3885,
+      "to": 4075
+    },
+    {
+      "key": "left",
+      "from": 4075,
+      "to": 4101
+    }
+  ],
+  "expect": {
+    "133": {
+      "mode": "play",
+      "s3k_act": 1,
+      "player_x": 158.5475,
+      "player_y": -1749,
+      "camera_x": 320,
+      "camera_y": -1689.1875
+    },
+    "814": {
+      "cnz_pole": 127
+    },
+    "834": {
+      "cnz_pole": 135
+    },
+    "849": {
+      "cnz_pole": 141
+    },
+    "851": {
+      "player_x": 4049,
+      "player_y": -2146,
+      "obj_controlled": "true",
+      "cnz_pole": 141
+    },
+    "950": {
+      "cnz_cage": 175,
+      "obj_controlled": "true",
+      "player_x": 4943,
+      "player_y": -2312
+    },
+    "977": {
+      "player_x": 4997.567041121665,
+      "player_y": -2355.8373251425,
+      "obj_controlled": "false",
+      "cnz_cage": "0"
+    },
+    "999": {
+      "player_x": 5045.2988660927,
+      "player_y": -2305.651166636946,
+      "obj_controlled": "false",
+      "cnz_cage": "0",
+      "rings": 7
+    },
+    "1151": {
+      "player_x": 5117.720000000002,
+      "player_y": -2229,
+      "grounded": "1"
+    },
+    "1211": {
+      "player_x": 5518.576791373091,
+      "player_y": -2197.0312499999995,
+      "cnz_fan": 210
+    },
+    "1435": {
+      "player_x": 7577.007569371128,
+      "player_y": -2157.1303835611134,
+      "obj_enemy_defeats": 1,
+      "score": 100
+    },
+    "1601": {
+      "player_x": 7784,
+      "player_y": -2161,
+      "obj_controlled": "true",
+      "cnz_cannon": 348,
+      "cnz_cannon_phase": "2"
+    },
+    "1667": {
+      "player_x": 7771.875,
+      "player_y": -2108.15625,
+      "cnz_cannon_phase": "3",
+      "vx": -6.0625,
+      "vy": 14.3125
+    },
+    "1799": {
+      "player_x": 7247.935000000024,
+      "player_y": -1973,
+      "grounded": "1",
+      "rings": 21
+    },
+    "2101": {
+      "player_x": 672,
+      "player_y": -1826,
+      "obj_controlled": "true",
+      "cnz_cylinder": 12
+    },
+    "2401": {
+      "player_x": 2794.87780271916,
+      "player_y": -1271.4736563073,
+      "grounded": "1",
+      "cnz_stick_to_convex": "1"
+    },
+    "2753": {
+      "player_x": 2016,
+      "player_y": -1551.71875,
+      "vx": 0,
+      "vy": -6.5625
+    },
+    "2963": {
+      "score": 120,
+      "rings": 26
+    },
+    "3301": {
+      "player_x": 8352,
+      "player_y": -1428,
+      "obj_controlled": "true",
+      "cnz_tube": 376
+    },
+    "3961": {
+      "player_x": 10562,
+      "player_y": -561,
+      "obj_controlled": "true",
+      "cnz_pole": 517
+    },
+    "4027": {
+      "player_x": 11611.288003398613,
+      "checkpoint_x": 11456
+    },
+    "4213": {
+      "mode": "play",
+      "s3k_act": 1,
+      "deaths": "0",
+      "rings": 32,
+      "score": 120,
+      "lives": "3",
+      "player_x": 12414.495333996087,
+      "player_y": -565,
+      "grounded": "1",
+      "camera_x": 12504.523495579944,
+      "camera_y": -534,
+      "checkpoint_x": 11456,
+      "stage_ticks": 4199
+    }
+  }
+}

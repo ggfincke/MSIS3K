@@ -1,0 +1,229 @@
+{
+  "schemaVersion": 1,
+  "description": "Seed Tails inside the frost cloud and keep Sonic out of rescue range. No input or status writes follow the capture. Tails times out into ordinary sidekick hurt without dropping shared rings.",
+  "ticks": 317,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 0
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 150,
+      "set": {
+        "player_x": 16376,
+        "player_y": -824,
+        "previous_x": 16376,
+        "previous_y": -824,
+        "camera_x": 16376,
+        "camera_y": -824,
+        "camera_native_x": 16376,
+        "camera_native_y": -840,
+        "s3k_camera_follow_y": -824,
+        "checkpoint_x": 16376,
+        "checkpoint_y": -824,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "obj_standing": 0,
+        "hurt_active": 0,
+        "invulnerable_ticks": 0,
+        "camera_lead": 0,
+        "camera_shown_lead": 0,
+        "camera_fall_lead": 0,
+        "icz_entry_phase": 0,
+        "rings": 10,
+        "obj_shield": 5,
+        "s3k_sidekick": 1,
+        "s3k_p2_player_x": 16333,
+        "s3k_p2_player_y": -824,
+        "s3k_p2_vx": 0,
+        "s3k_p2_vy": 0,
+        "s3k_p2_grounded": 0,
+        "s3k_p2_hurt_active": 0,
+        "s3k_p2_obj_shield": 0,
+        "s3k_p2_invulnerable_ticks": 0,
+        "s3k_p2_obj_invincibility_ticks": 0
+      }
+    },
+    {
+      "tick": 153,
+      "set": {
+        "player_x": 16376,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0,
+        "s3k_p2_player_x": 16333,
+        "s3k_p2_player_y": -824,
+        "s3k_p2_vx": 0,
+        "s3k_p2_vy": 0
+      }
+    },
+    {
+      "tick": 156,
+      "set": {
+        "player_x": 16376,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0,
+        "s3k_p2_player_x": 16333,
+        "s3k_p2_player_y": -824,
+        "s3k_p2_vx": 0,
+        "s3k_p2_vy": 0
+      }
+    },
+    {
+      "tick": 159,
+      "set": {
+        "player_x": 16376,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0,
+        "s3k_p2_player_x": 16333,
+        "s3k_p2_player_y": -824,
+        "s3k_p2_vx": 0,
+        "s3k_p2_vy": 0
+      }
+    },
+    {
+      "tick": 162,
+      "set": {
+        "player_x": 16376,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0,
+        "s3k_p2_player_x": 16333,
+        "s3k_p2_player_y": -824,
+        "s3k_p2_vx": 0,
+        "s3k_p2_vy": 0
+      }
+    },
+    {
+      "tick": 165,
+      "set": {
+        "player_x": 16376,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0,
+        "s3k_p2_player_x": 16333,
+        "s3k_p2_player_y": -824,
+        "s3k_p2_vx": 0,
+        "s3k_p2_vy": 0
+      }
+    },
+    {
+      "tick": 168,
+      "set": {
+        "player_x": 16376,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0,
+        "s3k_p2_player_x": 16333,
+        "s3k_p2_player_y": -824,
+        "s3k_p2_vx": 0,
+        "s3k_p2_vy": 0
+      }
+    },
+    {
+      "tick": 171,
+      "set": {
+        "player_x": 16376,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0,
+        "s3k_p2_player_x": 16333,
+        "s3k_p2_player_y": -824,
+        "s3k_p2_vx": 0,
+        "s3k_p2_vy": 0
+      }
+    },
+    {
+      "tick": 174,
+      "set": {
+        "player_x": 16376,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0,
+        "s3k_p2_player_x": 16333,
+        "s3k_p2_player_y": -824,
+        "s3k_p2_vx": 0,
+        "s3k_p2_vy": 0
+      }
+    },
+    {
+      "tick": 177,
+      "set": {
+        "player_x": 16376,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0,
+        "s3k_p2_player_x": 16333,
+        "s3k_p2_player_y": -824,
+        "s3k_p2_vx": 0,
+        "s3k_p2_vy": 0
+      }
+    },
+    {
+      "tick": 180,
+      "set": {
+        "player_x": 16376,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0,
+        "s3k_p2_player_x": 16333,
+        "s3k_p2_player_y": -824,
+        "s3k_p2_vx": 0,
+        "s3k_p2_vy": 0
+      }
+    },
+    {
+      "tick": 183,
+      "set": {
+        "player_x": 16376,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0,
+        "s3k_p2_player_x": 16333,
+        "s3k_p2_player_y": -824,
+        "s3k_p2_vx": 0,
+        "s3k_p2_vy": 0
+      }
+    },
+    {
+      "tick": 186,
+      "set": {
+        "player_x": 16376,
+        "player_y": -824,
+        "vx": 0,
+        "vy": 0,
+        "s3k_p2_player_x": 16333,
+        "s3k_p2_player_y": -824,
+        "s3k_p2_vx": 0,
+        "s3k_p2_vy": 0
+      }
+    }
+  ],
+  "expect": {
+    "192": {
+      "mode": "play",
+      "s3k_p2_icz_frozen_row": 71
+    },
+    "314": {
+      "s3k_p2_icz_thaw_timer": 1,
+      "s3k_p2_icz_frozen_row": 71
+    },
+    "315": {
+      "s3k_p2_icz_frozen_row": "0",
+      "s3k_p2_hurt_active": "1",
+      "s3k_p2_damage_source_x": 16431,
+      "rings": 10
+    }
+  }
+}

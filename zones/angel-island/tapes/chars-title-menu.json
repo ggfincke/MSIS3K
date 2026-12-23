@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "ticks": 200,
+  "inputs": [
+    {
+      "key": "up",
+      "from": 9,
+      "to": 11
+    },
+    {
+      "key": "right",
+      "from": 15,
+      "to": 17
+    },
+    {
+      "key": "right",
+      "from": 21,
+      "to": 23
+    },
+    {
+      "key": "right",
+      "from": 27,
+      "to": 29
+    },
+    {
+      "key": "right",
+      "from": 33,
+      "to": 35
+    },
+    {
+      "key": "left",
+      "from": 39,
+      "to": 41
+    },
+    {
+      "key": "down",
+      "from": 45,
+      "to": 47
+    },
+    {
+      "key": "z",
+      "from": 51,
+      "to": 55
+    }
+  ],
+  "expect": {
+    "13": {
+      "mode": "title",
+      "title_row": "5",
+      "s3k_character": 0
+    },
+    "19": {
+      "s3k_character": 1
+    },
+    "25": {
+      "s3k_character": 2
+    },
+    "31": {
+      "s3k_character": 3
+    },
+    "37": {
+      "s3k_character": 0
+    },
+    "43": {
+      "s3k_character": 3
+    },
+    "49": {
+      "title_row": "1"
+    },
+    "199": {
+      "mode": "play",
+      "s3k_character": 3,
+      "s3k_char": "2",
+      "s3k_sidekick": "0"
+    }
+  }
+}

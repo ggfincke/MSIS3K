@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1 and at 59, mid-way down the opening shaft, drop sonic below the kill line (player_y -3300, kill_y -3200): the fall kill at 59 records cause fall and s3k_death_y -3300.2 (deaths 1, s3k_dead 1, vy 7), then moves him up to the view's bottom edge (camera_y - 181: -408.3 under the camera's -227.3) before the launch, so he rises back into view (peak -292.8 at 91, vy 0) and falls past the off-screen line at 130 (s3k_dead 2, s3k_dead_ticks 60, lives 3 -> 2); after the 60-tick hold he respawns at 190 at the act start (640, -32) w/ s3k_respawns 1, invulnerable_ticks 60 and, w/o a checkpoint, the clock at 0 (2 at 191). End: mode play in act 1, lives 2, deaths 1, rings 0, s3k_death_cause fall, player (640, -560.3) falling down the opening shaft again, s3k_timer_ticks 70, stage_ticks 245",
+  "ticks": 260,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 59, "set": {"player_y": -3300, "vx": 0, "vy": 0}}
+  ],
+  "expect": {
+    "59": {"deaths": 1, "s3k_dead": "1", "s3k_death_cause": "fall", "s3k_death_y": -3300.21875, "vy": "7", "player_y": -408.3125, "camera_y": -227.3125},
+    "91": {"player_y": -292.8125, "vy": 0},
+    "131": {"s3k_dead": "2", "s3k_dead_ticks": 59, "lives": 2},
+    "191": {"s3k_dead": "0", "s3k_respawns": 1, "invulnerable_ticks": 59, "player_x": 640, "player_y": -32.21875, "s3k_timer_ticks": 2},
+    "259": {"mode": "play", "s3k_act": 1, "lives": 2, "deaths": 1, "rings": "0", "s3k_death_cause": "fall", "player_x": 640, "player_y": -560.28125, "s3k_timer_ticks": 70, "stage_ticks": 245}
+  }
+}

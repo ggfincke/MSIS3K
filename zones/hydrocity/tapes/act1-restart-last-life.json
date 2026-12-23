@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1, at 59 set lives 1 and a fire shield (obj_shield 5); x held from 69 air-boosts him down the opening shaft (air_boost_ticks 12, 3 by the pause); enter at 79 pauses, down at 89 picks RESTART (pause_row 2) and z at 99 confirms it on the last life: GAME OVER instead of a restart (mode play, lives 0, deaths 0, s3k_dead 2, s3k_over 1, s3k_music_once_name game-over, the clock stopped at 64) w/ the kill's clears (s3k_kill_clear: obj_shield 0, air_boost_ticks 0); nothing of sonic draws under the panel from 99: no sonic, S3K Shield Front/Rear, boost cone, dust or particle row (the shield halves stamp every tick before 99), and only the full-view speed lines fade out over 99..109 (their 12-tick fade); the picture rows come from the observer page's pictureRows, which the observe trace records only as a hash. End: mode play, s3k_over 1, s3k_over_ticks 100, lives 0, deaths 0, obj_shield 0, player (780, -368.9), stage_ticks 164",
+  "ticks": 200,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 59, "set": {"lives": 1, "obj_shield": 5}},
+    {"key": "x", "from": 69, "to": 85},
+    {"key": "enter", "from": 79, "to": 83},
+    {"key": "down", "from": 89, "to": 93},
+    {"key": "z", "from": 99, "to": 103}
+  ],
+  "expect": {
+    "59": {"lives": 1, "obj_shield": 5},
+    "79": {"mode": "pause", "air_boost_ticks": 3},
+    "89": {"pause_row": 2},
+    "99": {"mode": "play", "lives": "0", "deaths": "0", "s3k_dead": "2", "s3k_over": "1", "s3k_music_once_name": "game-over", "s3k_timer_ticks": 64, "obj_shield": "0", "air_boost_ticks": "0"},
+    "199": {"mode": "play", "s3k_over": "1", "s3k_over_ticks": 100, "lives": "0", "deaths": "0", "obj_shield": "0", "player_x": 780, "player_y": -368.875, "stage_ticks": 164}
+  }
+}

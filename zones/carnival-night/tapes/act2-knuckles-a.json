@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "description": "act 2 by request, then a teleport at star post 278 ($1C00, $31C) with the line at $958 (the cork floor's, the capture's knux2a restart) and a walk right into CNZ2A's wall (loc_62458) at x 7597 ($1DAD, as the capture). The native camera in word_6228E arms it at 193 (T0): cmd_FadeOut, Knuckles on line 2 (cnz_line2 1); loc_85CA4 on the native camera locks y at cy($280) at once (194) and x once the native camera reaches $1D00 (232, the capture's T+47 with its own walk), min = max x 7424 ($1E40 less the half width, right-anchored), the drawn camera easing onto it; mus_Knuckles at T+121 (314), the hop at T+185 (378), the bounces at T+242 and T+279, the button at T+277 (470, the capture's Bt): shake $14, Mean_water_level -896 ($380) rising 1 px a tick to the target -848 ($350), the drain armed and loc_62480's lights steps at Bt+0, 9, 14, 18, 21 and 26 ending dark (cnz_lights 2) at Bt+35; the landing and laugh at T+316 (509), the exit jump at T+380 and Knuckles off the view at T+395 (588, X): line 2 back, the bounds easing back, cmd_FadeOut and mus_CNZ2 at X+120 (708). Every tick matches the capture but the second bounce (T+279, the capture's T+280) The view stays on sonic through and after the cutscene: the top bound eases back to the screen's own (s3k_cam_max_y -180) and camera_y holds -752 at 709 and 799 (runtime audit R8; before the fix the bound took the act switch's -1520 at 588 and the view scrolled up and away from him).",
+  "ticks": 800,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 140,
+      "set": {
+        "player_x": 7168,
+        "player_y": -796,
+        "previous_x": 7168,
+        "previous_y": -796,
+        "camera_x": 7168,
+        "camera_y": -765,
+        "camera_native_x": 7168,
+        "camera_native_y": -812,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "kill_y": -100000,
+        "s3k_cam_min_y": -100000,
+        "s3k_water_y": -2392,
+        "s3k_water_target": -2392,
+        "cnz_water_cork": 1
+      }
+    },
+    {
+      "key": "right",
+      "from": 140,
+      "to": 260
+    }
+  ],
+  "expect": {
+    "141": {
+      "s3k_water_target": -2392
+    },
+    "193": {
+      "cnz_line2": "1",
+      "cnz_pin_x": "0",
+      "cnz_pin_y": "0",
+      "s3k_cutscene": "1",
+      "s3k_music_override": "fade"
+    },
+    "195": {
+      "cnz_pin_y": "1"
+    },
+    "233": {
+      "cnz_pin_x": "1",
+      "s3k_cam_max_x": 7424,
+      "s3k_cam_min_x": 7424
+    },
+    "315": {
+      "s3k_cutscene": "2",
+      "s3k_music_override": "knuckles"
+    },
+    "379": {
+      "s3k_cutscene": "3"
+    },
+    "435": {
+      "s3k_cutscene": "4"
+    },
+    "471": {
+      "camera_native_y": -752,
+      "camera_x": 7424,
+      "cnz_drain_armed": "1",
+      "cnz_flash": "1",
+      "cnz_lights": 1,
+      "s3k_shake_offset": 5,
+      "s3k_water_target": -848,
+      "s3k_water_y": -895
+    },
+    "473": {
+      "s3k_cutscene": "5"
+    },
+    "479": {
+      "cnz_lights": 2
+    },
+    "485": {
+      "cnz_lights": 1
+    },
+    "489": {
+      "cnz_lights": 2
+    },
+    "491": {
+      "cnz_lights": 1
+    },
+    "497": {
+      "cnz_lights": 2
+    },
+    "505": {
+      "cnz_flash": "0"
+    },
+    "509": {
+      "s3k_cutscene": "6"
+    },
+    "519": {
+      "s3k_water_y": -848
+    },
+    "573": {
+      "s3k_cutscene": "7"
+    },
+    "589": {
+      "cnz_line2": "0",
+      "s3k_cutscene": "8",
+      "s3k_music_override": "fade"
+    },
+    "709": {
+      "camera_y": -752,
+      "s3k_cam_max_y": -180,
+      "s3k_music_override": ""
+    },
+    "799": {
+      "camera_y": -752,
+      "deaths": "0",
+      "grounded": "1",
+      "mode": "play",
+      "player_x": 7597,
+      "player_y": -821,
+      "s3k_cam_max_y": -180
+    }
+  }
+}

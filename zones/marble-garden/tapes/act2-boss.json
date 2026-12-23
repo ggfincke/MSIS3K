@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "description": "The whole end boss to the clear: the phase 1 approach (teleport to (15100, -1700), run right 101-199), left 205-259 to the arena's left bound (the end boss spawns at 201, 14 ticks later than on the look-ahead camera: boss2.py's arena reads the native camera, so every input from here on is 14 ticks later), right 393-395 to face the boss, a full jump at 423 and homing z at 457 land the first hit at 462 (a homing hit keeps its straight-up rebound); every later touch is Touch_Enemy's boss rebound (bossRebound turns sonic's speeds over), so sonic bounces on the descending, bobbing boss once each 32-tick cooldown: obj_boss_hp 8 -> 1 by tick 654 ($46 holds it at 1 through a hit at 686); right 713-793 drifts him off to x 15784 before the dive; the collapse drops sonic to the anchor (held at 870), tails carries him from 1078; z at 1215 lets go & z at 1227 homes into the phase 2 boss: hp 0 at 1229 (routine 20, +1000; each chained routine of the fight runs a tick later since the runtime audit's R66, so the floor hit is at 719, phase 2 starts at 1039 and every input from the let go on is 12 ticks later): the killing hit from below the body pops sonic straight off it, down to the floor, where the anchor catches him at 1260; Tails dives and regrabs at 1295, then lifts him to steady carrying at 1458; the capsule flies in at 1421; up 1615-1815 (a flap every $20) lifts sonic from the floor under its button and z at 1923 jumps him up into it at 1923 (mgz_capsule 2); its 64 ticks end in s3k_act_clear at 1987 (results, mgz_fade 1, held sonic counts as standing); the results end in the clear panel at tick 2938 and the fade tints the background by clear_ticks. End state (3425): mode clear, deaths 0, obj_boss_hp 0, mgz_capsule 3, mgz_fade 1, score 51000, lives 4 (the results tally crosses 50,000 at 2837 for a life, played as the 1-up effect over act-complete).",
+  "ticks": 3426,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 39,
+      "set": {
+        "player_x": 15100,
+        "player_y": -1700,
+        "previous_x": 15100,
+        "previous_y": -1700,
+        "camera_x": 15100,
+        "camera_y": -1645,
+        "camera_native_x": 15100,
+        "camera_native_y": -1716,
+        "s3k_camera_follow_y": -1645,
+        "vx": 0,
+        "vy": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "key": "right",
+      "from": 101,
+      "to": 199
+    },
+    {
+      "key": "left",
+      "from": 205,
+      "to": 259
+    },
+    {
+      "key": "right",
+      "from": 393,
+      "to": 395
+    },
+    {
+      "key": "z",
+      "from": 423,
+      "to": 451
+    },
+    {
+      "key": "z",
+      "from": 457,
+      "to": 461
+    },
+    {
+      "key": "right",
+      "from": 713,
+      "to": 793
+    },
+    {
+      "key": "z",
+      "from": 1215,
+      "to": 1219
+    },
+    {
+      "key": "z",
+      "from": 1227,
+      "to": 1231
+    },
+    {
+      "key": "z",
+      "from": 1923,
+      "to": 1927
+    },
+    {
+      "key": "up",
+      "from": 1615,
+      "to": 1815
+    }
+  ],
+  "expect": {
+    "463": {
+      "obj_boss_hp": 7
+    },
+    "655": {
+      "obj_boss_hp": 1
+    },
+    "1229": {
+      "obj_boss_hp": 0,
+      "obj_boss_defeated": "1",
+      "mgz_boss2_routine": "20",
+      "score": 1000
+    },
+    "1923": {
+      "mgz_capsule": "2"
+    },
+    "1987": {
+      "mgz_capsule": "3",
+      "mgz_fade": "1"
+    },
+    "3425": {
+      "mode": "clear",
+      "s3k_act": 2,
+      "deaths": "0",
+      "obj_boss_hp": 0,
+      "mgz_capsule": "3",
+      "mgz_fade": "1",
+      "score": 51000,
+      "lives": 4,
+      "stage_ticks": 2923
+    }
+  }
+}

@@ -1,0 +1,333 @@
+{
+  "schemaVersion": 1,
+  "description": "Type the code from the four-life IceCap clear. The picker reads the correct lives, score and issuer. Launch Base is the next zone and is outside this project's roster, so control stays in the code menu.",
+  "ticks": 267,
+  "inputs": [
+    {
+      "key": "down",
+      "from": 9,
+      "to": 11
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 15
+    },
+    {
+      "key": "up",
+      "from": 19,
+      "to": 21
+    },
+    {
+      "key": "up",
+      "from": 23,
+      "to": 25
+    },
+    {
+      "key": "up",
+      "from": 27,
+      "to": 29
+    },
+    {
+      "key": "up",
+      "from": 31,
+      "to": 33
+    },
+    {
+      "key": "up",
+      "from": 35,
+      "to": 37
+    },
+    {
+      "key": "up",
+      "from": 39,
+      "to": 41
+    },
+    {
+      "key": "up",
+      "from": 43,
+      "to": 45
+    },
+    {
+      "key": "up",
+      "from": 47,
+      "to": 49
+    },
+    {
+      "key": "right",
+      "from": 51,
+      "to": 53
+    },
+    {
+      "key": "up",
+      "from": 55,
+      "to": 57
+    },
+    {
+      "key": "up",
+      "from": 59,
+      "to": 61
+    },
+    {
+      "key": "up",
+      "from": 63,
+      "to": 65
+    },
+    {
+      "key": "up",
+      "from": 67,
+      "to": 69
+    },
+    {
+      "key": "up",
+      "from": 71,
+      "to": 73
+    },
+    {
+      "key": "up",
+      "from": 75,
+      "to": 77
+    },
+    {
+      "key": "up",
+      "from": 79,
+      "to": 81
+    },
+    {
+      "key": "up",
+      "from": 83,
+      "to": 85
+    },
+    {
+      "key": "up",
+      "from": 87,
+      "to": 89
+    },
+    {
+      "key": "up",
+      "from": 91,
+      "to": 93
+    },
+    {
+      "key": "up",
+      "from": 95,
+      "to": 97
+    },
+    {
+      "key": "up",
+      "from": 99,
+      "to": 101
+    },
+    {
+      "key": "up",
+      "from": 103,
+      "to": 105
+    },
+    {
+      "key": "up",
+      "from": 107,
+      "to": 109
+    },
+    {
+      "key": "up",
+      "from": 111,
+      "to": 113
+    },
+    {
+      "key": "up",
+      "from": 115,
+      "to": 117
+    },
+    {
+      "key": "right",
+      "from": 119,
+      "to": 121
+    },
+    {
+      "key": "up",
+      "from": 123,
+      "to": 125
+    },
+    {
+      "key": "up",
+      "from": 127,
+      "to": 129
+    },
+    {
+      "key": "up",
+      "from": 131,
+      "to": 133
+    },
+    {
+      "key": "up",
+      "from": 135,
+      "to": 137
+    },
+    {
+      "key": "right",
+      "from": 139,
+      "to": 141
+    },
+    {
+      "key": "right",
+      "from": 143,
+      "to": 145
+    },
+    {
+      "key": "right",
+      "from": 147,
+      "to": 149
+    },
+    {
+      "key": "up",
+      "from": 151,
+      "to": 153
+    },
+    {
+      "key": "right",
+      "from": 155,
+      "to": 157
+    },
+    {
+      "key": "up",
+      "from": 159,
+      "to": 161
+    },
+    {
+      "key": "up",
+      "from": 163,
+      "to": 165
+    },
+    {
+      "key": "up",
+      "from": 167,
+      "to": 169
+    },
+    {
+      "key": "up",
+      "from": 171,
+      "to": 173
+    },
+    {
+      "key": "up",
+      "from": 175,
+      "to": 177
+    },
+    {
+      "key": "up",
+      "from": 179,
+      "to": 181
+    },
+    {
+      "key": "up",
+      "from": 183,
+      "to": 185
+    },
+    {
+      "key": "up",
+      "from": 187,
+      "to": 189
+    },
+    {
+      "key": "up",
+      "from": 191,
+      "to": 193
+    },
+    {
+      "key": "up",
+      "from": 195,
+      "to": 197
+    },
+    {
+      "key": "up",
+      "from": 199,
+      "to": 201
+    },
+    {
+      "key": "up",
+      "from": 203,
+      "to": 205
+    },
+    {
+      "key": "up",
+      "from": 207,
+      "to": 209
+    },
+    {
+      "key": "right",
+      "from": 211,
+      "to": 213
+    },
+    {
+      "key": "up",
+      "from": 215,
+      "to": 217
+    },
+    {
+      "key": "up",
+      "from": 219,
+      "to": 221
+    },
+    {
+      "key": "up",
+      "from": 223,
+      "to": 225
+    },
+    {
+      "key": "up",
+      "from": 227,
+      "to": 229
+    },
+    {
+      "key": "up",
+      "from": 231,
+      "to": 233
+    },
+    {
+      "key": "up",
+      "from": 235,
+      "to": 237
+    },
+    {
+      "key": "up",
+      "from": 239,
+      "to": 241
+    },
+    {
+      "key": "up",
+      "from": 243,
+      "to": 245
+    },
+    {
+      "key": "up",
+      "from": 247,
+      "to": 249
+    },
+    {
+      "key": "up",
+      "from": 251,
+      "to": 253
+    },
+    {
+      "key": "up",
+      "from": 255,
+      "to": 257
+    },
+    {
+      "key": "z",
+      "from": 259,
+      "to": 261
+    }
+  ],
+  "expect": {
+    "259": {
+      "mode": "code",
+      "s3k_code_typed": "JSEAABPM",
+      "s3k_code_ok": -1,
+      "s3k_code_l": 4,
+      "s3k_code_s": 5,
+      "s3k_code_e": 0
+    },
+    "267": {"mode": "code", "s3k_code_ok": -1, "s3k_code_typed": "JSEAABPM", "score": 0, "lives": 3}
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "marble-garden",
+  "name": "Marble Garden Zone",
+  "prefix": "mgz",
+  "label": "Marble Garden",
+  "source": "original Sonic 3",
+  "acts": {
+    "1": {"widthChunks": 96, "heightChunks": 32, "start": [192, -3840], "water": null, "wrap": true},
+    "2": {"widthChunks": 128, "heightChunks": 25, "start": [96, -2238], "water": null}
+  },
+  "actShift": {"x": -11776, "y": 1536},
+  "archives": [
+    {"profile": "turbowarp", "acts": [1, 2], "tier": "max"},
+    {"profile": "turbowarpHfr", "acts": [1, 2], "tier": "max"}
+  ],
+  "simulation": {"id": "mgz_simulation", "name": "Marble Garden Simulation"},
+  "backdrop": "Marble Garden backdrop",
+  "catalogs": ["media-catalog.json", "polish-assets.json", "../../assets/player-catalog.json", "../../assets/characters-catalog.json"],
+  "decoded": "reference/marble-garden/decoded"
+}

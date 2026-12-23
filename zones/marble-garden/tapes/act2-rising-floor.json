@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "description": "MGZ2_BGEventTrigger & Obj_MGZ2BGMoveSonic: request act 2, confirm, teleport at tick 39 to (15750, -2100), inside y [$800, $900) right of $34C0, so mgz2_bg_mode becomes 8 (offset 0, the object waiting, the 4 bg-floor rows on the catalog's boxes nearest sonic). Sonic falls through the open shaft; below y $A80 (right of $36D0) the rise starts at tick 111 (the camera's min x locks to the native camera's x, 15755) and, sonic being past $3D50, it rises 1 px a tick; he lands on bg-floor row 2444 (box 15680-15872, top 2880 - offset) at tick 122 and rides it up; left 199-239 & a jump at 215 hop him onto the next plateau (row 2443, box 15552-15680, 32 px higher), still carried; at tick 575 mgz2_bg_offset reaches $1D0 (464): sfx_crash & a 14-tick timed shake (s3k_shake_timed 13 at 576, its first tick) end the rise. End state: mode play, deaths 0, mgz2_bg_mode 8, mgz2_bg_offset 464, obj_standing 2443, sonic grounded at (15563.3, -2373), i.e. 464 px above where the box stood (the raised 6.875 jump lands him on row 2443 at 273, 4 ticks later and 10 px further left).",
+  "ticks": 700,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 39,
+      "set": {
+        "player_x": 15750,
+        "player_y": -2100,
+        "previous_x": 15750,
+        "previous_y": -2100,
+        "camera_x": 15750,
+        "camera_y": -2045,
+        "camera_native_x": 15750,
+        "camera_native_y": -2116,
+        "s3k_camera_follow_y": -2045,
+        "vx": 0,
+        "vy": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "key": "left",
+      "from": 199,
+      "to": 239
+    },
+    {
+      "key": "z",
+      "from": 215,
+      "to": 229
+    }
+  ],
+  "expect": {
+    "39": {
+      "mgz2_bg_mode": "8",
+      "mgz_bg_rise": "1"
+    },
+    "111": {
+      "mgz_bg_rise": "2",
+      "s3k_cam_min_x": 15755
+    },
+    "123": {
+      "obj_standing": 2444
+    },
+    "273": {
+      "obj_standing": 2443
+    },
+    "577": {
+      "mgz_bg_rise": "0",
+      "mgz2_bg_offset": 464,
+      "s3k_shake_timed": 12
+    },
+    "699": {
+      "mode": "play",
+      "s3k_act": 2,
+      "deaths": "0",
+      "mgz2_bg_mode": "8",
+      "mgz2_bg_offset": 464,
+      "obj_standing": 2443,
+      "player_x": 15563.306271083033,
+      "player_y": -2373,
+      "grounded": "1",
+      "stage_ticks": 684
+    }
+  }
+}

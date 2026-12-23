@@ -1,0 +1,48 @@
+{
+  "finalTapes": ["smoke", "act2-start", "act1-tour", "act2-tour", "act1-boss", "act2-run", "act2-ship", "act2-boss", "act2-end"],
+  "stepTapes": ["smoke", "act2-start", "act2-run", "act2-boss"],
+  "traceSounds": ["S3K SFX"],
+  "traceLocals": ["S3K SFX.s3k_audio_step"],
+  "costWindows": [
+    {
+      "id": "turbowarp",
+      "tape": "smoke",
+      "window": "300..1100"
+    },
+    {
+      "id": "turbowarp",
+      "tape": "act1-tour"
+    },
+    {
+      "id": "turbowarp",
+      "tape": "act2-tour",
+      "window": "16..2200"
+    },
+    {
+      "id": "turbowarp",
+      "tape": "act1-boss",
+      "window": "2387..2990"
+    },
+    {
+      "id": "turbowarp",
+      "tape": "act2-ship",
+      "window": "266..1842"
+    },
+    {
+      "id": "turbowarp",
+      "tape": "act2-boss",
+      "window": "65..1635"
+    }
+  ],
+  "ignorePattern": ["aiz"],
+  "hfrBlended": [
+    "aiz_world_bg_source$",
+    "aiz_fg1$",
+    "aiz_world_submerged$",
+    "aiz_world_water$",
+    "aiz_world_q\\d+_",
+    "aiz_native_(?!priority$|high$|faults$)",
+    "aiz_ship_draw_[xy]$",
+    "aiz_world_band_[xy]$"
+  ]
+}

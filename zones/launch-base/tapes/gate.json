@@ -1,0 +1,11 @@
+{
+  "stepTapes": ["act1-smoke", "act2-smoke", "end-boss-allocation"],
+  "finalTapes": ["act1-smoke", "act2-smoke"],
+  "soakTapes": ["act1-sonic-and-tails-through-mushroom-hill-code", "act1-sonic-through-mushroom-hill-code", "act1-tails-through-mushroom-hill-code", "act1-knuckles-through-mushroom-hill-code"],
+  "traceSounds": ["S3K SFX"],
+  "traceLocals": ["S3K SFX.s3k_audio_step"],
+  "costWindows": [
+    {"id":"turbowarp","tape":"act1-smoke","window":"140..340"},
+    {"id":"turbowarp","tape":"act2-smoke","window":"200..400"}
+  ]
+}

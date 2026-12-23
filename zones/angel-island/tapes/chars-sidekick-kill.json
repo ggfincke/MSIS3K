@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "ticks": 300,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "aiz_opening_skip": 1,
+        "s3k_character": 0
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "right",
+      "from": 141,
+      "to": 201
+    },
+    {
+      "tick": 241,
+      "set": {
+        "s3k_p2_player_y": -99999,
+        "s3k_p2_previous_y": -99999,
+        "s3k_p2_grounded": 0
+      }
+    }
+  ],
+  "expect": {
+    "133": {
+      "mode": "play",
+      "s3k_character": 0,
+      "s3k_char": "0",
+      "s3k_sidekick": "1"
+    },
+    "245": {
+      "deaths": "0",
+      "lives": "3",
+      "s3k_dead": "0",
+      "s3k_sidekick": "2",
+      "s3k_cpu_routine": "2"
+    }
+  }
+}

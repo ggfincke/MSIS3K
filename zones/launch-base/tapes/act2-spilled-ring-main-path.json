@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "description": "Act 2 near x 3410. Sonic holds the second path when spikes knock two rings out of him. That path has a ramp from x 3446 that the main path lacks. The second ring must pass it, land on the main path's floor (top at y -384) and bounce into Sonic, who waits on that floor.",
+  "ticks": 230,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2, "s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 140, "set": {
+      "player_x": 3410, "previous_x": 3410, "player_y": -400, "previous_y": -400,
+      "camera_x": 3410, "camera_y": -400, "camera_native_x": 3410, "camera_native_y": -416,
+      "s3k_camera_follow_y": -400, "s3k_collision_plane": 1, "surface_angle": 0,
+      "vx": 0, "vy": -1, "ground_speed": 0, "grounded": 0, "rolling": 0,
+      "obj_standing": 0, "rings": 2
+    }},
+    {"tick": 150, "set": {
+      "player_x": 3486, "previous_x": 3486, "player_y": -373, "previous_y": -373,
+      "s3k_collision_plane": 0, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 1,
+      "hurt_active": 0, "rolling": 0, "obj_standing": 0
+    }}
+  ],
+  "expect": {
+    "146": {"mode": "play", "s3k_act": 2, "rings": "0", "ring_loss": 2, "s3k_collision_plane": 1},
+    "221": {"rings": "0", "obj_ring_floor_y": -384},
+    "222": {"rings": 1, "obj_ring_recovered": 1, "obj_ring_floor_y": -381.73828125}
+  }
+}

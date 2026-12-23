@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "description": "act2-knuckles-b's approach arriving boosting (boost_active, the boost key held from 130): the lock at T0 (140) ends the boost (s3air F5: Ctrl_1_locked clears the actions, boost_active 0), the forced walk still stops Sonic at $4760 and the press, layout write and tubes come on the same ticks as act2-knuckles-b",
+  "ticks": 700,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 140,
+      "set": {
+        "player_x": 18261,
+        "player_y": -2118,
+        "previous_x": 18261,
+        "previous_y": -2118,
+        "camera_x": 18261,
+        "camera_y": -2087,
+        "camera_native_x": 18261,
+        "camera_native_y": -2108,
+        "vx": 8,
+        "vy": -3.5,
+        "ground_speed": 8,
+        "grounded": 0,
+        "kill_y": -100000,
+        "s3k_cam_min_y": -100000,
+        "s3k_water_y": -2648,
+        "s3k_water_target": -2648,
+        "cnz_water_cork": 1,
+        "boost_active": 1,
+        "s3k_boost_direction": 1
+      }
+    },
+    {
+      "key": "right",
+      "from": 140,
+      "to": 699
+    },
+    {
+      "key": "x",
+      "from": 130,
+      "to": 699
+    }
+  ],
+  "expect": {
+    "141": {
+      "boost_active": "0",
+      "s3k_ctrl_locked": "1",
+      "s3k_cutscene": "10"
+    },
+    "143": {
+      "cnz_story_input": "1"
+    },
+    "203": {
+      "cnz_story_input": "0",
+      "ground_speed": "0",
+      "player_x": 18272.099999999995,
+      "s3k_cutscene": "11",
+      "vx": 0
+    },
+    "235": {
+      "s3k_cutscene": "12"
+    },
+    "271": {
+      "cnz_knux_layout": "1"
+    },
+    "273": {
+      "s3k_cutscene": "13"
+    },
+    "313": {
+      "s3k_cutscene": "14"
+    },
+    "441": {
+      "s3k_cutscene": "15"
+    },
+    "517": {
+      "s3k_cutscene": "16"
+    },
+    "519": {
+      "cnz_story_input": -1
+    },
+    "573": {
+      "cnz_story_input": "0",
+      "s3k_ctrl_locked": "0",
+      "s3k_cutscene": "17"
+    },
+    "699": {
+      "deaths": "0",
+      "mode": "play",
+      "player_x": 18240.229999999996,
+      "player_y": -1286.25
+    }
+  }
+}

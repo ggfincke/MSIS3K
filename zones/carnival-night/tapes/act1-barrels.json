@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1 from the title and drop onto the barrel of doom at (672, 1824) (row 12, subtype 0) by tick 163: its new rider pushes it $400 down and it springs home; from 223 the rider pumps it, Down while it falls and Up while it rises (the schedule a velocity-sign pumper played from the catch), so it swings from 24 px to 40 px each way by 420; Z at 495 on the rising stroke leaves at its y_vel - $680, hits the chamber's ceiling and lands back on the barrel, which takes him again (cnz_cylinder 5 to the end)",
+  "ticks": 760,
+  "inputs": [
+    { "key": "z", "from": 13, "to": 17 },
+    { "tick": 140, "set": {"player_x": 672, "player_y": -1720, "previous_x": 672, "previous_y": -1720, "camera_x": 672, "camera_y": -1689, "camera_native_x": 672, "camera_native_y": -1736, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0} },
+    { "key": "up", "from": 223, "to": 227 },
+    { "key": "down", "from": 228, "to": 263 },
+    { "key": "up", "from": 264, "to": 304 },
+    { "key": "down", "from": 305, "to": 352 },
+    { "key": "up", "from": 353, "to": 401 },
+    { "key": "down", "from": 402, "to": 452 },
+    { "key": "up", "from": 453, "to": 503 },
+    { "key": "down", "from": 504, "to": 523 },
+    { "key": "z", "from": 495, "to": 500 },
+    { "key": "right", "from": 496, "to": 759 }
+  ],
+  "expect": {
+    "163": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 672, "player_y": -1785, "grounded": "0", "obj_controlled": "true", "cnz_cylinder": 12 },
+    "200": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 672, "player_y": -1809, "grounded": "0", "obj_controlled": "true", "cnz_cylinder": 12 },
+    "420": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 672, "player_y": -1740, "grounded": "0", "obj_controlled": "true", "cnz_cylinder": 12 },
+    "470": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 672, "player_y": -1820, "grounded": "0", "obj_controlled": "true", "cnz_cylinder": 12 },
+    "494": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 672, "player_y": -1726, "grounded": "0", "obj_controlled": "true", "cnz_cylinder": 12 },
+    "520": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 674.4944088369, "player_y": -1737, "grounded": "0", "obj_controlled": "true", "cnz_cylinder": 12 },
+    "600": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 671.414729034, "player_y": -1748, "grounded": "0", "obj_controlled": "true", "cnz_cylinder": 12 },
+    "759": { "mode": "play", "s3k_act": 1, "deaths": "0", "player_x": 674.9100937596, "player_y": -1784, "grounded": "0", "obj_controlled": "true", "cnz_cylinder": 12 }
+  }
+}

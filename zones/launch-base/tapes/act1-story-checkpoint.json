@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "description": "Place solo Sonic at upper starpost 5 and drop him below the kill line after contact. Death reloads the upper checkpoint east of the late-start boundary and installs the rubble and barrier. Approach the placed box to exercise its fallback with the ship latch clear.",
+  "ticks": 365,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 100, "set": {
+      "player_x": 15552, "previous_x": 15552, "player_y": -488, "previous_y": -488,
+      "camera_x": 15552, "camera_native_x": 15552, "camera_y": -488, "camera_native_y": -504,
+      "s3k_camera_follow_y": -488, "grounded": 0, "vx": 0, "vy": 0, "ground_speed": 0
+    }},
+    {"tick": 120, "set": {"player_y": -5000, "previous_y": -5000, "grounded": 0, "vy": 0}},
+    {"tick": 310, "set": {
+      "player_x": 16016, "previous_x": 16016, "player_y": -352, "previous_y": -352,
+      "camera_x": 16016, "camera_native_x": 16016, "camera_y": -352, "camera_native_y": -368,
+      "s3k_camera_follow_y": -352, "s3k_player_hold": 1
+    }}
+  ],
+  "expect": {
+    "115": {"obj_checkpoint_number": 5, "checkpoint_x": 15552, "checkpoint_y": -464, "lbz_building_gone": "0"},
+    "124": {"deaths": 1, "s3k_dead": "1"},
+    "285": {"s3k_respawns": 1, "obj_checkpoint_number": 5, "checkpoint_x": 15552, "lbz_building_gone": "1", "lbz_barrier_active": "1", "lbz_collapse_updates": "0", "lbz_hammer_carried": "0"},
+    "365": {"s3k_act": 1, "lbz_barrier_active": "0", "lbz_hammer_carried": "0", "lbz_hammer_release": "0", "lbz_hammer_arena": "3"}
+  }
+}

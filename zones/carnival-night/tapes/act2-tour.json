@@ -1,0 +1,287 @@
+{
+  "schemaVersion": 1,
+  "description": "Explicit Sonic-alone mode1. Six Sonic pickups550..584 plus the monitor+10 at1336 total16. Old mode0 added CPU pickups970/974/977; raw traces retained under deferred-completion-1107. Exact camera1599 preserves the measured 1.3e-11 rounding difference. legacy Sonic-alone route/arena fixture (s3k_character 1; excludes the CPU sidekick); the 1599 camera_x pin uses the retained integrated trace (085a62b88e9e), a 1.3e-11 px rounding change; act 2 tour in segments, plain keys within each and a set teleport (w/ previous_x/_y and camera_native_x/_y) between them where the route was not found, every pin from a run of the turbowarp archive 0a9a3df154d0: request act 2 before the title confirm and run right from (704, 1712) through the booster tubes (vx 16 at 375) onto the chained barber poles (cnz_pole 1044 at 451), each handing him to the next (loc_3342A) so he turns once around each of the four after the first, and down under the resting water ($A90, s3k_water_visual_y -2704) into the bowl at x 4180; the faster run off the chain carries him up the far slope ahead of the jumps, so a teleport at 601 puts him back where the old route was at 600 (4215, 2681), two more rings already taken; jumps at 611 & 641 carry him over the hill to (4596, 2529) by 721 (6 rings), off the round bumpers on the far slope (score 60 by 866) and down to the triangle bumpers by x 5490 (move_lock 15, vx 8 & vy 8 at 941), Right released at 909 and a search-found mix of jumps & spin dashes keeps him bouncing there to 999; teleport at 1001 over star post 4 at (6304, 2600): the hover fans hold him (cnz_fan 1286 at 1031) and he takes the post (checkpoint_x 6304) against the wall at x 6325 (the breakable walls past it are Knuckles'); teleport at 1201 onto cannon 76 at (4264, 1896) (cnz_cannon 1111, phase 2 at 1301), Z at 1331 fires him into the monitor at (4177, 1904) (+10 rings, landing at (4171, 1909)); teleport at 1401 to (7020, 740): Right takes star post 5 at (7168, 776) (checkpoint_x 7168 by 1481) and Left 1511-1527 stops him at x 7520, short of the CNZ2A Knuckles cutscene at $1DE0 (P4). End: mode play, act 2, deaths 0, 16 rings, score 60, grounded at (7520.05, -821) (701 & 851 pins moved to 721 & 941 for the raised 6.875 jump; 451, 721, 1391 & 1599 re-pinned and the 601 teleport added for the chained poles' handoff)",
+  "ticks": 1600,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 1
+      }
+    },
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "right",
+      "from": 113,
+      "to": 909
+    },
+    {
+      "key": "z",
+      "from": 401,
+      "to": 411
+    },
+    {
+      "tick": 601,
+      "set": {
+        "player_x": 4215.290247080718,
+        "player_y": -2680.8495376206,
+        "previous_x": 4213.379172194073,
+        "previous_y": -2683.8495376206,
+        "camera_x": 4293.762995753909,
+        "camera_y": -2649.8495376206,
+        "camera_native_x": 4215.290247080718,
+        "camera_native_y": -2696.8495376206,
+        "vx": 3.8221497732880394,
+        "vy": 3.464194626133667,
+        "ground_speed": 5.158437098296686,
+        "grounded": 1,
+        "surface_angle": 42.1875
+      }
+    },
+    {
+      "key": "z",
+      "from": 611,
+      "to": 627
+    },
+    {
+      "key": "z",
+      "from": 641,
+      "to": 657
+    },
+    {
+      "key": "z",
+      "from": 761,
+      "to": 777
+    },
+    {
+      "key": "down",
+      "from": 791,
+      "to": 803
+    },
+    {
+      "key": "z",
+      "from": 793,
+      "to": 795
+    },
+    {
+      "key": "z",
+      "from": 797,
+      "to": 799
+    },
+    {
+      "key": "left",
+      "from": 803,
+      "to": 819
+    },
+    {
+      "key": "down",
+      "from": 821,
+      "to": 849
+    },
+    {
+      "key": "down",
+      "from": 851,
+      "to": 879
+    },
+    {
+      "key": "down",
+      "from": 881,
+      "to": 893
+    },
+    {
+      "key": "z",
+      "from": 883,
+      "to": 885
+    },
+    {
+      "key": "z",
+      "from": 887,
+      "to": 889
+    },
+    {
+      "key": "right",
+      "from": 911,
+      "to": 939
+    },
+    {
+      "key": "z",
+      "from": 911,
+      "to": 927
+    },
+    {
+      "key": "right",
+      "from": 941,
+      "to": 969
+    },
+    {
+      "key": "right",
+      "from": 971,
+      "to": 999
+    },
+    {
+      "key": "z",
+      "from": 971,
+      "to": 987
+    },
+    {
+      "tick": 1001,
+      "set": {
+        "player_x": 6230,
+        "player_y": -2560,
+        "previous_x": 6230,
+        "previous_y": -2560,
+        "camera_x": 6230,
+        "camera_y": -2529,
+        "camera_native_x": 6230,
+        "camera_native_y": -2576,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "key": "right",
+      "from": 1021,
+      "to": 1121
+    },
+    {
+      "tick": 1201,
+      "set": {
+        "player_x": 4264,
+        "player_y": -1800,
+        "previous_x": 4264,
+        "previous_y": -1800,
+        "camera_x": 4264,
+        "camera_y": -1769,
+        "camera_native_x": 4264,
+        "camera_native_y": -1816,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "key": "z",
+      "from": 1331,
+      "to": 1335
+    },
+    {
+      "tick": 1401,
+      "set": {
+        "player_x": 7020,
+        "player_y": -740,
+        "previous_x": 7020,
+        "previous_y": -740,
+        "camera_x": 7020,
+        "camera_y": -709,
+        "camera_native_x": 7020,
+        "camera_native_y": -756,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "key": "right",
+      "from": 1421,
+      "to": 1511
+    },
+    {
+      "key": "left",
+      "from": 1511,
+      "to": 1527
+    }
+  ],
+  "expect": {
+    "133": {
+      "mode": "play",
+      "s3k_act": 2,
+      "player_x": 731.72,
+      "player_y": -1717,
+      "s3k_water_visual_y": -2704
+    },
+    "375": {
+      "player_x": 2662.1999999999844,
+      "vx": 16
+    },
+    "451": {
+      "player_x": 3368,
+      "player_y": -2067,
+      "obj_controlled": "true",
+      "cnz_pole": 1063
+    },
+    "721": {
+      "player_x": 4595.721360923537,
+      "player_y": -2529.4968850126,
+      "rings": 6
+    },
+    "941": {
+      "player_x": 5489.055830306336,
+      "player_y": -2504.625,
+      "vx": 8,
+      "vy": 8,
+      "move_lock": "15"
+    },
+    "999": {
+      "player_x": 5621,
+      "player_y": -2708.364114324103
+    },
+    "1031": {
+      "player_x": 6235.9400000000005,
+      "player_y": -2617.625,
+      "cnz_fan": 1305
+    },
+    "1101": {
+      "player_x": 6325,
+      "player_y": -2613,
+      "grounded": "1",
+      "checkpoint_x": 6304
+    },
+    "1301": {
+      "player_x": 4264,
+      "player_y": -1904,
+      "obj_controlled": "true",
+      "cnz_cannon": 1130,
+      "cnz_cannon_phase": "2"
+    },
+    "1391": {
+      "player_x": 4171,
+      "player_y": -1909,
+      "grounded": "1",
+      "rings": 16
+    },
+    "1481": {
+      "player_x": 7238.4,
+      "checkpoint_x": 7168
+    },
+    "1599": {
+      "mode": "play",
+      "s3k_act": 2,
+      "deaths": "0",
+      "rings": 16,
+      "score": 60,
+      "lives": "3",
+      "player_x": 7520.0500000000075,
+      "player_y": -821,
+      "grounded": "1",
+      "camera_x": 7610.092543409341,
+      "camera_y": -752,
+      "s3k_water_visual_y": -2704,
+      "checkpoint_x": 7168,
+      "stage_ticks": 1584
+    }
+  }
+}

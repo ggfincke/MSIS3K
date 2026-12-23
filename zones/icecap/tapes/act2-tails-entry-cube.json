@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "description": "From the title, walk Tails into the stationary entry cube. Jump straight up, steer onto its top in a roll, and clear it on the rebound.",
+  "ticks": 420,
+  "inputs": [
+    {"key": "up", "from": 11, "to": 13},
+    {"key": "left", "from": 17, "to": 19},
+    {"key": "left", "from": 21, "to": 23},
+    {"key": "up", "from": 27, "to": 29},
+    {"key": "up", "from": 31, "to": 33},
+    {"key": "up", "from": 37, "to": 39},
+    {"key": "z", "from": 41, "to": 43},
+    {"key": "right", "from": 47, "to": 49},
+    {"key": "z", "from": 53, "to": 55},
+    {"key": "right", "from": 201, "to": 300},
+    {"key": "z", "from": 300, "to": 324},
+    {"key": "right", "from": 325, "to": 352}
+  ],
+  "expect": {
+    "299": {"s3k_act": 2, "s3k_char": "1", "player_x": 2104, "grounded": "1"},
+    "353": {"rolling": "1", "grounded": "0"},
+    "354": {"vy": "3", "rolling": "1", "grounded": "0", "obj_standing": "0"},
+    "420": {"player_x": 2279.9087211790456, "deaths": "0"}
+  }
+}

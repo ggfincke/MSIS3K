@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1, teleport at 59 beside the first checkpoint (5504, -1644) and walk into it (tick 90: s3k_checkpoint_timer 75), keep playing until tick 299, then with rings set to 0 drop onto the upright spikes at (4568, -2068): the kill at 317 (deaths 1, s3k_dead 1, vy 7, pose death, cause damage) launches sonic, the camera stays put and he falls off the view's bottom at 399 (s3k_dead 2, s3k_dead_ticks 60, lives 3 -> 2); after the 60-tick hold he respawns at 459 at the checkpoint (5504, -1620) w/ s3k_respawns 1, invulnerable_ticks 60, rings 0 and the clock floored to the saved whole second (75 -> 59, the frame before 0:01, so 60 after that tick's count). End: mode play, lives 2, deaths 1, rings 0, player (5504, -1653) grounded, s3k_timer_ticks 200, stage_ticks 585",
+  "ticks": 600,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 59, "set": {"player_x": 5460, "player_y": -1610, "vx": 0, "vy": 0}},
+    {"key": "right", "from": 69, "to": 99},
+    {"tick": 299, "set": {"rings": 0, "player_x": 4576, "player_y": -2030, "vx": 0, "vy": 0}}
+  ],
+  "expect": {
+    "91": {"s3k_checkpoint_timer": 75},
+    "317": {"deaths": 1, "s3k_dead": "1", "vy": "7", "player_pose": "death", "s3k_death_cause": "damage"},
+    "399": {"s3k_dead": "2", "s3k_dead_ticks": "60", "lives": 2},
+    "459": {"s3k_respawns": 1, "invulnerable_ticks": "60", "rings": "0", "player_x": 5504, "player_y": -1620, "s3k_timer_ticks": 60},
+    "599": {"mode": "play", "lives": 2, "deaths": 1, "rings": "0", "player_x": 5504, "player_y": -1653, "grounded": "1", "s3k_timer_ticks": 200, "stage_ticks": 585}
+  }
+}

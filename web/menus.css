@@ -1,0 +1,242 @@
+/* web/menus.css */
+/* sky blue title and paired act selector in a 16:9 stage */
+@font-face {
+  font-family: "Island Grid";
+  src: url('./art/grid.ttf') format('truetype');
+  font-display: swap;
+}
+#player {
+  --grid: "Island Grid", monospace;
+  --ink: #040b29;
+  --navy: #071141;
+  --blue: #2548be;
+  --cyan: #81edff;
+  --gold: #ffdc39;
+  --shade: .28cqw .28cqw var(--ink);
+  --checks: repeating-conic-gradient(#203884 0 25%, #1d3f95 0 50%) center / 3.6cqw 3.6cqw;
+}
+.mm-screen {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--checks);
+  font: 3.1cqw/1 var(--grid);
+  text-transform: uppercase;
+  text-shadow: var(--shade);
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.mm-screen :is(h1,p) { margin: 0; font: inherit; }
+.mm-screen img { display: block; image-rendering: pixelated; pointer-events: none; }
+.mm-screen button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-shadow: inherit;
+  text-transform: inherit;
+}
+.mm-screen :is(.mm-acts,.mm-preview,.mm-character,.mm-pause,.mm-confirm),
+.op :is(nav,.op-rows), .credits pre {
+  background: var(--navy);
+  border: .32cqw solid var(--cyan);
+  box-shadow: 0 0 0 .32cqw var(--ink), .86cqw .86cqw var(--ink);
+}
+.mm-heading, .op header, .credits header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 8.5cqw;
+  padding: 0 4.4cqw;
+  color: white;
+  background: var(--ink);
+  border-bottom: .6cqw solid var(--gold);
+  font-size: 5.2cqw;
+  letter-spacing: .12cqw;
+}
+.mm-heading .mm-heading-side, .op header span {
+  color: var(--gold);
+  font-size: 2.6cqw;
+  letter-spacing: 0;
+}
+.mm-footer {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4cqw;
+  height: 5cqw;
+  background: var(--ink);
+  border-top: .27cqw solid #366adc;
+  font-size: 2.36cqw;
+  color: var(--cyan);
+  text-shadow: none;
+}
+.mm-footer kbd { margin-right: 1.4cqw; font: inherit; color: white; }
+.mm-footer .mm-back { height: 100%; }
+.mm-back:hover, .mm-back:hover kbd { color: var(--gold); }
+
+/* the title uses an independent portrait crop of the loop */
+.mm-page-title {
+  background: radial-gradient(#1a3683 20%,transparent 21%) 0 0 / 2.38cqw 2.38cqw #0d2264;
+}
+.mm-window {
+  position: absolute;
+  inset: 0 0 4.8cqw 51.9%;
+  border-left: .85cqw solid var(--gold);
+  box-shadow: -.32cqw 0 var(--ink), -1.18cqw 0 #f04739;
+}
+.mm-landscape { width: 100%; height: 100%; object-fit: cover; object-position: 40% center; }
+.mm-page-title .mm-logo {
+  display: flex;
+  width: 50.7%;
+  height: 21.6cqw;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .26cqw;
+  background: var(--navy);
+  border-bottom: .27cqw solid #366adc;
+}
+.mm-logo-modern {
+  display: flex;
+  gap: 1.7cqw;
+  align-items: center;
+  font-size: 3.5cqw;
+  letter-spacing: .36cqw;
+  transform: skewX(-11deg) scaleX(1.25);
+}
+.mm-logo-modern::before, .mm-logo-modern::after {
+  content: "";
+  width: 7cqw;
+  height: .54cqw;
+  background: var(--cyan);
+}
+.mm-logo-sonic {
+  background: url('./art/sky.svg') center / contain no-repeat;
+  width: 96%;
+  height: 13.2cqw;
+  overflow: hidden;
+  text-indent: -100%;
+  white-space: nowrap;
+}
+.mm-logo-game { font-size: 2.68cqw; color: var(--gold); }
+.mm-list { display: grid; }
+.mm-title-list { position: absolute; inset: 22.9cqw auto 6.6cqw 4.1cqw; width: 42.5%; }
+.mm-screen .mm-choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1.6cqw .2cqw 6.5cqw;
+  letter-spacing: .34cqw;
+}
+.mm-choice-label { transform: scaleX(1.21); transform-origin: left; }
+.mm-choice-note { font-size: 1.94cqw; color: var(--gold); letter-spacing: 0; }
+.mm-item:hover:not(.is-active) { cursor: pointer; }
+.mm-screen .mm-choice.is-active, .mm-screen .mm-act.is-active {
+  color: var(--ink);
+  text-shadow: none;
+  background: var(--gold);
+  box-shadow: inset 0 .26cqw #fff58c, inset 0 -.52cqw #ff941a, .55cqw .55cqw var(--ink);
+}
+.mm-choice.is-active .mm-choice-note { color: inherit; }
+.mm-choice.is-active::before, .mm-zone:has(.is-active)::before {
+  content: "";
+  position: absolute;
+  left: 2.1cqw;
+  top: 50%;
+  transform: translateY(-55%);
+  border-block: 1.23cqw solid transparent;
+  border-left: 2.1cqw solid currentColor;
+}
+
+/* one zone label per pair, with the whole frame visible */
+.mm-acts, .mm-preview {
+  position: absolute;
+  inset: 11.4cqw auto 7.6cqw 2.7cqw;
+  width: 46.6%;
+}
+.mm-acts { display: grid; grid-template-rows: repeat(6,1fr); padding: 1.15cqw 2cqw; }
+.mm-zone {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr repeat(2,4.55cqw);
+  align-items: center;
+  gap: 1.1cqw;
+  padding-left: 3.35cqw;
+  font-size: 2.57cqw;
+}
+.mm-zone:has(.is-active) { color: var(--gold); }
+.mm-zone:has(.is-active)::before { left: -.55cqw; }
+.mm-screen .mm-act { height: 4.5cqw; color: white; background: var(--blue); text-shadow: none; }
+.mm-screen .mm-preview {
+  left: 52.3%;
+  width: 44.9%;
+  padding: .85cqw;
+  background: var(--ink);
+  border-color: var(--gold);
+  text-align: center;
+}
+.mm-scene { width: 100%; aspect-ratio: 16/9; object-fit: contain; }
+.mm-preview .mm-preview-zone {
+  margin: .6cqw 0 1.1cqw;
+  padding-top: 1.8cqw;
+  font-size: 3.86cqw;
+  border-top: .27cqw solid var(--gold);
+}
+.mm-preview .mm-preview-act { color: var(--gold); font-size: 2.7cqw; }
+
+.mm-characters { position: absolute; inset: 14cqw 4cqw 11cqw; display: flex; gap: 2cqw; }
+.mm-screen .mm-character { flex: 1; display: grid; grid-template-rows: 1fr 6cqw; font-size: 2.05cqw; }
+.mm-character-stage { display: flex; align-items: end; justify-content: center; padding: .7cqw .4cqw 1.5cqw; min-height: 0; overflow: hidden; }
+.mm-character-stage img { height: 20cqw; max-width: 19.4cqw; object-fit: contain; object-position: bottom; image-rendering: pixelated; }
+.mm-character-stage:has(.mm-partner) img { max-width: 13cqw; height: 17cqw; }
+.mm-partner { margin-right: -4.6cqw; }
+.mm-character-name { display: grid; place-items: center; background: var(--blue); }
+.mm-screen .mm-character.is-active { border-color: var(--gold); }
+.mm-character.is-active .mm-character-name { color: var(--ink); background: var(--gold); text-shadow: none; }
+.mm-page-pause, .mm-page-confirm { display: grid; place-items: center; padding-bottom: 5cqw; background: #03082b8c; }
+.mm-pause, .mm-confirm { width: 48cqw; padding: 2.3cqw 3.5cqw; text-align: center; }
+.mm-pause .mm-pause-title, .mm-confirm .mm-confirm-title { color: var(--gold); font-size: 4.92cqw; }
+.mm-pause .mm-pause-act, .mm-pause .mm-lives { padding: 1.4cqw 0; font-size: 2.35cqw; color: var(--cyan); }
+.mm-lives-count { margin-left: 1.1cqw; color: white; font-weight: inherit; }
+.mm-pause .mm-list { margin: 1cqw 0; padding-block: 1cqw; border-block: .23cqw solid var(--blue); grid-auto-rows: 4.8cqw; }
+.mm-screen .mm-confirm { width: 58cqw; }
+.mm-confirm .mm-confirm-text { font: 600 2.4cqw/1.4 Arial,sans-serif; text-transform: none; margin: 2.4cqw auto; }
+.mm-confirm-row { display: grid; grid-template-columns: 1fr 1fr; gap: 2cqw; height: 5.2cqw; }
+.mm-confirm-row .mm-choice { font-size: 2.65cqw; padding-left: 5cqw; }
+.mm-confirm-row .mm-choice-label { transform: none; }
+
+/* the game's own title ribbon over the picked act */
+.mm-screen .mm-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.mm-screen .mm-card { position: absolute; left: 0; top: 19%; width: 100%; }
+.mm-strip {
+  position: absolute;
+  inset: auto 0 5cqw;
+  display: flex;
+  align-items: center;
+  gap: 3cqw;
+  min-height: 7cqw;
+  padding: 0 4.4cqw;
+  background: #071141e6;
+  border-top: .32cqw solid var(--gold);
+  font-size: 2.6cqw;
+}
+.mm-meter {
+  flex: 1;
+  height: 2.54cqw;
+  appearance: none;
+  background: #192955;
+  border: .32cqw solid var(--ink);
+  box-shadow: 0 0 0 .32cqw var(--cyan);
+}
+.mm-meter::-webkit-progress-bar { background: #192955; }
+.mm-meter::-webkit-progress-value { background: linear-gradient(#fff58c 14%, var(--gold) 0 79%, #ff941a 0); }
+.mm-meter::-moz-progress-bar { background: linear-gradient(#fff58c 14%, var(--gold) 0 79%, #ff941a 0); }
+.mm-percent { min-width: 4ch; text-align: right; font-weight: inherit; color: var(--gold); }
+.mm-strip .mm-fault { flex: 1; font: 600 2.2cqw/1.3 Arial,sans-serif; text-transform: none; }
+.mm-strip .mm-choice { width: 21.5cqw; height: 4.4cqw; }

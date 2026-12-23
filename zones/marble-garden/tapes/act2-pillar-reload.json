@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "description": "Obj_MGZTriggerPlatform's loc_345E0 on a reload: request act 2, confirm, then three homing hits on head trigger 13 at (7620, 2235) (row 1763), each from a teleport to (7826, -2195) facing it with z 6 ticks later (39, 189, 339; the head takes a hit only once its 60-tick re-arm and hit animation are done): hits at 57 and 207 spark, the third at 357 explodes it and sets trigger item 14 for good, and its two pillars, rows 1784 and 1791 at (8096, 2388) and (8160, 2388), in reach, rise 64 px over 64 ticks (the replay's shake, s3k_shake_offset, 408-420). A teleport at 451 to (10800, -800) takes sonic out of their reach, so both go home w/ the trigger still set and wait for their load's check (state 4, back at y -2388); a teleport at 601 drops him above row 1784, whose first tick in reach starts it at the end of its move, done ($32 = -1): no rise and no shake, and he lands on its raised top at 621 (obj_standing 1784, y -2249, s3k_shake_offset 0), where the pre-fix build replayed the rise under him. End: mode play, deaths 0, sonic standing on row 1784 at (8096, -2249)",
+  "ticks": 801,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 39, "set": {"player_x": 7826, "player_y": -2195, "previous_x": 7826, "previous_y": -2195, "camera_x": 7826, "camera_y": -2140, "camera_native_x": 7826, "camera_native_y": -2211, "s3k_camera_follow_y": -2140, "checkpoint_x": 7826, "checkpoint_y": -2195, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "facing": -1, "rings": 10}},
+    {"key": "z", "from": 45, "to": 49},
+    {"tick": 189, "set": {"player_x": 7826, "player_y": -2195, "previous_x": 7826, "previous_y": -2195, "camera_x": 7826, "camera_y": -2140, "camera_native_x": 7826, "camera_native_y": -2211, "s3k_camera_follow_y": -2140, "checkpoint_x": 7826, "checkpoint_y": -2195, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "facing": -1}},
+    {"key": "z", "from": 195, "to": 199},
+    {"tick": 339, "set": {"player_x": 7826, "player_y": -2195, "previous_x": 7826, "previous_y": -2195, "camera_x": 7826, "camera_y": -2140, "camera_native_x": 7826, "camera_native_y": -2211, "s3k_camera_follow_y": -2140, "checkpoint_x": 7826, "checkpoint_y": -2195, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "facing": -1}},
+    {"key": "z", "from": 345, "to": 349},
+    {"tick": 451, "set": {"player_x": 10800, "player_y": -800, "previous_x": 10800, "previous_y": -800, "camera_x": 10800, "camera_y": -745, "camera_native_x": 10800, "camera_native_y": -816, "s3k_camera_follow_y": -745, "checkpoint_x": 10800, "checkpoint_y": -800, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "facing": 1}},
+    {"tick": 601, "set": {"player_x": 8096, "player_y": -2200, "previous_x": 8096, "previous_y": -2200, "camera_x": 8096, "camera_y": -2145, "camera_native_x": 8096, "camera_native_y": -2216, "s3k_camera_follow_y": -2145, "checkpoint_x": 8096, "checkpoint_y": -2200, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "facing": 1}}
+  ],
+  "expect": {
+    "39": {"mode": "play", "s3k_act": 2},
+    "421": {"s3k_shake_offset": "0", "grounded": "1"},
+    "601": {"s3k_shake_offset": "0", "obj_standing": "0"},
+    "621": {"obj_standing": 1784, "player_y": -2249, "grounded": "1", "s3k_shake_offset": "0"},
+    "641": {"obj_standing": 1784, "player_y": -2249, "s3k_shake_offset": "0"},
+    "801": {"mode": "play", "s3k_act": 2, "deaths": "0", "obj_standing": 1784, "player_x": 8096, "player_y": -2249, "grounded": "1", "s3k_shake_offset": "0"}
+  }
+}

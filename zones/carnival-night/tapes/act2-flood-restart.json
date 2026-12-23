@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "description": "act 2 by request, then a teleport left of star post 372 ($2220, $228) after the flood (line and target $350, lights dark, the drain armed) and a walk into it (154: the post saves the line, s3k_saved_water -848); at 300 a drop below the act's bottom kills Sonic, and the respawn at 431 (P45 Q6a: the rom reloads the level, no capture exists) brings him back at the post with the line at the saved -848, the target -2704 (StartingWaterHeights' $A90), the lights lit, line 2 back, the drain disarmed and both cutscenes idle; the line drains 1 px a tick",
+  "ticks": 900,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 140,
+      "set": {
+        "player_x": 8704,
+        "player_y": -544,
+        "previous_x": 8704,
+        "previous_y": -544,
+        "camera_x": 8704,
+        "camera_y": -513,
+        "camera_native_x": 8704,
+        "camera_native_y": -560,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "kill_y": -100000,
+        "s3k_cam_min_y": -100000,
+        "s3k_water_y": -848,
+        "s3k_water_target": -848,
+        "cnz_water_cork": 1,
+        "cnz_drain_armed": 1,
+        "cnz_lights": 2,
+        "obj_palette_set": 2
+      }
+    },
+    {
+      "key": "right",
+      "from": 150,
+      "to": 190
+    },
+    {
+      "tick": 300,
+      "set": {
+        "player_y": -3400,
+        "previous_y": -3400,
+        "vy": 0,
+        "kill_y": -3328
+      }
+    }
+  ],
+  "expect": {
+    "141": {
+      "cnz_drain_armed": 1,
+      "cnz_lights": 2,
+      "obj_palette_set": 2,
+      "s3k_water_target": -848
+    },
+    "155": {
+      "s3k_saved_water": -848
+    },
+    "301": {
+      "deaths": 1,
+      "s3k_dead": "1"
+    },
+    "371": {
+      "s3k_dead": "2"
+    },
+    "431": {
+      "cnz_drain_armed": "0",
+      "cnz_lights": "0",
+      "obj_palette_set": "0",
+      "s3k_dead": "0",
+      "s3k_water_target": -2704
+    },
+    "433": {
+      "player_x": 8736,
+      "s3k_water_y": -850,
+      "s3k_cutscene": "0"
+    },
+    "899": {
+      "mode": "play",
+      "player_x": 8736,
+      "player_y": -565,
+      "s3k_water_y": -1316
+    }
+  }
+}

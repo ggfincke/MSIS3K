@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1 and at 73 drop sonic at the boss approach (14100, -1640) as act1-boss does (a teleport into the air with vy 0 makes no splash, Sonic_InWater's quartered y_vel being 0); he falls into the -1696 water at 95, the entry splash starting its 12 ticks (water_splash_ticks 12); at 97 the clock set to 35998 reaches time over and kills him mid-splash (deaths 1, s3k_dead 1, s3k_time_over 1): the kill clears the water run (s3k_water_running 0, Kill_Character zeroing x_vel) and the splash, its own object, plays on while he is dead, down to 0 at 107 instead of holding on screen; he falls off the view at 186 (TIME OVER, s3k_over 2, lives 3 -> 2). End: mode play in act 1, TIME OVER up, water_splash_ticks 0, deaths 1",
+  "ticks": 241,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 73, "set": {"player_x": 14100, "player_y": -1640, "vx": 0, "vy": 0}},
+    {"tick": 97, "set": {"s3k_timer_ticks": 35998}}
+  ],
+  "expect": {
+    "73": {"water_splash_ticks": "0", "in_water": "true"},
+    "95": {"water_splash_ticks": "12", "in_water": "true"},
+    "97": {"deaths": 1, "s3k_dead": "1", "s3k_time_over": "1", "s3k_water_running": "0", "water_splash_ticks": 10},
+    "101": {"water_splash_ticks": 6},
+    "107": {"water_splash_ticks": 0, "s3k_dead": "1"},
+    "187": {"s3k_dead": "2", "s3k_over": "2", "lives": 2},
+    "241": {"mode": "play", "s3k_act": 1, "deaths": 1, "lives": 2, "s3k_over": "2", "water_splash_ticks": 0, "s3k_water_running": "0"}
+  }
+}

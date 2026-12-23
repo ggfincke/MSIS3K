@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "description": "Act 2 spin launcher #107. Rise through its underside and steer right on the tick after it fires.",
+  "ticks": 157,
+  "inputs": [
+    {"key": "down", "from": 11, "to": 13},
+    {"key": "down", "from": 15, "to": 17},
+    {"key": "z", "from": 19, "to": 21},
+    {"key": "right", "from": 27, "to": 29},
+    {"key": "z", "from": 33, "to": 35},
+    {"tick": 151, "set": {
+      "player_x": 4880, "previous_x": 4880, "player_y": -516.21875, "previous_y": -516.21875,
+      "camera_x": 4880, "camera_y": -516.21875, "camera_native_x": 4880, "camera_native_y": -532.21875,
+      "s3k_camera_follow_y": -516.21875, "s3k_collision_plane": 0, "surface_angle": 0,
+      "vx": 0, "vy": 4.4375, "ground_speed": 0, "grounded": 0, "rolling": 0, "move_lock": 0,
+      "obj_standing": 0, "obj_controlled": 0, "obj_boss_controlled": 0, "obj_tunnel": 0,
+      "s3k_transition_lock": 0, "hurt_active": 0, "s3k_jumping": 0, "jump_cut_possible": 0,
+      "homing_active": 0, "stomp_active": 0, "air_dash_ticks": 0, "air_boost_ticks": 0
+    }},
+    {"key": "right", "from": 153, "to": 157}
+  ],
+  "expect": {
+    "151": {"mode": "play", "s3k_act": 2, "player_x": 4880, "player_y": -512},
+    "152": {"player_x": 4896, "player_y": -504, "vy": "10", "ground_speed": "8", "rolling": "1", "grounded": "0"},
+    "153": {"input_axis": 1, "vx": 0.09, "vy": 9.78125}
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "id": "angel-island",
+  "name": "Angel Island Zone",
+  "prefix": "aiz",
+  "label": "Angel Island",
+  "source": "original Sonic 3",
+  "acts": {
+    "1": {"widthChunks": 97, "heightChunks": 13, "start": [64, -1056], "water": -1284},
+    "2": {"widthChunks": 153, "heightChunks": 21, "start": [6304, -1242], "water": -1320}
+  },
+  "water": {
+    "1": {"levels": [{"fromLeft": 0, "y": 1284}], "snap": true},
+    "2": {"levels": [], "top": 1320, "latch": {"fromLeft": 10320, "keepFrom": 9280, "y": 1560, "shakeBelow": 10496}, "retreat": {"y": 1320, "speed": 2}}
+  },
+  "actShift": {"x": -12032, "y": 128},
+  "archives": [
+    {"profile": "turbowarp", "acts": [1, 2], "tier": "max"},
+    {"profile": "turbowarpHfr", "acts": [1, 2], "tier": "max"}
+  ],
+  "simulation": {"id": "aiz_simulation", "name": "Angel Island Simulation"},
+  "backdrop": "Angel Island backdrop",
+  "catalogs": ["media-catalog.json.gz", "polish-assets.json", "../../assets/player-catalog.json", "../../assets/characters-catalog.json"],
+  "decoded": "reference/angel-island/decoded"
+}

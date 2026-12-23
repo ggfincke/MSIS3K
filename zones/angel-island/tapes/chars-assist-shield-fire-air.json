@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "description": "sonic & tails: up+z w/ a fire shield while tails is mid-jump calls him, tails flies at once and the fire dash is held back (s3air preventAction)",
+  "ticks": 200,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "aiz_opening_skip": 1,
+        "s3k_character": 0
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 141,
+      "set": {
+        "obj_shield": 5
+      }
+    },
+    {
+      "key": "z",
+      "from": 151,
+      "to": 153
+    },
+    {
+      "key": "up",
+      "from": 171,
+      "to": 180
+    },
+    {
+      "key": "z",
+      "from": 175,
+      "to": 177
+    }
+  ],
+  "expect": {
+    "133": {
+      "mode": "play",
+      "s3k_character": 0,
+      "s3k_sidekick": "1"
+    },
+    "175": {
+      "s3k_assist": "1",
+      "s3k_shield_used": "0",
+      "s3k_shield_action": "0",
+      "vx": 0,
+      "s3k_p2_s3k_char_state": "1"
+    }
+  }
+}

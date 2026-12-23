@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "description": "Open act select from Angel Island and wrap up once to Launch Base. Confirm the default Act 1 card. At tick 53 the opening launch hold keeps the player at X 176.",
+  "ticks": 71,
+  "inputs": [
+    {"key": "down", "from": 9, "to": 11},
+    {"key": "down", "from": 13, "to": 15},
+    {"key": "z", "from": 17, "to": 19},
+    {"key": "up", "from": 23, "to": 25},
+    {"key": "z", "from": 45, "to": 47}
+  ],
+  "expect": {
+    "17": {"mode": "acts", "s3k_zone_pick": "1", "act_row": "1"},
+    "23": {"s3k_zone_pick": "6"},
+    "45": {"s3k_zone_index": "6"},
+    "53": {"mode": "play", "s3k_zone_index": "6", "s3k_act": "1", "lbz_intro": "1", "player_x": 176, "lives": "3", "rings": "0", "score": "0"}
+  }
+}

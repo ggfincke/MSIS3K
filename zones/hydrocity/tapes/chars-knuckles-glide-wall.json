@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "description": "Seed an airborne Knuckles approach to the Act 2 wide wall. A second jump press starts the glide, and breaking the wall lets Knuckles pass its west-facing contact point.",
+  "ticks": 270,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 3,
+        "s3k_act_request": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 233,
+      "set": {
+        "player_x": 14940,
+        "previous_x": 14940,
+        "player_y": -1627,
+        "previous_y": -1627,
+        "camera_x": 14940,
+        "camera_native_x": 14940,
+        "camera_y": -1579,
+        "camera_native_y": -1579,
+        "s3k_camera_follow_y": -1579,
+        "vx": -4,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "obj_standing": 0,
+        "facing": -1,
+        "s3k_jumping": 1,
+        "knux_jump_armed": 1,
+        "air_action_taken": 0
+      }
+    },
+    {
+      "key": "left",
+      "from": 234,
+      "to": 264
+    },
+    {
+      "key": "z",
+      "from": 234,
+      "to": 235
+    },
+    {
+      "key": "z",
+      "from": 244,
+      "to": 270
+    }
+  ],
+  "expect": {
+    "244": {
+      "mode": "play",
+      "knux_anim_pose": "glide"
+    },
+    "248": {
+      "knux_anim_pose": "glide"
+    },
+    "249": {
+      "knux_anim_pose": "glide_fall",
+      "vx": -4.078125
+    },
+    "264": {
+      "knux_anim_pose": "glide_land",
+      "player_x": 14882.868368530273
+    }
+  }
+}

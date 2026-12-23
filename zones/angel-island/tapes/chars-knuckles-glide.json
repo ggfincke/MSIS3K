@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "ticks": 380,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "aiz_opening_skip": 1,
+        "s3k_character": 3
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "z",
+      "from": 141,
+      "to": 159
+    },
+    {
+      "key": "z",
+      "from": 165,
+      "to": 281
+    },
+    {
+      "key": "left",
+      "from": 175,
+      "to": 185
+    }
+  ],
+  "expect": {
+    "167": {
+      "s3k_char_state": "1",
+      "s3k_char_attack": "1"
+    },
+    "243": {
+      "knux_turn": 128,
+      "s3k_char_state": "1"
+    },
+    "283": {
+      "s3k_char_state": "2"
+    },
+    "297": {
+      "s3k_char_state": "0",
+      "player_pose": "glide_land"
+    }
+  }
+}

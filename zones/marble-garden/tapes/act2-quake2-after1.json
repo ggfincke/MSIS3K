@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "description": "MGZ2_QuakeEvent2/3 lock against a previous site's done flag: act2-quake2's inputs (request act 2, confirm, teleport at tick 39 to (12950, -560) right of quake site 2, left 99-299 w/ the teleport at 205 past knuckles' wall and trigger 9's pillars to (12260, -640)) w/ mgz_drill_done 1 at the teleport, the flag act2-quake1's robotnik leaves behind. Sonic enters the site's rectangle at tick 147 (mgz_quake 2, camera min x 12288 = cx($2F60)); the camera reaches the bound at 206: the lock sets max x = min x 12288, mgz_quake_lock 1, mgz_drill_request 2 and clears mgz_drill_done to 0, so the stale flag no longer releases the lock. Asserted: the lock holds from 206 until the flipped robotnik leaves at tick 626 (mgz_drill_done 1, request 0, mgz_quake_lock 0, mgz_quake_ease 2 that tick); meanwhile Player_LevelBound holds the walking sonic at the original screen's left edge + $10, x 12144 = min x - $90 (vx 0 at 297); after the release min x eases (Child6_DecLevX) to 320 by tick 936 while max x stays 12288 (QuakeEvent2Cont needs sonic above y $100). End state: mode play, deaths 0, mgz_quake 5, mgz_quake_lock 0, mgz_drill_done 1, min x 320, max x 12288, sonic grounded at (12144, -634.8). Re-pinned for the routine tables (R66: a routine first runs the tick after it is set, so each Obj_Wait lasts its N + 1 ticks): the lock holds until the robotnik leaves at tick 630, 4 ticks later.",
+  "ticks": 1000,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 39,
+      "set": {
+        "player_x": 12950,
+        "player_y": -560,
+        "previous_x": 12950,
+        "previous_y": -560,
+        "camera_x": 12950,
+        "camera_y": -505,
+        "camera_native_x": 12950,
+        "camera_native_y": -576,
+        "s3k_camera_follow_y": -505,
+        "vx": 0,
+        "vy": 0,
+        "grounded": 0,
+        "mgz_drill_done": 1
+      }
+    },
+    {
+      "key": "left",
+      "from": 99,
+      "to": 299
+    },
+    {
+      "tick": 205,
+      "set": {
+        "player_x": 12260,
+        "player_y": -640,
+        "previous_x": 12260,
+        "previous_y": -640
+      }
+    }
+  ],
+  "expect": {
+    "147": {
+      "mgz_quake": "2",
+      "mgz_drill_done": 1,
+      "s3k_cam_min_x": 12288
+    },
+    "207": {
+      "mgz_quake_lock": "1",
+      "mgz_drill_request": "2",
+      "mgz_drill_done": "0",
+      "s3k_cam_min_x": 12288,
+      "s3k_cam_max_x": 12288
+    },
+    "297": {
+      "player_x": 12144,
+      "vx": "0"
+    },
+    "629": {
+      "mgz_quake_lock": "1",
+      "mgz_drill_done": "0"
+    },
+    "631": {
+      "mgz_quake_lock": "0",
+      "mgz_drill_done": "1",
+      "mgz_drill_request": "0"
+    },
+    "999": {
+      "mode": "play",
+      "s3k_act": 2,
+      "deaths": "0",
+      "mgz_quake": "5",
+      "mgz_quake_lock": "0",
+      "mgz_drill_done": "1",
+      "s3k_cam_min_x": 320,
+      "s3k_cam_max_x": 12288,
+      "player_x": 12144.0022715411,
+      "player_y": -634.8373251425,
+      "grounded": "1",
+      "stage_ticks": 984
+    }
+  }
+}

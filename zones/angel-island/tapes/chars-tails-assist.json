@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "ticks": 400,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "aiz_opening_skip": 1,
+        "s3k_character": 0
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "z",
+      "from": 151,
+      "to": 153
+    },
+    {
+      "key": "up",
+      "from": 163,
+      "to": 170
+    },
+    {
+      "key": "z",
+      "from": 167,
+      "to": 169
+    },
+    {
+      "key": "z",
+      "from": 231,
+      "to": 245
+    },
+    {
+      "key": "down",
+      "from": 261,
+      "to": 266
+    },
+    {
+      "key": "z",
+      "from": 263,
+      "to": 265
+    },
+    {
+      "key": "up",
+      "from": 279,
+      "to": 284
+    },
+    {
+      "key": "z",
+      "from": 281,
+      "to": 283
+    }
+  ],
+  "expect": {
+    "133": {
+      "mode": "play",
+      "s3k_character": 0,
+      "s3k_sidekick": "1"
+    },
+    "167": {
+      "s3k_assist": "1"
+    },
+    "175": {
+      "s3k_p2_s3k_char_state": "1"
+    },
+    "241": {
+      "s3k_assist": "2",
+      "s3k_sidekick": "4",
+      "obj_boss_controlled": "1"
+    },
+    "243": {
+      "obj_player_pose": "carried"
+    },
+    "263": {
+      "s3k_assist": "0",
+      "s3k_sidekick": "1",
+      "obj_boss_controlled": "0"
+    },
+    "281": {
+      "s3k_assist": "0"
+    },
+    "283": {
+      "s3k_assist": "0"
+    }
+  }
+}

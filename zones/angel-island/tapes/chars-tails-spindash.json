@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "description": "tails (mode 2) holds down at 141, revs at 151, 161 and 171 and releases at 201 into a roll",
+  "ticks": 261,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "aiz_opening_skip": 1,
+        "s3k_character": 2
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "down",
+      "from": 141,
+      "to": 201
+    },
+    {
+      "key": "z",
+      "from": 151,
+      "to": 153
+    },
+    {
+      "key": "z",
+      "from": 161,
+      "to": 163
+    },
+    {
+      "key": "z",
+      "from": 171,
+      "to": 173
+    }
+  ],
+  "expect": {
+    "141": {
+      "tails_anim": "7"
+    },
+    "171": {
+      "spin_charge": 12,
+      "tails_anim": "4"
+    },
+    "201": {
+      "spin_charge": "0",
+      "rolling": "1",
+      "tails_anim": "3"
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "description": "from the title go down three rows to OPTIONS (title_row 4) and confirm, down four rows to KEY LAYOUT (options_row 6) and press right: opt_keys 2 (WASD + J/K: s3k_key_left a, right d, up w, down s, jump j, boost k), x back to the title, up three rows to START and confirm at 199; sonic drops in from the act 1 opening and lands at 346; the default keys no longer move him (right 349..357 and z 351..355: ground_speed stays 0, no jump), then holding d from 365 runs him right (ground_speed +0.09 a tick) and j at 405 jumps (vy 4.5, grounded 0) w/ d still steering him right in the air. End: mode play in act 1, opt_keys 2, deaths 0, rings 0, player (887.4, -1463.6) still airborne, vx 2.07, stage_ticks 259",
+  "ticks": 460,
+  "inputs": [
+    {"key": "down", "from": 19, "to": 23},
+    {"key": "down", "from": 29, "to": 33},
+    {"key": "down", "from": 39, "to": 43},
+    {"key": "z", "from": 49, "to": 53},
+    {"key": "down", "from": 69, "to": 73},
+    {"key": "down", "from": 79, "to": 83},
+    {"key": "down", "from": 89, "to": 93},
+    {"key": "down", "from": 99, "to": 103},
+    {"key": "right", "from": 119, "to": 123},
+    {"key": "x", "from": 149, "to": 153},
+    {"key": "up", "from": 169, "to": 173},
+    {"key": "up", "from": 179, "to": 183},
+    {"key": "up", "from": 189, "to": 193},
+    {"key": "z", "from": 199, "to": 203},
+    {"key": "right", "from": 349, "to": 357},
+    {"key": "z", "from": 351, "to": 355},
+    {"key": "d", "from": 365, "to": 445},
+    {"key": "j", "from": 405, "to": 415}
+  ],
+  "expect": {
+    "119": {"opt_keys": 2, "s3k_key_left": "a", "s3k_key_right": "d", "s3k_key_up": "w", "s3k_key_down": "s", "s3k_key_jump": "j", "s3k_key_boost": "k"},
+    "199": {"mode": "play"},
+    "359": {"ground_speed": "0", "grounded": "1"},
+    "367": {"ground_speed": 0.27},
+    "405": {"vy": 4.5, "grounded": "0"},
+    "459": {"mode": "play", "s3k_act": 1, "opt_keys": 2, "deaths": "0", "rings": "0", "player_x": 887.4167479968039, "player_y": -1463.5875, "grounded": "0", "vx": 2.0688750770459787, "stage_ticks": 259}
+  }
+}

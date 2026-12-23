@@ -1,0 +1,342 @@
+assets/engine/sounds/1-up.wav
+assets/engine/sounds/act-complete.wav
+assets/engine/sounds/air-ding.wav
+assets/engine/sounds/drown.wav
+assets/engine/sounds/drowning.wav
+assets/engine/sounds/emerald.wav
+assets/engine/sounds/end-boss-intro.wav
+assets/engine/sounds/end-boss.wav
+assets/engine/sounds/game-over.wav
+assets/engine/sounds/invincibility-intro.wav
+assets/engine/sounds/invincibility.wav
+assets/engine/sounds/knuckles-glide-land.wav
+assets/engine/sounds/knuckles-grab.wav
+assets/engine/sounds/knuckles-ground-slide.wav
+assets/engine/sounds/miniboss-intro.wav
+assets/engine/sounds/miniboss.wav
+assets/flac-pins.json
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/20_sn_driftscrape1.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/20_sn_driftscrape2.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/23_sn_surfing.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/27_sn_slide.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/28_sn_jump.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/29_sn_spin.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/29_sn_spin_44100hz.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/30_sn_homing.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/30_sn_homing_44100hz.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/35_sn_boost_00.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/35_sn_boost_02.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/35_sn_boost_03_lp.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/35_sn_boost_03_lp_48000hz.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/35_sn_boost_jet2.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/35_sn_boost_jet2_44100hz.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/37_sn_sliding.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/38_sn_stumble.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/41_sn_crawl1.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/41_sn_crawl2.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/41_sn_crawl3.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/41_sn_crawl4.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/42_sn_slidedown.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/45_sn_catch.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/46_sn_pole_rotation.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/47_sn_pole_jump.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/48_sn_rail_contact.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/49_rail_glind2.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/49_rail_glind3.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/49_sn_rail_glind.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/50_sn_drift_main.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/51_sn_water_drift.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/52_sn_quickstep.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/53_sn_lightdash.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/54_sn_stomping.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/55_sn_stomping_land.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/57_sn_collision.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/58_sn_windnoise_fast.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/58_sn_windnoise_slow.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/66_sn_clap_hand.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/67_sn_tornade.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/68_sn_paraloop.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/69_sn_land_waterdeep.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/add_0521/47_sn_touchflower.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/add_0521/47_sn_touchflower2.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/add_0521/47_sn_touchflower3.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/footsteps/001_conc/00_sn_walk_conc_1.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/footsteps/001_conc/00_sn_walk_conc_2.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/footsteps/001_conc/00_sn_walk_conc_3.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/footsteps/001_conc/00_sn_walk_conc_4.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/footsteps/001_conc/00_sn_walk_conc_5.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/footsteps/002_metalpl/00_sn_walk_mtlp_1.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/footsteps/002_metalpl/00_sn_walk_mtlp_2.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/footsteps/002_metalpl/00_sn_walk_mtlp_3.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/footsteps/002_metalpl/00_sn_walk_mtlp_4.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/footsteps/002_metalpl/00_sn_walk_mtlp_5.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/footsteps/007_water/00_sn_walk_watr_1.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/footsteps/007_water/00_sn_walk_watr_2.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/footsteps/007_water/00_sn_walk_watr_3.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/footsteps/007_water/00_sn_walk_watr_4.wav
+reference/player/sonic-unleashed-sfx/Sonic Unleashed/Player Sounds/Sonic the Hedgehog/footsteps/007_water/00_sn_walk_watr_5.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/01_V_SNC_000_b.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/01_V_SNC_001_a.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/01_V_SNC_002_a.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/04_V_SNC_003_a.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/05_V_SNC_004_c.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/05_V_SNC_005_c.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/07_V_SNC_006_a.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/08_V_SNC_007_b.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/08_V_SNC_008_c.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/10_V_SNC_009_e.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/11_V_SNC_010_a.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/12_V_SNC_011_b.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/13_V_SNC_012_a.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/14_V_SNC_013_a.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/15_V_SNC_014_c.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/16_V_SNC_030_b.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/17_V_SNC_031_c.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/18_V_SNC_032_c.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/18_V_SNC_033_c.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/19_V_SNC_034_b.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/21_V_SNC_035_c.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/26_V_SNC_040_e.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/27_V_SNC_098_d.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Common/28_V_SNC_099_d.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Result/V_SNC_015.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Result/V_SNC_016.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Result/V_SNC_017.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Result/V_SNC_018.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Result/V_SNC_019.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Result/V_SNC_020.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Result/V_SNC_021.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Result/V_SNC_022.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Result/V_SNC_023.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Result/V_SNC_024.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Result/V_SNC_025.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Result/V_SNC_026.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Result/V_SNC_027.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Result/V_SNC_028.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Result/V_SNC_029.wav
+reference/player/sonic-unleashed-voices/Sonic Unleashed/Voices (ENG)/Sonic the Hedgehog/Result/V_SNC_041.wav
+reference/s3k/music-rom/1-up.flac
+reference/s3k/music-rom/act-complete.flac
+reference/s3k/music-rom/angel-island-act1.flac
+reference/s3k/music-rom/angel-island-act2.flac
+reference/s3k/music-rom/carnival-night-act1.flac
+reference/s3k/music-rom/carnival-night-act2.flac
+reference/s3k/music-rom/drowning.flac
+reference/s3k/music-rom/emerald.flac
+reference/s3k/music-rom/end-boss-intro.flac
+reference/s3k/music-rom/end-boss.flac
+reference/s3k/music-rom/game-over.flac
+reference/s3k/music-rom/hydrocity-act1.flac
+reference/s3k/music-rom/hydrocity-act2-intro.flac
+reference/s3k/music-rom/hydrocity-act2.flac
+reference/s3k/music-rom/invincibility-intro.flac
+reference/s3k/music-rom/invincibility.flac
+reference/s3k/music-rom/knuckles-intro.flac
+reference/s3k/music-rom/knuckles.flac
+reference/s3k/music-rom/marble-garden-act1-intro.flac
+reference/s3k/music-rom/marble-garden-act1.flac
+reference/s3k/music-rom/marble-garden-act2-intro.flac
+reference/s3k/music-rom/marble-garden-act2.flac
+reference/s3k/music-rom/miniboss-intro.flac
+reference/s3k/music-rom/miniboss.flac
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_33.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_34.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_35.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_36.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_37.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_38.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_39.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_3A.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_3B.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_3C.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_3D.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_3E.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_3F.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_40.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_41.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_42.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_43.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_44.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_45.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_46.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_47.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_48.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_49.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_4A.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_4B.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_4C.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_4D.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_4E.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_4F.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_50.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_51.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_52.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_53.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_54.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_55.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_56.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_57.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_58.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_59.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_5A.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_5B.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_5C.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_5D.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_5E.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_5F.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_60.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_61.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_62.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_63.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_64.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_65.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_66.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_67.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_68.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_69.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_6A.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_6B.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_6C.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_6D.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_6E.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_6F.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_70.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_71.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_72.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_73.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_74.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_75.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_76.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_77.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_78.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_79.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_7A.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_7B.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_7C.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_7D.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_7E.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_7F.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_80.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_81.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_82.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_83.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_84.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_85.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_86.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_87.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_88.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_89.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_8A.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_8B.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_8C.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_8D.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_8E.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_8F.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_90.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_91.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_92.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_93.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_94.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_95.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_96.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_97.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_98.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_99.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_9A.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_9B.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_9C.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_9D.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_9E.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_9F.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_A0.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_A1.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_A2.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_A3.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_A4.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_A5.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_A6.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_A7.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_A8.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_A9.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_AA.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_AB.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_AC.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_AD.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_AE.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_AF.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_B0.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_B1.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_B2.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_B3.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_B4.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_B5.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_B6.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_B7.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_B8.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_B9.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_BA.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_BB.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_BC.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_BD.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_BE.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_BF.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_C0.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_C1.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_C2.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_C3.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_C4.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_C5.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_C6.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_C7.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_C8.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_C9.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_CA.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_CB.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_CC.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_CD.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_CE.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_CF.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_D0.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_D1.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_D2.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_D3.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_D4.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_D5.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_D6.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_D7.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_D8.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_D9.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_DA.wav
+reference/s3k/sonic3-sfx/Sonic 3K/S3K_DB.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_BC_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_BD_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_BE_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_BF_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_C0_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_C1_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_C2_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_C3_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_C4_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_C5_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_C6_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_C7_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_C8_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_C9_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_CA_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_CB_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_CC_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_CD_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_CE_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_CF_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_D0_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_D1_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_D2_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_D3_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_D4_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_D5_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_D6_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_D7_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_D8_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_D9_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_DA_sus.wav
+reference/s3k/sonic3-sfx/Sonic 3K/sustain/S3K_DB_sus.wav

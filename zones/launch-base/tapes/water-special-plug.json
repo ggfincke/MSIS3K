@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "description": "Knuckles approaches the $1F plug at $2B40 from the left. A slow roll must stop at the solid face. A fast roll against the same face must open the pipe. The water tick precedes the hit, so the mean first moves on the next tick. Setting the native camera top equal to that new depth must snap the line to $660.",
+  "ticks": 162,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2, "s3k_character": 3}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 140, "set": {
+      "player_x": 11024, "previous_x": 11024, "player_y": -2741, "previous_y": -2741,
+      "camera_x": 11024, "camera_y": -2741, "camera_native_x": 11024, "camera_native_y": -2757,
+      "s3k_camera_follow_y": -2741, "grounded": 1, "surface_angle": 0, "s3k_collision_plane": 0,
+      "vx": 0, "vy": 0, "ground_speed": 0, "obj_standing": 0
+    }},
+    {"tick": 150, "set": {
+      "player_x": 11044, "previous_x": 11044, "rolling": 1, "vx": 4, "ground_speed": 4
+    }},
+    {"tick": 160, "set": {
+      "player_x": 11044, "previous_x": 11044, "rolling": 1, "vx": 8, "ground_speed": 8
+    }},
+    {"tick": 162, "set": {"camera_native_y": -2959}}
+  ],
+  "expect": {
+    "149": {"mode": "play", "s3k_act": 2, "lbz_pipe_open": "0", "s3k_water_y": -2848},
+    "150": {"player_x": 11045, "lbz_pipe_open": "0", "s3k_water_target": -2848},
+    "160": {"lbz_pipe_open": "1", "s3k_water_target": -1632, "s3k_water_y": -2848},
+    "161": {"lbz_pipe_open": "1", "s3k_water_y": -2847, "s3k_water_visual_y": -2847},
+    "162": {"lbz_pipe_open": "1", "s3k_water_y": -1632, "s3k_water_target": -1632, "s3k_water_visual_y": -1632}
+  }
+}

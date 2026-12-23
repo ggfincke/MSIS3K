@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "description": "a death in act 2's end boss fight must reset the fight (runtime audit R2): the arena preset at 61 locks the fight (aiz_boss_lock & obj_boss_started 1), two stand-in hits at 199 and 247 take the boss to 6, and a kill-plane drop at 401 kills sonic. The same-act respawn (s3k_dead 0 by 541) runs the act 2 families' respawn tail: the boss's routine (aiz_eb_r), the lock, obj_boss_started and obj_boss_hp are 0 and the fire bridge is unburnt, where before the fix the boss ran on w/ 6 hits and the bridge stayed burnt. The arena preset again at 901 starts a fresh fight: lock and obj_boss_started 1, obj_boss_hp 8 by 1031. End: mode play, deaths 1, lives 2, the fight locked at 8 hits",
+  "ticks": 1499,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 61, "set": {"player_x": 18856, "player_y": -518, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "aiz_resize_routine": 16, "s3k_cam_min_y": -458, "s3k_cam_max_y": -458, "s3k_water_off": 1, "invulnerable_ticks": 30000, "s3k_cam_max_x": 24736, "camera_lead": -200, "s3k_player_priority": 1}},
+    {"tick": 199, "set": {"hit_request": 1435}},
+    {"tick": 247, "set": {"hit_request": 1435}},
+    {"tick": 401, "set": {"player_y": -3000}},
+    {"tick": 901, "set": {"player_x": 18856, "player_y": -518, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "aiz_resize_routine": 16, "s3k_cam_min_y": -458, "s3k_cam_max_y": -458, "s3k_water_off": 1, "invulnerable_ticks": 30000, "s3k_cam_max_x": 24736, "camera_lead": -200, "s3k_player_priority": 1}}
+  ],
+  "expect": {
+    "395": {"obj_boss_started": "1", "obj_boss_hp": 6, "aiz_boss_lock": "1", "aiz_eb_r": "6"},
+    "403": {"s3k_dead": "1", "deaths": 1},
+    "541": {"s3k_dead": "0", "aiz_eb_r": "0", "obj_boss_started": "0", "obj_boss_hp": "0", "aiz_boss_lock": "0", "aiz_fire_bridge_burn": "0"},
+    "1031": {"obj_boss_hp": "8", "obj_boss_started": "1", "aiz_boss_lock": "1"},
+    "1499": {"mode": "play", "deaths": 1, "lives": 2, "obj_boss_hp": "8", "aiz_boss_lock": "1"}
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "description": "From Angel Island, wrap up to Launch Base, step up to IceCap, and start Act 1 with menu inputs.",
+  "ticks": 71,
+  "inputs": [
+    {
+      "key": "down",
+      "from": 9,
+      "to": 11
+    },
+    {
+      "key": "down",
+      "from": 13,
+      "to": 15
+    },
+    {
+      "key": "z",
+      "from": 17,
+      "to": 19
+    },
+    {
+      "key": "up",
+      "from": 23,
+      "to": 25
+    },
+    {
+      "key": "up",
+      "from": 27,
+      "to": 29
+    },
+    {
+      "key": "z",
+      "from": 45,
+      "to": 47
+    }
+  ],
+  "expect": {
+    "17": {
+      "mode": "acts",
+      "s3k_zone_pick": "1"
+    },
+    "23": {
+      "s3k_zone_pick": "6"
+    },
+    "27": {
+      "s3k_zone_pick": 5
+    },
+    "45": {
+      "s3k_zone_index": 5
+    },
+    "53": {
+      "mode": "play",
+      "s3k_zone_index": 5,
+      "s3k_act": "1",
+      "s3k_act_shown": "1",
+      "lives": "3",
+      "rings": "0",
+      "score": "0"
+    }
+  }
+}

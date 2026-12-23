@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "description": "Act 1 ride grapple, decoded placement 23, subtype 128. Face left on capture and ride to the near stop. Tick 209 clamps the trolley at integer X 2568 and retains the rider. The checked player X includes the swinging handle offset. Turn right at 219, then jump at 231 to sample the trolley's return speed. A short hurt-immunity window keeps the nearby Ribot from interrupting the ride.",
+  "ticks": 235,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 141, "set": {"player_x": 2616, "player_y": -1436, "previous_x": 2616, "previous_y": -1436, "camera_x": 2616, "camera_y": -1405, "s3k_camera_follow_y": -1405, "camera_native_x": 2616, "camera_native_y": -1452, "facing": -1, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "invulnerable_ticks": 100}},
+    {"key": "left", "from": 141, "to": 219},
+    {"key": "right", "from": 219, "to": 235},
+    {"key": "z", "from": 231, "to": 235}
+  ],
+  "expect": {
+    "141": {"mode": "play", "s3k_act": 1, "obj_player_pose": "hang", "player_x": 2616, "player_y": -1436},
+    "209": {"obj_player_pose": "hang", "player_x": 2581, "player_y": -1473},
+    "217": {"obj_player_pose": "hang", "player_x": 2570},
+    "229": {"obj_player_pose": "hang", "player_x": 2568},
+    "231": {"obj_player_pose": "", "rolling": "1", "vx": 1.5, "vy": 3.5}
+  }
+}

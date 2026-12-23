@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "description": "act 1 platforms & hazards: from the title, teleport onto the horizontal floating platform at (2704, 3444) (subtype 2, row 102) and ride it right (obj_standing 102 from tick 70, player_x 2768 -> 2868 at the 127 px end); onto the $D5 member of the swinging trio at (1720, 3608) (row 22) and ride it over the top and down the right side (obj_standing 22, ticks 221-378); stand clear left of the smashing pillar at (2336, 3031) (row 59) through its crash at tick 433 (no hurt), walk right under it and take its bottom face at tick 530 (damage_source_x 2336, 10 rings scattered, no death; the solid box pushes the hurt sonic out its left side at 531); still invulnerable from that hit, walk back under it and stand there: the next descent crushes him at tick 632 (s3k_death_object smashing-pillar, deaths 1); the death sequence launches him, he falls off the view's bottom at 714 (lives 3 -> 2) and after the 60-tick hold respawns at 774 at the set checkpoint (2236, -3130); at 823 (the old 680 + 143, re-measured since objects keep running through the fall and hold) stand in the edge-on spike ball's path at (2688, 2772) (row 96) w/ 10 rings and take its hit at tick 871 (10 rings scattered; the ball's phase moved on during the hold, so the hit now lands 37 ticks after the respawn invulnerability ends instead of on its last tick) and recollecting one at 959; at 963 (the old 820 + 143) drop onto the sinking mud at (4160, 1632) (row 250), taking the ring at (4160, 1552) on arrival (rings 2), obj_standing 250 from tick 973,, sink 1 px a tick (player_y -1573 -> -1621) and die at tick 1022 (s3k_death_object mud, deaths 2), fall off the view's bottom at 1103 (lives 2 -> 1) and respawn at 1163 at the set checkpoint (4300, -1520), clear of the live spiker at (4384, 1508); ticks 950 -> 1234, the same 71 ticks past the last respawn as before the death sequence. End: mode play, deaths 2 (crush & mud), lives 1, s3k_respawns 2, rings 0, player (4298.7, -1545.1) grounded, s3k_timer_ticks 71, stage_ticks 1219",
+  "ticks": 1234,
+  "inputs": [
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 59,
+      "set": {
+        "player_x": 2768,
+        "player_y": -3380,
+        "checkpoint_x": 2768,
+        "checkpoint_y": -3380,
+        "vx": 0,
+        "vy": 0
+      }
+    },
+    {
+      "tick": 219,
+      "set": {
+        "player_x": 1666,
+        "player_y": -3520,
+        "checkpoint_x": 1666,
+        "checkpoint_y": -3520,
+        "vx": 0,
+        "vy": 0
+      }
+    },
+    {
+      "tick": 379,
+      "set": {
+        "player_x": 2236,
+        "player_y": -3130,
+        "checkpoint_x": 2236,
+        "checkpoint_y": -3130,
+        "vx": 0,
+        "vy": 0,
+        "rings": 10
+      }
+    },
+    {
+      "key": "right",
+      "from": 469,
+      "to": 497
+    },
+    {
+      "key": "right",
+      "from": 579,
+      "to": 607
+    },
+    {
+      "tick": 823,
+      "set": {
+        "player_x": 2688,
+        "player_y": -2780,
+        "checkpoint_x": 2688,
+        "checkpoint_y": -2780,
+        "vx": 0,
+        "vy": 0,
+        "rings": 10
+      }
+    },
+    {
+      "tick": 963,
+      "set": {
+        "player_x": 4160,
+        "player_y": -1560,
+        "checkpoint_x": 4300,
+        "checkpoint_y": -1520,
+        "vx": 0,
+        "vy": 0
+      }
+    }
+  ],
+  "expect": {
+    "71": {
+      "obj_standing": 102
+    },
+    "530": {
+      "hurt_active": "1",
+      "damage_source_x": 2336,
+      "deaths": "0"
+    },
+    "632": {
+      "deaths": 1,
+      "s3k_death_object": "smashing-pillar"
+    },
+    "871": {
+      "hurt_active": "1",
+      "lives": 2
+    },
+    "1023": {
+      "deaths": 2,
+      "s3k_death_object": "mud"
+    },
+    "1233": {
+      "mode": "play",
+      "s3k_act": 1,
+      "deaths": 2,
+      "lives": 1,
+      "s3k_respawns": 2,
+      "rings": "0",
+      "player_x": 4298.729756501988,
+      "player_y": -1545.0529680063,
+      "grounded": "1",
+      "s3k_timer_ticks": 71,
+      "stage_ticks": 1219
+    }
+  }
+}

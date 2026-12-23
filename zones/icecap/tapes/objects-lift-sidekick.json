@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "description": "Only CPU Tails lands on the tension lift. The spring releases him while Sonic continues falling beside it.",
+  "ticks": 189,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2,
+        "s3k_character": 0
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 150,
+      "set": {
+        "player_x": 13707,
+        "player_y": -2320,
+        "previous_x": 13707,
+        "previous_y": -2320,
+        "camera_x": 13642,
+        "camera_y": -2410,
+        "camera_native_x": 13642,
+        "camera_native_y": -2426,
+        "s3k_camera_follow_y": -2410,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "obj_standing": 0,
+        "invulnerable_ticks": 120,
+        "s3k_p2_player_x": 13642,
+        "s3k_p2_previous_x": 13642,
+        "s3k_p2_player_y": -2410,
+        "s3k_p2_previous_y": -2410,
+        "s3k_p2_vx": 0,
+        "s3k_p2_vy": 0,
+        "s3k_p2_grounded": 0,
+        "s3k_p2_obj_standing": 0,
+        "s3k_p2_hurt_active": 0,
+        "s3k_cpu_routine": 6,
+        "s3k_sidekick": 1
+      }
+    }
+  ],
+  "expect": {
+    "185": {
+      "obj_standing": 0,
+      "s3k_p2_obj_standing": 2970
+    },
+    "186": {
+      "obj_standing": 0,
+      "s3k_p2_obj_standing": "0",
+      "vy": -8.09375,
+      "s3k_p2_vy": 16.78125
+    }
+  }
+}

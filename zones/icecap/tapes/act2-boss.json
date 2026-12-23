@@ -1,0 +1,402 @@
+{
+  "schemaVersion": 1,
+  "description": "Sonic walks across the final snow pile before facing the boss. It leaves the game in play with no code. Seeded attacks in the real vulnerability windows defeat the eight-hit encounter. Sonic lands on the revealed capsule, waits for the results and walks across the pile again to receive the code.",
+  "ticks": 1901,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2,
+        "s3k_character": 1
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 83,
+      "set": {
+        "player_x": 18420,
+        "player_y": -1750,
+        "previous_x": 18420,
+        "previous_y": -1750,
+        "camera_x": 18420,
+        "camera_y": -1718,
+        "camera_native_x": 18420,
+        "camera_native_y": -1766,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 1,
+        "surface_angle": 0,
+        "obj_standing": 0
+      }
+    },
+    {
+      "key": "right",
+      "from": 85,
+      "to": 113
+    },
+    {
+      "tick": 141,
+      "set": {
+        "player_x": 17444,
+        "player_y": -1720,
+        "previous_x": 17444,
+        "previous_y": -1720,
+        "camera_x": 17444,
+        "camera_y": -1688,
+        "camera_native_x": 17444,
+        "camera_native_y": -1736,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 1,
+        "surface_angle": 0,
+        "obj_standing": 0,
+        "s3k_act_shown": 2,
+        "invulnerable_ticks": 2000,
+        "s3k_collision_plane": 0
+      }
+    },
+    {
+      "tick": 149,
+      "set": {
+        "player_x": 17660,
+        "player_y": -1679,
+        "previous_x": 17660,
+        "previous_y": -1679,
+        "camera_x": 17660,
+        "camera_y": -1647,
+        "camera_native_x": 17660,
+        "camera_native_y": -1695,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "surface_angle": 0,
+        "obj_standing": 0,
+        "hit_request": 3177,
+        "rolling": 1
+      }
+    },
+    {
+      "tick": 241,
+      "set": {
+        "player_x": 17552,
+        "player_y": -1510,
+        "previous_x": 17552,
+        "previous_y": -1510,
+        "camera_x": 17552,
+        "camera_y": -1478,
+        "camera_native_x": 17552,
+        "camera_native_y": -1526,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "surface_angle": 0,
+        "obj_standing": 0,
+        "hit_request": 3177,
+        "rolling": 1
+      }
+    },
+    {
+      "tick": 281,
+      "set": {
+        "player_x": 17552,
+        "player_y": -1530,
+        "previous_x": 17552,
+        "previous_y": -1530,
+        "camera_x": 17552,
+        "camera_y": -1498,
+        "camera_native_x": 17552,
+        "camera_native_y": -1546,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "surface_angle": 0,
+        "obj_standing": 0,
+        "hit_request": 3177,
+        "rolling": 1
+      }
+    },
+    {
+      "tick": 387,
+      "set": {
+        "player_x": 17552,
+        "player_y": -1560,
+        "previous_x": 17552,
+        "previous_y": -1560,
+        "camera_x": 17552,
+        "camera_y": -1528,
+        "camera_native_x": 17552,
+        "camera_native_y": -1576,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "surface_angle": 0,
+        "obj_standing": 0,
+        "hit_request": 3177,
+        "rolling": 1
+      }
+    },
+    {
+      "tick": 427,
+      "set": {
+        "player_x": 17552,
+        "player_y": -1560,
+        "previous_x": 17552,
+        "previous_y": -1560,
+        "camera_x": 17552,
+        "camera_y": -1528,
+        "camera_native_x": 17552,
+        "camera_native_y": -1576,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "surface_angle": 0,
+        "obj_standing": 0,
+        "hit_request": 3177,
+        "rolling": 1
+      }
+    },
+    {
+      "tick": 535,
+      "set": {
+        "player_x": 17523,
+        "player_y": -1562,
+        "previous_x": 17523,
+        "previous_y": -1562,
+        "camera_x": 17523,
+        "camera_y": -1530,
+        "camera_native_x": 17523,
+        "camera_native_y": -1578,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "surface_angle": 0,
+        "obj_standing": 0,
+        "hit_request": 3177,
+        "rolling": 1
+      }
+    },
+    {
+      "tick": 575,
+      "set": {
+        "player_x": 17503,
+        "player_y": -1564,
+        "previous_x": 17503,
+        "previous_y": -1564,
+        "camera_x": 17503,
+        "camera_y": -1532,
+        "camera_native_x": 17503,
+        "camera_native_y": -1580,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "surface_angle": 0,
+        "obj_standing": 0,
+        "hit_request": 3177,
+        "rolling": 1
+      }
+    },
+    {
+      "tick": 681,
+      "set": {
+        "player_x": 17503,
+        "player_y": -1614,
+        "previous_x": 17503,
+        "previous_y": -1614,
+        "camera_x": 17503,
+        "camera_y": -1582,
+        "camera_native_x": 17503,
+        "camera_native_y": -1630,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "surface_angle": 0,
+        "obj_standing": 0,
+        "hit_request": 3177,
+        "rolling": 1
+      }
+    },
+    {
+      "tick": 721,
+      "set": {
+        "player_x": 17503,
+        "player_y": -1634,
+        "previous_x": 17503,
+        "previous_y": -1634,
+        "camera_x": 17503,
+        "camera_y": -1602,
+        "camera_native_x": 17503,
+        "camera_native_y": -1650,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "surface_angle": 0,
+        "obj_standing": 0,
+        "hit_request": 3177,
+        "rolling": 1
+      }
+    },
+    {
+      "tick": 777,
+      "set": {
+        "player_x": 17760,
+        "player_y": -1640,
+        "previous_x": 17760,
+        "previous_y": -1640,
+        "camera_x": 17760,
+        "camera_y": -1608,
+        "camera_native_x": 17760,
+        "camera_native_y": -1656,
+        "vx": 0,
+        "vy": -3,
+        "ground_speed": 0,
+        "grounded": 0,
+        "surface_angle": 0,
+        "obj_standing": 0
+      }
+    },
+    {
+      "tick": 1821,
+      "set": {
+        "player_x": 18420,
+        "player_y": -1750,
+        "previous_x": 18420,
+        "previous_y": -1750,
+        "camera_x": 18420,
+        "camera_y": -1718,
+        "camera_native_x": 18420,
+        "camera_native_y": -1766,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 1,
+        "surface_angle": 0,
+        "obj_standing": 0
+      }
+    },
+    {
+      "key": "right",
+      "from": 1823,
+      "to": 1853
+    }
+  ],
+  "expect": {
+    "129": {
+      "mode": "play",
+      "s3k_code": "",
+      "icz_outro_ready": "0",
+      "score": "0"
+    },
+    "143": {
+      "mode": "play",
+      "s3k_act": 2,
+      "s3k_act_shown": 2,
+      "obj_boss_hp": "8",
+      "s3k_boss_camera_lock": "1",
+      "icz_arena_row": 3177,
+      "icz_capsule_row": 3178
+    },
+    "151": {
+      "obj_boss_hp": "8",
+      "obj_boss_defeated": "0",
+      "score": "0",
+      "s3k_transition_state": "0"
+    },
+    "241": {
+      "obj_boss_hp": 7,
+      "obj_boss_defeated": "0",
+      "score": "0",
+      "s3k_transition_state": "0"
+    },
+    "281": {
+      "obj_boss_hp": 6,
+      "obj_boss_defeated": "0",
+      "score": "0",
+      "s3k_transition_state": "0"
+    },
+    "387": {
+      "obj_boss_hp": 5,
+      "obj_boss_defeated": "0",
+      "score": "0",
+      "s3k_transition_state": "0"
+    },
+    "427": {
+      "obj_boss_hp": 4,
+      "obj_boss_defeated": "0",
+      "score": "0",
+      "s3k_transition_state": "0"
+    },
+    "535": {
+      "obj_boss_hp": 3,
+      "obj_boss_defeated": "0",
+      "score": "0",
+      "s3k_transition_state": "0"
+    },
+    "575": {
+      "obj_boss_hp": 2,
+      "obj_boss_defeated": "0",
+      "score": "0",
+      "s3k_transition_state": "0"
+    },
+    "681": {
+      "obj_boss_hp": 1,
+      "obj_boss_defeated": "0",
+      "score": "0",
+      "s3k_transition_state": "0"
+    },
+    "721": {
+      "obj_boss_hp": 0,
+      "obj_boss_defeated": "1",
+      "score": 1000,
+      "s3k_transition_state": "0"
+    },
+    "769": {
+      "obj_boss_defeated": "1",
+      "score": 1000,
+      "s3k_transition_state": "0",
+      "icz_outro_ready": "0",
+      "s3k_code": ""
+    },
+    "778": {
+      "obj_standing": 3717
+    },
+    "845": {
+      "s3k_transition_state": "2",
+      "icz_outro_ready": "0",
+      "s3k_code": ""
+    },
+    "1811": {
+      "mode": "play",
+      "s3k_transition_state": "0",
+      "s3k_transition_lock": "0",
+      "icz_outro_ready": "1",
+      "s3k_boss_camera_lock": "0",
+      "s3k_code": "",
+      "score": 51000,
+      "lives": 4
+    },
+    "1899": {
+      "mode": "clear",
+      "s3k_act": 2,
+      "s3k_act_shown": 2,
+      "icz_outro_ready": "0",
+      "s3k_code": "JSEAABPM",
+      "score": 51000,
+      "lives": 4
+    }
+  }
+}

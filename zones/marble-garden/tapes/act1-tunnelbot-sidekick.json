@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "description": "Tunnelbot waits with Sonic 200 px away and CPU Tails starting exactly 96 px away. At tick 331 only Tails moves inside the threshold. The drill reaches the ceiling and shakes while Sonic stays outside its range.",
+  "ticks": 435,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 0,
+        "s3k_act_request": 1
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 240,
+      "set": {
+        "player_x": 3192,
+        "player_y": -1600,
+        "previous_x": 3192,
+        "previous_y": -1600,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "obj_standing": 0,
+        "camera_x": 3392,
+        "camera_y": -1600,
+        "camera_native_x": 3392,
+        "camera_native_y": -1600,
+        "s3k_camera_follow_y": -1600,
+        "s3k_p2_player_x": 3296,
+        "s3k_p2_player_y": -1600,
+        "s3k_p2_previous_x": 3296,
+        "s3k_p2_previous_y": -1600,
+        "s3k_p2_vx": 0,
+        "s3k_p2_vy": 0,
+        "s3k_p2_ground_speed": 0,
+        "s3k_p2_grounded": 0,
+        "s3k_p2_obj_standing": 0,
+        "s3k_assist": 0,
+        "s3k_sidekick": 1
+      }
+    },
+    {
+      "tick": 331,
+      "set": {
+        "s3k_p2_player_x": 3312,
+        "s3k_p2_previous_x": 3312,
+        "s3k_p2_vx": 0
+      }
+    }
+  ],
+  "expect": {
+    "330": {
+      "mode": "play",
+      "mgz_ceiling": 0,
+      "s3k_shake_offset": "0"
+    },
+    "423": {
+      "mode": "play",
+      "mgz_piece_live": 95
+    }
+  }
+}

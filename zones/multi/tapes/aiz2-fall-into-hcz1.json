@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "description": "angel-island's act2-end route in the multi-zone project (angel island is its first zone, so no zone preset): act2-boss's arena preset, the eight hit presets (the boss down at 1635), the capsule's button at 2495, the results' end at 3512 (aiz_end 1), the walk, cutscene knuckles and his button (aiz_end 3 at 3881), then the drawbridge drop: at 3949 sonic is still in angel island act 2 w/ lives 4 and score 51000; at 3950 his y passes $340 and loc_695A8's StartNewLevel goes straight into hydrocity act 1 w/ no clear panel and no code (mode title as the entry's reset runs, s3k_zone_index 2, aiz_end 4): lives 4, score 51000 (exact), s3k_emeralds 0 & s3k_next_life 100000 carry, and rings, s3k_timer_ticks, s3k_life_flags & s3k_zone_emerald reset to 0; act 1 starts at 3954 at its fall-in (640, -32) w/ hydrocity's title card (s3k_zone_card 1), then 300 ticks w/o input, as hydrocity's act1-code-entry tape falls. End: mode play in hydrocity act 1, lives 4, score 51000, rings 0, deaths 0, sonic grounded at (640, -1557), stage_ticks 299 The killing requested hit, from below the body's centre, pops Sonic off it (boss_hit) where the harness's Sonic stands still, so at 1703 he is set back at $49A8, stopped.",
+  "ticks": 4255,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 61, "set": {"player_x": 18856, "player_y": -518, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "aiz_resize_routine": 16, "s3k_cam_min_y": -458, "s3k_cam_max_y": -458, "s3k_water_off": 1, "invulnerable_ticks": 30000, "s3k_cam_max_x": 24736, "camera_lead": -200, "s3k_player_priority": 1}},
+    {"tick": 201, "set": {"hit_request": 1435}},
+    {"tick": 249, "set": {"hit_request": 1435}},
+    {"tick": 663, "set": {"hit_request": 1435}},
+    {"tick": 711, "set": {"hit_request": 1435}},
+    {"tick": 1125, "set": {"hit_request": 1435}},
+    {"tick": 1173, "set": {"hit_request": 1435}},
+    {"tick": 1587, "set": {"hit_request": 1435}},
+    {"tick": 1635, "set": {"hit_request": 1435}},
+    {"tick": 1703, "set": {"player_x": 18856, "vx": 0, "ground_speed": 0}},
+    {"key": "z", "from": 2489, "to": 2509}
+  ],
+  "expect": {
+    "1635": {"obj_boss_hp": 0, "score": 1000},
+    "2495": {"aiz_ae_cap_pressed": "1"},
+    "3512": {"aiz_results_done": "1", "aiz_end": "1", "s3k_ctrl_locked": "1"},
+    "3881": {"aiz_end": "3"},
+    "3949": {"mode": "play", "s3k_zone_index": 1, "s3k_act": 2, "aiz_end": "3", "lives": 4, "score": 51000, "s3k_emeralds": "0", "s3k_next_life": 100000, "stage_ticks": 3934},
+    "3950": {"mode": "title", "s3k_zone_index": 2, "s3k_act": 1, "aiz_end": "4", "lives": 4, "score": 51000, "s3k_emeralds": "0", "s3k_emerald_count": "0", "s3k_next_life": 100000, "s3k_zone_emerald": 0, "rings": 0, "s3k_timer_ticks": 0, "s3k_life_flags": 0},
+    "3954": {"mode": "play", "s3k_zone_index": 2, "s3k_act": 1, "lives": 4, "score": 51000, "s3k_zone_card": "1", "player_x": 640, "player_y": -32, "stage_ticks": "0"},
+    "4254": {"mode": "play", "s3k_zone_index": 2, "s3k_act": 1, "lives": 4, "score": 51000, "s3k_next_life": 100000, "rings": "0", "deaths": "0", "s3k_timer_ticks": 299, "stage_ticks": 299, "player_x": 640, "player_y": -1557, "grounded": "1"}
+  }
+}

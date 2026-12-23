@@ -1,0 +1,227 @@
+# .github/workflows/public.yml
+# run public owner-only source and tooling checks without private assets or secrets
+name: MSIS3K public CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  source:
+    name: Source checks
+    if: >-
+      github.repository == 'ggfincke/MSIS3K' && github.event.repository.private == false &&
+      github.actor == github.repository_owner &&
+      (
+        (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'pull_request' &&
+         github.event.pull_request.base.ref == 'main' &&
+         github.event.pull_request.user.login == github.repository_owner &&
+         github.event.pull_request.head.repo.full_name == github.repository &&
+         github.event.pull_request.head.repo.id == github.event.repository.id) ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+      )
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Python and uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+          version: '0.14.0'
+          python-version: '3.14'
+
+      - name: Verify source policy
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REVIEW_BODY: ${{ github.event.pull_request.body }}
+          REVIEW_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          unset PYTHONPATH
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            if [[ ! "${PR_BASE_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "Invalid pull request base SHA" >&2
+              exit 1
+            fi
+            git rev-parse --verify --quiet "${PR_BASE_SHA}^{commit}" >/dev/null
+            git merge-base --is-ancestor "$PR_BASE_SHA" HEAD
+            tree_entry="$(git ls-tree --full-tree "$PR_BASE_SHA" -- tools/assets/check_source.py)"
+            if [[ ! "$tree_entry" =~ ^100(644|755)[[:space:]]blob[[:space:]][0-9a-f]{40}[[:space:]]+tools/assets/check_source\.py$ ]]; then
+              echo "Missing or non-blob base tools/assets/check_source.py" >&2
+              exit 1
+            fi
+            trusted_dir="$(mktemp -d "${RUNNER_TEMP}/check-source.XXXXXX")"
+            trap 'rm -rf "$trusted_dir"' EXIT
+            trusted_script="${trusted_dir}/check_source.py"
+            git show "${PR_BASE_SHA}:tools/assets/check_source.py" > "$trusted_script"
+            test -s "$trusted_script"
+            git show "${PR_BASE_SHA}:tools/assets/catalog.py" > "$trusted_dir/catalog.py"
+            uv run --no-project python -I -B "$trusted_dir/catalog.py"
+            result=0
+            uv run --no-project python -I -B "$trusted_script" --base "$PR_BASE_SHA" --fail-on-sensitive || result=$?
+            if [[ "$result" == 3 ]]; then
+              [[ "$REVIEW_HEAD" =~ ^[0-9a-f]{40}$ ]]
+              if ! grep -Fxq "Reviewed policy $REVIEW_HEAD" <<< "${REVIEW_BODY//$'\r'/}"; then
+                echo "Review the policy changes and record the head SHA in the PR description." >&2
+                exit 1
+              fi
+            elif [[ "$result" != 0 ]]; then
+              exit "$result"
+            fi
+          elif [[ "$EVENT_NAME" == "push" || "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            uv run --no-project python -I -B tools/assets/catalog.py
+            uv run --no-project python -I -B tools/assets/check_source.py --history
+          else
+            echo "Unsupported event: $EVENT_NAME" >&2
+            exit 1
+          fi
+
+      - name: Verify docs
+        run: uv run --no-project python -B tools/assets/check_docs.py
+
+      - name: Compile Python sources
+        run: |
+          set -euo pipefail
+          PYTHONPYCACHEPREFIX="${RUNNER_TEMP}/pycache" uv run --no-project python -B -m compileall -q engine zones scratch_edition tools
+
+      - name: Lint Python sources
+        run: uvx --no-cache ruff==0.17.7 check --no-cache --select E9,F63,F7,F82 engine zones scratch_edition tools
+
+      - name: Run asset unit tests
+        run: uv run --no-project python -B -m unittest discover -s tools/assets
+
+  tooling:
+    name: Tooling checks
+    if: >-
+      github.repository == 'ggfincke/MSIS3K' && github.event.repository.private == false &&
+      github.actor == github.repository_owner &&
+      (
+        (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'pull_request' &&
+         github.event.pull_request.base.ref == 'main' &&
+         github.event.pull_request.user.login == github.repository_owner &&
+         github.event.pull_request.head.repo.full_name == github.repository &&
+         github.event.pull_request.head.repo.id == github.event.repository.id) ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+      )
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Setup Python and uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+          version: '0.14.0'
+          python-version: '3.14'
+
+      - name: Clone and validate pinned public toolkit
+        env:
+          TOOLKIT_REPO: https://github.com/ggfincke/agentic-scratch.git
+          TOOLKIT_COMMIT: 917c579bf00659eb3b6b6854263ced88c62d12d0
+          TOOLKIT_TREE: 24eb923a1395833af8a885a1a2459a410532bcbe
+        run: |
+          set -euo pipefail
+          SA3_TOOLKIT="$(mktemp -d "$RUNNER_TEMP/toolkit.XXXXXX")"
+          echo "SA3_TOOLKIT=$SA3_TOOLKIT" >> "$GITHUB_ENV"
+          test "$(node -p "require('./tools/core/toolkit-pin.json').commit")" = "$TOOLKIT_COMMIT"
+          test "$(node -p "require('./tools/core/toolkit-pin.json').baseTree")" = "$TOOLKIT_TREE"
+          GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
+            git -c credential.helper= init --quiet "$SA3_TOOLKIT"
+          GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
+            git -C "$SA3_TOOLKIT" -c credential.helper= fetch --depth=1 --no-tags "$TOOLKIT_REPO" "$TOOLKIT_COMMIT"
+          git -C "$SA3_TOOLKIT" checkout --detach --quiet FETCH_HEAD
+          actual_commit="$(git -C "$SA3_TOOLKIT" rev-parse HEAD)"
+          actual_tree="$(git -C "$SA3_TOOLKIT" rev-parse 'HEAD^{tree}')"
+          if [[ "$actual_commit" != "$TOOLKIT_COMMIT" ]]; then
+            echo "Unexpected toolkit commit: $actual_commit" >&2
+            exit 1
+          fi
+          if [[ "$actual_tree" != "$TOOLKIT_TREE" ]]; then
+            echo "Unexpected toolkit tree: $actual_tree" >&2
+            exit 1
+          fi
+
+      - name: Build toolkit without Chromium
+        run: |
+          set -euo pipefail
+          cd "$SA3_TOOLKIT"
+          unset NODE_AUTH_TOKEN NPM_TOKEN
+          NPM_CONFIG_USERCONFIG=/dev/null npm ci --no-audit --no-fund
+          uv sync --locked --python 3.14
+          npm run build:authoritative
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run Node tests
+        run: npm test
+
+      - name: Check asset library status
+        run: npm run assets:status
+
+      - name: Verify preview
+        run: node tools/verify/check-preview.ts
+
+  required:
+    name: MSIS3K required
+    needs:
+      - source
+      - tooling
+    if: always() && github.repository == 'ggfincke/MSIS3K' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Verify required checks succeeded
+        env:
+          SOURCE_RESULT: ${{ needs.source.result }}
+          TOOLING_RESULT: ${{ needs.tooling.result }}
+        run: |
+          set -euo pipefail
+          echo "source=${SOURCE_RESULT} tooling=${TOOLING_RESULT}"
+          if [[ "$SOURCE_RESULT" != "success" || "$TOOLING_RESULT" != "success" ]]; then
+            echo "Required checks did not all succeed" >&2
+            exit 1
+          fi

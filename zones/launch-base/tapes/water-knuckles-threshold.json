@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "description": "Knuckles starts Act 2 with the plug intact. On consecutive updates the native camera's left edge reaches $D80, crosses it by one pixel, then returns to equality. The target, physics line and drawn line should snap together in both directions.",
+  "ticks": 144,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2, "s3k_character": 3}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 142, "set": {"camera_native_x": 3616}},
+    {"tick": 143, "set": {"camera_native_x": 3617}},
+    {"tick": 144, "set": {"camera_native_x": 3616}}
+  ],
+  "expect": {
+    "141": {"mode": "play", "s3k_act": 2, "lbz_pipe_open": "0", "s3k_water_y": -4080},
+    "142": {"s3k_water_target": -4080, "s3k_water_y": -4080, "s3k_water_visual_y": -4080},
+    "143": {"s3k_water_target": -2848, "s3k_water_y": -2848, "s3k_water_visual_y": -2848},
+    "144": {"s3k_water_target": -4080, "s3k_water_y": -4080, "s3k_water_visual_y": -4080}
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "description": "legacy Sonic-alone route/arena fixture (s3k_character 1; excludes the CPU sidekick); request act 2 before the title confirm, confirm and run right from the act 2 start (704, 1712) under the resting water line at $A90 (s3k_water_visual_y -2704): along the upper floor (the booster tubes from x 2,112 carry him) onto the barber pole at (3056, 1808) at 399 (on it at 400, x 3,057), the jump at 401 off it onto the chain below at 429 (the pole at (3312, 2064)), each pole handing him to the next (loc_3342A) so he turns once around each of the four after it, off the last at 524 and down under the water, up the far slope by 600 (x 4,381, y 2,517) and on to the triangle bumpers at (5621, 2755) at 899. End: mode play, act 2, deaths 0, 6 rings, airborne at (5621, -2755.5) (re-pinned for the raised 6.875 jump, and again for the chained poles' handoff)",
+  "ticks": 900,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 1}},
+    { "tick": 1, "set": {   "s3k_act_request": 2 } },
+    { "key": "z", "from": 13, "to": 17 },
+    { "key": "right", "from": 113, "to": 899 },
+    { "key": "z", "from": 401, "to": 411 },
+    { "key": "z", "from": 651, "to": 661 }
+  ],
+  "expect": {
+    "133": { "mode": "play", "s3k_act": 2, "player_x": 731.72, "player_y": -1717, "s3k_water_visual_y": -2704 },
+    "400": { "player_x": 3057, "player_y": -1756 },
+    "600": { "player_x": 4380.8041439469835, "player_y": -2517.2988660927, "camera_y": -2486.2988660927 },
+    "899": { "mode": "play", "s3k_act": 2, "deaths": "0", "rings": 6, "player_x": 5621, "player_y": -2755.46875, "grounded": "0", "camera_x": 5732.832873909788, "s3k_water_visual_y": -2704, "stage_ticks": 884 }
+  }
+}

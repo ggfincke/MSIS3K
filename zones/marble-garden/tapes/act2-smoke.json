@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "description": "request act 2 before the title confirm, confirm, run right from the act 2 start and jump the first step; he stops at x 629 against the subtype 0 breakable wall at (672, 2152) and the boost from 399 breaks it from a standstill, carrying him up the hill past Obj_MGZPulley i17 (1296, 1792) to the step at x 1,461, where he falls back onto the 42-degree slope at 507; too slow to hold it, he would slide back down onto i17's handle, so right is released at 511 and z at 513 jumps him off the slope. Before the raised 6.875 jump this cleared the handle (a fourth ring at 564) and he ran back down the lower hill to rest by the broken wall at (659.7, -2182); the raised jump leaves the slope 4 px higher and stops against the overhang at x 1355 (528), so he falls back down the slope onto the handle, which takes him at 605 (mgz_pulley 1510) and winds him in to (1258, 1838). No input change restores the old arc: a jump on the slope rises along its normal, so the Z cut cannot lower it, a later jump lands him in the pocket at x 1099 and air control or an air dash still meets the overhang. End: mode play, deaths 0, 3 rings, sonic hanging from i17 at (1258, -1838)",
+  "ticks": 900,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2}},
+    {"key": "z", "from": 13, "to": 17},
+    {"key": "right", "from": 113, "to": 511},
+    {"key": "z", "from": 189, "to": 209},
+    {"key": "x", "from": 399, "to": 479},
+    {"key": "z", "from": 513, "to": 517}
+  ],
+  "expect": {
+    "397": {"mode": "play", "s3k_act": 2, "player_x": 629},
+    "507": {"grounded": "1"},
+    "513": {"grounded": "0"},
+    "565": {"rings": 3},
+    "671": {"player_x": 1258, "ground_speed": "0"},
+    "899": {"mode": "play", "s3k_act": 2, "deaths": "0", "rings": 3, "player_x": 1258, "player_y": -1838, "grounded": "0", "ground_speed": "0", "stage_ticks": 884}
+  }
+}

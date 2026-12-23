@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "description": "Sonic-alone real starpost contact after synthetic placement near the post, then death and checkpoint respawn suppressing the temporary actor and restoring movement/Jump. No direct checkpoint/actor-state writes. Verified290911dfe6db.",
+  "ticks": 950,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 1
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 600,
+      "set": {
+        "player_x": 4416,
+        "player_y": -144,
+        "previous_x": 4416,
+        "previous_y": -144,
+        "camera_x": 4416,
+        "camera_y": -144,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "key": "right",
+      "from": 610,
+      "to": 650
+    },
+    {
+      "tick": 700,
+      "set": {
+        "player_y": -3400,
+        "previous_y": -3400,
+        "vy": 0,
+        "kill_y": -3328
+      }
+    },
+    {
+      "key": "right",
+      "from": 850,
+      "to": 900
+    },
+    {
+      "key": "z",
+      "from": 865,
+      "to": 866
+    }
+  ],
+  "expect": {
+    "30": {
+      "cnz_tails": "2",
+      "cnz_tails_carry": "1",
+      "obj_boss_controlled": "1",
+      "s3k_sidekick": "0"
+    },
+    "680": {
+      "s3k_star_post_hit": "1"
+    },
+    "701": {
+      "deaths": 1,
+      "s3k_dead": "1"
+    },
+    "840": {
+      "cnz_tails_carry": "0",
+      "obj_boss_controlled": "0",
+      "cnz_tails": "0",
+      "s3k_star_post_hit": "1",
+      "s3k_dead": "0"
+    },
+    "866": {
+      "cnz_tails_carry": "0",
+      "obj_boss_controlled": "0",
+      "cnz_tails": "0",
+      "grounded": "0"
+    },
+    "949": {
+      "cnz_tails_carry": "0",
+      "obj_boss_controlled": "0",
+      "cnz_tails": "0",
+      "deaths": 1
+    }
+  }
+}

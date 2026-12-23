@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "description": "clamers left active in act 2 must not hold act 1's clamer slots (runtime audit R13): sonic alone; act 2 by request, a teleport at 141 onto the two clamers at (10216, 1968) so both init, a pause (151), up and z to quit, START at 191 into act 1 w/o a green flag, then a teleport at 341 to the act 1 clamer at (10336, 880). The slot count covers the loaded act's clamer rows only, so the act 1 clamer inits (cnz_badnik_t 1 at 343) as in a fresh act 1, where before the fix act 2's two held the slots and it took the deactivate branch (cnz_badnik_t 2), deleted on sight. End: mode play, act 1, cnz_badnik_t 1, deaths 0",
+  "ticks": 419,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 1}},
+    {"tick": 1, "set": {"s3k_act_request": 2}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 141, "set": {"player_x": 10100, "player_y": -1900, "previous_x": 10100, "previous_y": -1900, "camera_x": 10216, "camera_y": -1968, "camera_native_x": 10216, "camera_native_y": -1968, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "kill_y": -100000, "s3k_cam_min_y": -100000}},
+    {"key": "enter", "from": 151, "to": 155},
+    {"key": "up", "from": 161, "to": 165},
+    {"key": "z", "from": 171, "to": 175},
+    {"key": "z", "from": 191, "to": 195},
+    {"tick": 341, "set": {"player_x": 10200, "player_y": -860, "previous_x": 10200, "previous_y": -860, "camera_x": 10336, "camera_y": -880, "camera_native_x": 10336, "camera_native_y": -880, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "kill_y": -100000, "s3k_cam_min_y": -100000}}
+  ],
+  "expect": {
+    "149": {"s3k_act": 2, "cnz_badnik_t": 1},
+    "199": {"mode": "play", "s3k_act": 1},
+    "339": {"cnz_badnik_t": 1},
+    "343": {"cnz_badnik_t": 1},
+    "419": {"mode": "play", "s3k_act": 1, "cnz_badnik_t": 1, "deaths": "0"}
+  }
+}

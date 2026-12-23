@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "description": "A seeded approach touches the real star post after the map swap. An injected below-map fall respawns at the post on physical Act 2 and keeps displayed Act 1.",
+  "ticks": 350,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 1
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 100,
+      "set": {
+        "player_x": 27320,
+        "player_y": -748,
+        "previous_x": 27320,
+        "previous_y": -748,
+        "vx": 0,
+        "vy": 0,
+        "camera_x": 27320,
+        "camera_native_x": 27320,
+        "camera_y": -693,
+        "camera_native_y": -693,
+        "s3k_camera_follow_y": -693
+      }
+    },
+    {
+      "tick": 115,
+      "set": {
+        "player_x": 882,
+        "player_y": -1004,
+        "previous_x": 882,
+        "previous_y": -1004,
+        "vx": 2,
+        "vy": 0,
+        "camera_x": 882,
+        "camera_native_x": 882,
+        "camera_y": -949,
+        "camera_native_y": -949,
+        "s3k_camera_follow_y": -949,
+        "grounded": 0
+      }
+    },
+    {
+      "key": "right",
+      "from": 116,
+      "to": 127
+    },
+    {
+      "tick": 143,
+      "set": {
+        "player_y": -3312,
+        "previous_y": -3312,
+        "vy": 0
+      }
+    }
+  ],
+  "expect": {
+    "100": {
+      "s3k_act": "2",
+      "s3k_act_shown": 1,
+      "s3k_saved_act": 1
+    },
+    "115": {
+      "checkpoint_x": 896,
+      "checkpoint_y": -981,
+      "obj_checkpoint_number": 3,
+      "s3k_saved_act": "2",
+      "s3k_saved_shown": 1,
+      "s3k_saved_water": -2776
+    },
+    "280": {
+      "s3k_act": "2",
+      "s3k_act_shown": 1,
+      "s3k_respawns": 1,
+      "deaths": 1,
+      "checkpoint_x": 896,
+      "icz_entry_phase": "0"
+    }
+  }
+}

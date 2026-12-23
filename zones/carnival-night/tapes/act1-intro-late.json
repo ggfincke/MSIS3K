@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "description": "Sonic-alone T+80 Jump release, actor floor contact before Sonic, then the approved idle hopping quirk. Source6.5 impulse, next-tick cap4 before gravity3.78125 and48-tick hop cadence verified158/206/254 on290911dfe6db; Right345 departs the view. Port body geometry is retained.",
+  "ticks": 950,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 1
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "z",
+      "from": 95,
+      "to": 96
+    },
+    {
+      "key": "right",
+      "from": 345,
+      "to": 700
+    }
+  ],
+  "expect": {
+    "90": {
+      "cnz_tails": "2",
+      "cnz_tails_carry": "1",
+      "obj_boss_controlled": "1",
+      "s3k_sidekick": "0"
+    },
+    "95": {
+      "cnz_tails_carry": "0",
+      "obj_boss_controlled": "0",
+      "vy": 3.5,
+      "rolling": "1",
+      "s3k_jumping": "1"
+    },
+    "158": {
+      "cnz_tails": "5",
+      "cnz_tails_grounded": "0",
+      "cnz_tails_hop_start": "1",
+      "cnz_tails_vy": 6.5,
+      "cnz_tails_y": -1744
+    },
+    "159": {
+      "cnz_tails": "5",
+      "cnz_tails_grounded": "0",
+      "cnz_tails_hop_start": "0",
+      "cnz_tails_vy": 3.78125,
+      "cnz_tails_y": -1740
+    },
+    "200": {
+      "cnz_tails_carry": "0",
+      "obj_boss_controlled": "0",
+      "cnz_tails": "5"
+    },
+    "206": {
+      "cnz_tails": "5",
+      "cnz_tails_grounded": "0",
+      "cnz_tails_hop_start": "1",
+      "cnz_tails_vy": 6.5,
+      "cnz_tails_y": -1744
+    },
+    "207": {
+      "cnz_tails": "5",
+      "cnz_tails_grounded": "0",
+      "cnz_tails_hop_start": "0",
+      "cnz_tails_vy": 3.78125,
+      "cnz_tails_y": -1740
+    },
+    "254": {
+      "cnz_tails": "5",
+      "cnz_tails_grounded": "0",
+      "cnz_tails_hop_start": "1",
+      "cnz_tails_vy": 6.5,
+      "cnz_tails_y": -1744
+    },
+    "255": {
+      "cnz_tails": "5",
+      "cnz_tails_grounded": "0",
+      "cnz_tails_hop_start": "0",
+      "cnz_tails_vy": 3.78125,
+      "cnz_tails_y": -1740
+    },
+    "320": {
+      "cnz_tails_carry": "0",
+      "obj_boss_controlled": "0",
+      "cnz_tails": "5"
+    },
+    "949": {
+      "cnz_tails_carry": "0",
+      "obj_boss_controlled": "0",
+      "cnz_tails": "0"
+    }
+  }
+}

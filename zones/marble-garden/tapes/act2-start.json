@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "description": "request act 2 before the title confirm, confirm, run right from the act 2 start and jump the first step; sonic stops at x 629 against the subtype 0 breakable wall at (672, 2152) (row range 1: boost, homing, a stomp or a grounded roll of 4.5 px/tick or more breaks it; a plain roll up the slope is too slow), so down 289-329 w/ z at 299, 309 & 319 charges a spin dash that breaks it at 11.9 px/tick; z at 337 jumps out of the roll so he runs, not rolls, up to the 63-degree slope under Obj_MGZPulley i17 (1296, 1792), stalls at (1205, -1950) and falls back moving left (left held 429-451): its handle at rest (ext 160, (1178, 1998)) takes him at tick 449 (mgz_pulley 1510, hang pose), dips 8 px, holds and winds in to ext 0 at (1258, 1838); z at 523 lets go at (-4, 6), left and an air boost at 543 bring him onto the left slope, where the flipped i7 (896, 1440, ext 256, handle (1062, 1742)) takes him in the air at tick 550 (mgz_pulley 1484; the airborne grab needs no direction) and winds him up to (934, 1486); z at 643 lets go at (4, 6), right lands him on the upper hill at 695, where the move lock set when he dropped off the 63-degree slope at 418 (it counts down only on the ground) holds his acceleration until 725, so he reaches its step at x 1,333 at 744; a jump at 745 (Z held 10 ticks, so the raised 6.875 jump keeps the old arc onto the rings) clears it, so he runs on past x 1,460. End: mode play, deaths 0, sonic grounded at (1732.1, -1429.2), 12 rings, mgz_pulley 0",
+  "ticks": 862,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2}},
+    {"key": "z", "from": 13, "to": 17},
+    {"key": "right", "from": 113, "to": 279},
+    {"key": "z", "from": 189, "to": 209},
+    {"key": "down", "from": 289, "to": 329},
+    {"key": "z", "from": 299, "to": 301},
+    {"key": "z", "from": 309, "to": 311},
+    {"key": "z", "from": 319, "to": 321},
+    {"key": "z", "from": 337, "to": 341},
+    {"key": "right", "from": 339, "to": 425},
+    {"key": "left", "from": 429, "to": 451},
+    {"key": "z", "from": 523, "to": 527},
+    {"key": "left", "from": 525, "to": 543},
+    {"key": "x", "from": 543, "to": 547},
+    {"key": "right", "from": 551, "to": 563},
+    {"key": "z", "from": 643, "to": 647},
+    {"key": "right", "from": 645, "to": 861},
+    {"key": "z", "from": 745, "to": 755}
+  ],
+  "expect": {
+    "289": {"mode": "play", "s3k_act": 2, "player_x": 629},
+    "449": {"mgz_pulley": 1510},
+    "523": {"mgz_pulley": "0", "vx": -4, "vy": "6"},
+    "551": {"mgz_pulley": 1484},
+    "643": {"mgz_pulley": "0", "vx": 4, "vy": "6"},
+    "861": {"mode": "play", "s3k_act": 2, "deaths": "0", "rings": 12, "mgz_pulley": "0", "player_x": 1732.0983059494476, "player_y": -1429.2113619156, "grounded": "1", "stage_ticks": 846}
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1, run the opening, then teleport to five floor spots through the act (x 2645, 4700, 7420, 10300, 12500) and hold right about 300 ticks after each with two jumps (the opening's first jump at 261, timed to its current's swing, clears the inflated pointdexters; the teleport to x 2645 takes a duct's open-air release, which sets the table vector (vx 3.8, HCZ_WaterTunnels), so that spot's run ends at x 3023; a tour of object and terrain load across the act for count-blocks and observe",
+  "ticks": 2143,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"key": "right", "from": 113, "to": 473},
+    {"key": "z", "from": 261, "to": 271},
+    {"key": "z", "from": 373, "to": 383},
+    {"tick": 493, "set": {"player_x": 2645, "player_y": -1781, "camera_x": 2645, "camera_y": -1749, "camera_native_x": 2645, "camera_native_y": -1797, "checkpoint_x": 2645, "checkpoint_y": -1781, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}},
+    {"key": "right", "from": 503, "to": 803},
+    {"key": "z", "from": 593, "to": 603},
+    {"key": "z", "from": 693, "to": 703},
+    {"tick": 823, "set": {"player_x": 4700, "player_y": -1110, "camera_x": 4700, "camera_y": -1078, "camera_native_x": 4700, "camera_native_y": -1126, "checkpoint_x": 4700, "checkpoint_y": -1110, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}},
+    {"key": "right", "from": 833, "to": 1133},
+    {"key": "z", "from": 923, "to": 933},
+    {"key": "z", "from": 1023, "to": 1033},
+    {"tick": 1153, "set": {"player_x": 7420, "player_y": -1397, "camera_x": 7420, "camera_y": -1365, "camera_native_x": 7420, "camera_native_y": -1413, "checkpoint_x": 7420, "checkpoint_y": -1397, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}},
+    {"key": "right", "from": 1163, "to": 1463},
+    {"key": "z", "from": 1253, "to": 1263},
+    {"key": "z", "from": 1353, "to": 1363},
+    {"tick": 1483, "set": {"player_x": 10300, "player_y": -2549, "camera_x": 10300, "camera_y": -2517, "camera_native_x": 10300, "camera_native_y": -2565, "checkpoint_x": 10300, "checkpoint_y": -2549, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}},
+    {"key": "right", "from": 1493, "to": 1793},
+    {"key": "z", "from": 1583, "to": 1593},
+    {"key": "z", "from": 1683, "to": 1693},
+    {"tick": 1813, "set": {"player_x": 12500, "player_y": -2037, "camera_x": 12500, "camera_y": -2005, "camera_native_x": 12500, "camera_native_y": -2053, "checkpoint_x": 12500, "checkpoint_y": -2037, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}},
+    {"key": "right", "from": 1823, "to": 2123},
+    {"key": "z", "from": 1913, "to": 1923},
+    {"key": "z", "from": 2013, "to": 2023}
+  ],
+  "expect": {
+    "491": {"mode": "play", "deaths": "0", "player_x": 1154.75, "player_y": -1441.5},
+    "821": {"player_x": 3022.9925000000007, "player_y": -1909},
+    "1151": {"player_x": 4956.427781201102, "player_y": -1644.2988660927},
+    "1481": {"player_x": 7718.798686574353, "player_y": -1388.0561177759},
+    "1811": {"player_x": 10613, "player_y": -2549},
+    "2143": {"mode": "play", "s3k_act": 1, "deaths": "0", "lives": "3", "rings": 13, "player_x": 12879.947500000002, "player_y": -2165, "stage_ticks": 2129}
+  }
+}

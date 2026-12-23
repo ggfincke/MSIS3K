@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "description": "request act 2 before the title confirm (the title has no input gate: the confirm at 13 starts act 2 that tick), confirm, then hold right from the act 2 start",
+  "ticks": 1073,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2}},
+    {"key": "z", "from": 13, "to": 17},
+    {"key": "right", "from": 113, "to": 1073}
+  ],
+  "expect": {
+    "13": {"mode": "play", "s3k_act": 2},
+    "33": {"grounded": "1", "player_x": 368, "player_y": -2101},
+    "141": {"player_x": 405},
+    "1073": {"mode": "play", "s3k_act": 2, "deaths": "0", "rings": "0", "player_x": 405, "player_y": -2101, "grounded": "1", "vx": 0, "stage_ticks": 1058}
+  }
+}

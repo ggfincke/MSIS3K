@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "description": "Start Sonic in Act 1 and touch immediate alarm placement 34 at (3136, 304). On the next tick keep Sonic there with the native camera 32 pixels ahead so the fly at x + 192 enters view. Let it chase, then leave the alarm's streaming window and touch Orbinaut placement 5 at (1280, 1504) with invincibility. The first body defeat pays 100. The alarm should finish its 129-tick countdown offscreen.",
+  "ticks": 281,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 149, "set": {"player_x": 3136, "player_y": -304, "camera_x": 3136, "camera_y": -304, "camera_native_x": 3136, "camera_native_y": -320, "s3k_camera_follow_y": -304, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}},
+    {"tick": 150, "set": {"player_x": 3136, "player_y": -304, "camera_x": 3168, "camera_native_x": 3168, "camera_native_y": -320, "vx": 0, "vy": 0}},
+    {"tick": 156, "set": {"player_x": 1280, "player_y": -1504, "camera_x": 1280, "camera_y": -1504, "camera_native_x": 1280, "camera_native_y": -1520, "s3k_camera_follow_y": -1504, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "obj_invincibility_ticks": 12}},
+    {"tick": 160, "set": {"player_x": 176, "player_y": -1616, "camera_x": 176, "camera_y": -1616, "camera_native_x": 176, "camera_native_y": -1632, "s3k_camera_follow_y": -1616, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}}
+  ],
+  "expect": {
+    "148": {"mode": "play", "s3k_act": 1, "lbz alarm lights": "0"},
+    "150": {"lbz alarm lights": "1", "lbz spawn x": 3328, "lbz alarm clock": 1},
+    "151": {"lbz flybot phase": "1", "lbz alarm clock": 2},
+    "159": {"obj_enemy_defeats": 1, "score": 100},
+    "278": {"lbz alarm lights": "1"},
+    "279": {"lbz alarm lights": "0"},
+    "281": {"mode": "play", "obj_enemy_defeats": 1}
+  }
+}

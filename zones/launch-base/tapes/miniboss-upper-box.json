@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "description": "Upper checkpoint fallback with solo Sonic. Place him exactly 112 pixels left of the box, then move him one pixel closer. The first position keeps the box sealed. The second starts the 32-update release.",
+  "ticks": 218,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 149, "set": {
+      "player_x": 15952, "previous_x": 15952, "player_y": -280, "previous_y": -280,
+      "camera_x": 15952, "camera_y": -280, "camera_native_x": 15952, "camera_native_y": -296,
+      "s3k_camera_follow_y": -280, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0
+    }},
+    {"tick": 165, "set": {"player_x": 15953, "previous_x": 15953}}
+  ],
+  "expect": {
+    "164": {"s3k_act": 1, "lbz_hammer_arena": "1", "lbz_hammer_carried": "0", "lbz_hammer_box_x": 16064, "lbz_hammer_box_y": -352},
+    "173": {"lbz_hammer_arena": "2", "s3k_cam_min_x": 15936},
+    "195": {"lbz_hammer_arena": "2"},
+    "201": {"lbz_hammer_arena": "3", "obj_boss_started": "1", "obj_boss_hp": 6},
+    "218": {"obj_boss_hp": 6, "deaths": "0"}
+  }
+}

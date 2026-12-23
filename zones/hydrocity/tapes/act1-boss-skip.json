@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1, drop sonic (with 25 rings) into the big shaker arena, then once the boss is open stand in for a homing arrival on its last hit point: 64 ticks into the defeat the act clear fades the music (337) and plays the sign (dropping at 456, 120 ticks after the fade), results, act switch, title card and the current's sink into act 2, then sonic runs right; the big shaker's defeat scores 1000 (tick 273) and the results tally crosses 50,000 at 1453 for a life (lives 3 -> 4, played as the 1-up effect over act-complete). Re-timed for S3K's timing: the act clear 64 ticks after the defeat (180 before) moved every input after it 116 ticks earlier, and the sign's 120-tick wait (S3's 128) those past the drop 8 more. End: act 2 play, score 53500, lives 4",
+  "ticks": 2449,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 73, "set": {"player_x": 14100, "player_y": -1640, "checkpoint_x": 14100, "checkpoint_y": -1640, "vx": 0, "vy": 0, "rings": 25}},
+    {"tick": 273, "set": {"obj_boss_hp": 1, "hit_request": 388}},
+    {"key": "right", "from": 2049, "to": 2249}
+  ],
+  "expect": {
+    "273": {"score": 1000, "obj_boss_hp": 0, "obj_boss_defeated": "1"},
+    "1453": {"score": 50000, "lives": 4},
+    "1579": {"s3k_act": "2", "obj_boss_hp": "8"},
+    "2449": {"mode": "play", "s3k_act": "2", "score": 53500, "lives": 4, "deaths": "0", "player_x": 405, "player_y": -2101, "stage_ticks": 869}
+  }
+}

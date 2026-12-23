@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "description": "from hydrocity's title in the multi-zone project (tick 1 sets its zone preset, s3k_zone_index 2) go down twice to ACT SELECT (title_row 3) and confirm at 17: the zone select opens on the live zone (mode acts, s3k_zone_pick 2, act_row 1); up at 23 cycles its one tab back to angel island (s3k_zone_pick 1) and z at 45 enters angel island act 1 w/ a new game (s3k_zone_index 1, mode title at 45 as the entry's init runs); act 1 starts at 49 (mode play, lives 3, score 0; s3k_zone_card 1 is set, but angel island has its own title card, so only its own draws) and plays the opening as angel-island's smoke tape does from its START, 36 ticks later on the same stage ticks: at 51 (stage tick 1) the held, hidden player at x $40 w/ aiz_opening 1, no level start and no card (s3k_card_at far back), Events_fg_1 0 at 480 and the fade at 637. End: mode play in angel island act 1, still in the opening, lives 3, score 0, rings 0, deaths 0, sonic at (3344, -1064), stage_ticks 649",
+  "ticks": 700,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_zone_index": 2}},
+    {"key": "down", "from": 9, "to": 11},
+    {"key": "down", "from": 13, "to": 15},
+    {"key": "z", "from": 17, "to": 19},
+    {"key": "up", "from": 23, "to": 25},
+    {"key": "z", "from": 45, "to": 47}
+  ],
+  "expect": {
+    "17": {"mode": "acts", "title_row": 3, "s3k_zone_pick": "2", "act_row": "1", "s3k_zone_index": 2},
+    "23": {"s3k_zone_pick": 1},
+    "45": {"mode": "title", "s3k_zone_index": 1},
+    "49": {"mode": "play", "s3k_zone_index": 1, "s3k_act": "1", "lives": "3", "score": "0", "s3k_zone_card": "1"},
+    "51": {"mode": "play", "s3k_act": "1", "aiz_opening": "1", "s3k_player_hold": "1", "s3k_level_started": "0", "player_x": "64", "aiz_world_state": 2, "aiz_resize_routine": 0, "s3k_card_at": -1000000, "stage_ticks": 1},
+    "480": {"aiz_fg1": 0},
+    "636": {"player_x": 2336, "s3k_music_override": ""},
+    "637": {"s3k_music_override": "fade"},
+    "699": {"mode": "play", "s3k_zone_index": 1, "s3k_act": "1", "lives": "3", "score": "0", "rings": "0", "deaths": "0", "player_x": 3344, "player_y": -1064, "stage_ticks": 649, "aiz_opening": "1"}
+  }
+}

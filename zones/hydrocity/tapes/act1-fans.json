@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1 and at 61 drop sonic onto the first periodic fan pair, the subtype $44 fans at (3984, -1972) and (4032, -1972) (neither the crate, trigger nor always-on bit), standing over the left one (row 86); the fans load with the teleport, and Obj_HCZCGZFan's loc_3066C counts each fan's own $30 from the 0 it loads with: past zero it reloads 2*60 and toggles $32, so the pair coasts 121 ticks and then runs 181. He lands at 109 beside the still rotor and stands there (obj_fan 0 at 181); at 182, 121 ticks after the load and not on the stage clock, the airflow takes him (obj_fan 86) and lifts him up the shaft (y -1873 at 231). End: mode play in act 1, deaths 0, sonic airborne above the fans",
+  "ticks": 301,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 61, "set": {"player_x": 3988, "player_y": -1900, "camera_x": 3988, "camera_y": -1868, "camera_native_x": 3988, "camera_native_y": -1916, "checkpoint_x": 3988, "checkpoint_y": -1900, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}}
+  ],
+  "expect": {
+    "109": {"grounded": "1", "obj_fan": "0", "player_x": 3988, "player_y": -1973},
+    "181": {"obj_fan": "0", "grounded": "1"},
+    "183": {"obj_fan": 86, "grounded": "0"},
+    "231": {"obj_fan": 86, "player_y": -1871.363495485422},
+    "301": {"mode": "play", "s3k_act": 1, "deaths": "0", "grounded": "0"}
+  }
+}

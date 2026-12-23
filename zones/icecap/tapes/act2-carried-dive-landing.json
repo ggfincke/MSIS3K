@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "description": "Act 2 tension bridge at x 5992. Tails carries Sonic straight down at about 9 px a tick, faster than the 7 px a hanging player can be caught within. The deck must still stop him: the carry ends and he stands on the bridge.",
+  "ticks": 200,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2, "s3k_character": 0}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 150, "set": {
+      "player_x": 6000, "previous_x": 6000, "player_y": -1490, "previous_y": -1490,
+      "camera_x": 6000, "camera_y": -1490, "camera_native_x": 6000, "camera_native_y": -1506,
+      "s3k_camera_follow_y": -1490, "vx": 0, "vy": -9, "grounded": 0,
+      "obj_standing": 0, "obj_boss_controlled": 1,
+      "s3k_p2_player_x": 6000, "s3k_p2_player_y": -1457, "s3k_p2_vx": 0, "s3k_p2_vy": -9,
+      "s3k_p2_grounded": 0, "s3k_p2_s3k_jumping": 1, "s3k_p2_s3k_char_state": 1,
+      "s3k_p2_s3k_char_timer": 200, "s3k_p2_tails_flap": 1,
+      "s3k_sidekick": 4, "s3k_cpu_routine": 6, "s3k_assist": 2
+    }},
+    {"key": "down", "from": 150, "to": 180}
+  ],
+  "expect": {
+    "153": {"mode": "play", "s3k_act": 2, "player_x": 6000, "player_y": -1521.3125000000002, "vy": -9.125, "grounded": "0", "s3k_assist": 2},
+    "154": {"player_y": -1530.46875, "vy": -9.15625, "grounded": "0", "obj_standing": "0", "s3k_assist": 2},
+    "155": {"player_x": 6000, "player_y": -1525, "vy": "0", "grounded": "1", "s3k_assist": "0", "obj_standing": 1855},
+    "200": {"player_x": 6000, "vy": "0", "grounded": "1"}
+  }
+}

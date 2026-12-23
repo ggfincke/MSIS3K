@@ -1,0 +1,258 @@
+{
+  "schemaVersion": 1,
+  "description": "Sonic starts directly on Act 2 and the setup puts him on the upper arena floor while Act 1 is displayed. An early attack misses the descending boss. Seeded attack contacts exercise the six HP without altering the boss clock, then the sign and tally relabel the loaded map in place.",
+  "ticks": 2041,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_act_request": 2,
+        "s3k_character": 1
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 141,
+      "set": {
+        "player_x": 1924,
+        "player_y": -885,
+        "previous_x": 1924,
+        "previous_y": -885,
+        "camera_x": 1924,
+        "camera_y": -853,
+        "camera_native_x": 1924,
+        "camera_native_y": -901,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 1,
+        "surface_angle": 0,
+        "obj_standing": 0,
+        "s3k_act_shown": 1,
+        "invulnerable_ticks": 2000,
+        "s3k_collision_plane": 0
+      }
+    },
+    {
+      "tick": 149,
+      "set": {
+        "player_x": 2140,
+        "player_y": -844,
+        "previous_x": 2140,
+        "previous_y": -844,
+        "camera_x": 2140,
+        "camera_y": -812,
+        "camera_native_x": 2140,
+        "camera_native_y": -860,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "surface_angle": 0,
+        "obj_standing": 0,
+        "hit_request": 1618,
+        "rolling": 1
+      }
+    },
+    {
+      "tick": 253,
+      "set": {
+        "player_x": 2032,
+        "player_y": -696,
+        "previous_x": 2032,
+        "previous_y": -696,
+        "camera_x": 2032,
+        "camera_y": -664,
+        "camera_native_x": 2032,
+        "camera_native_y": -712,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "surface_angle": 0,
+        "obj_standing": 0,
+        "hit_request": 1618,
+        "rolling": 1
+      }
+    },
+    {
+      "tick": 293,
+      "set": {
+        "player_x": 2032,
+        "player_y": -716,
+        "previous_x": 2032,
+        "previous_y": -716,
+        "camera_x": 2032,
+        "camera_y": -684,
+        "camera_native_x": 2032,
+        "camera_native_y": -732,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "surface_angle": 0,
+        "obj_standing": 0,
+        "hit_request": 1618,
+        "rolling": 1
+      }
+    },
+    {
+      "tick": 413,
+      "set": {
+        "player_x": 2032,
+        "player_y": -736,
+        "previous_x": 2032,
+        "previous_y": -736,
+        "camera_x": 2032,
+        "camera_y": -704,
+        "camera_native_x": 2032,
+        "camera_native_y": -752,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "surface_angle": 0,
+        "obj_standing": 0,
+        "hit_request": 1618,
+        "rolling": 1
+      }
+    },
+    {
+      "tick": 453,
+      "set": {
+        "player_x": 2032,
+        "player_y": -736,
+        "previous_x": 2032,
+        "previous_y": -736,
+        "camera_x": 2032,
+        "camera_y": -704,
+        "camera_native_x": 2032,
+        "camera_native_y": -752,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "surface_angle": 0,
+        "obj_standing": 0,
+        "hit_request": 1618,
+        "rolling": 1
+      }
+    },
+    {
+      "tick": 503,
+      "set": {
+        "player_x": 2032,
+        "player_y": -736,
+        "previous_x": 2032,
+        "previous_y": -736,
+        "camera_x": 2032,
+        "camera_y": -704,
+        "camera_native_x": 2032,
+        "camera_native_y": -752,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "surface_angle": 0,
+        "obj_standing": 0,
+        "hit_request": 1618,
+        "rolling": 1
+      }
+    },
+    {
+      "tick": 543,
+      "set": {
+        "player_x": 2032,
+        "player_y": -736,
+        "previous_x": 2032,
+        "previous_y": -736,
+        "camera_x": 2032,
+        "camera_y": -704,
+        "camera_native_x": 2032,
+        "camera_native_y": -752,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0,
+        "surface_angle": 0,
+        "obj_standing": 0,
+        "hit_request": 1618,
+        "rolling": 1
+      }
+    }
+  ],
+  "expect": {
+    "143": {
+      "mode": "play",
+      "s3k_act": 2,
+      "s3k_act_shown": 1,
+      "obj_boss_started": "1",
+      "obj_boss_hp": "6",
+      "s3k_boss_camera_lock": "1",
+      "icz_arena_row": 1618
+    },
+    "151": {
+      "obj_boss_hp": "6",
+      "obj_boss_defeated": "0",
+      "score": "0",
+      "s3k_transition_state": "0"
+    },
+    "253": {
+      "obj_boss_hp": 5,
+      "obj_boss_defeated": "0",
+      "score": "0",
+      "s3k_transition_state": "0"
+    },
+    "293": {
+      "obj_boss_hp": 4,
+      "obj_boss_defeated": "0",
+      "score": "0",
+      "s3k_transition_state": "0"
+    },
+    "413": {
+      "obj_boss_hp": 3,
+      "obj_boss_defeated": "0",
+      "score": "0",
+      "s3k_transition_state": "0"
+    },
+    "453": {
+      "obj_boss_hp": 2,
+      "obj_boss_defeated": "0",
+      "score": "0",
+      "s3k_transition_state": "0"
+    },
+    "503": {
+      "obj_boss_hp": 1,
+      "obj_boss_defeated": "0",
+      "score": "0",
+      "s3k_transition_state": "0"
+    },
+    "543": {
+      "obj_boss_hp": 0,
+      "obj_boss_defeated": "1",
+      "score": 1000,
+      "s3k_transition_state": "0"
+    },
+    "651": {
+      "s3k_act": 2,
+      "s3k_act_shown": 1,
+      "s3k_transition_state": "1"
+    },
+    "2021": {
+      "mode": "play",
+      "s3k_act": 2,
+      "s3k_act_shown": "2",
+      "icz_arena_row": "0",
+      "s3k_boss_camera_lock": "0",
+      "s3k_transition_state": "0",
+      "icz_outro_ready": "0",
+      "score": 51000,
+      "lives": 4,
+      "s3k_code": ""
+    }
+  }
+}

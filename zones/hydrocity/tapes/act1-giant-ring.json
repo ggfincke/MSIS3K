@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1 and teleport at 119 beside the giant ring at (5184, -1472) (subtype 1, row 150): it starts forming as it comes into view (obj_timer 1 at 119) and can be touched from timer 41; walk right & jump into it: the touch at 205 plays the big ring sound and, as the zone's first, awards the emerald (s3k_emeralds 1, s3k_emerald_count 1, s3k_zone_emerald 1, s3k_special_got [1]) and starts the 221-tick hold w/ sonic frozen at (5162.9, -1480.9) and hidden: row 150 goes active 0 at 208 (hold 218), s3k_music_once_name emerald at 246 (hold 180), the hold ends at 426 and sonic reappears and falls; teleport at 439 near the ring at (12608, -1208) (subtype 2, row 334), let it form and move onto it at 489: rings 0 -> 50, no hold, row 334 active 0, s3k_special_got [1, 2]; pause (enter 559), down to RESTART and confirm at 589: the restart costs a life (lives 3 -> 2), rings 0, and both ring rows stay active 0 (the objects_reset fix-up over s3k_special_got) through the end. End: mode play in act 1, lives 2, deaths 0, rings 0, s3k_emeralds 1, stage_ticks 89 (the rows' obj_active and obj_timer items are list cells, which the observe trace records only as a hash)",
+  "ticks": 680,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 119, "set": {"player_x": 5100, "player_y": -1440, "previous_x": 5100, "previous_y": -1440, "camera_x": 5100, "camera_y": -1440, "camera_native_x": 5100, "camera_native_y": -1456, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}},
+    {"key": "right", "from": 169, "to": 199},
+    {"key": "z", "from": 199, "to": 215},
+    {"tick": 439, "set": {"player_x": 12528, "player_y": -1180, "previous_x": 12528, "previous_y": -1180, "camera_x": 12528, "camera_y": -1180, "camera_native_x": 12528, "camera_native_y": -1196, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}},
+    {"tick": 489, "set": {"player_x": 12608, "player_y": -1208, "previous_x": 12608, "previous_y": -1208, "camera_x": 12608, "camera_y": -1208, "camera_native_x": 12608, "camera_native_y": -1224, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0}},
+    {"key": "enter", "from": 559, "to": 565},
+    {"key": "down", "from": 575, "to": 579},
+    {"key": "z", "from": 589, "to": 595}
+  ],
+  "expect": {
+    "205": {"s3k_emeralds": 1, "s3k_emerald_count": 1, "s3k_zone_emerald": "1", "player_x": 5162.880000000003, "player_y": -1480.86875},
+    "247": {"s3k_music_once_name": "emerald"},
+    "489": {"rings": 50},
+    "559": {"mode": "pause"},
+    "589": {"mode": "play", "lives": 2, "rings": "0", "pause_row": 2},
+    "679": {"mode": "play", "s3k_act": 1, "lives": 2, "deaths": "0", "rings": "0", "s3k_emeralds": 1, "stage_ticks": 89}
+  }
+}

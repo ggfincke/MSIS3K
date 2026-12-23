@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "description": "act 2 from starpost 697 to the bombership's start, one preset and real inputs, every key edge on an odd tick: at 61 Sonic is set at post 697 ($378C, $15A) w/ the water latched at 1560, as a restart there leaves AIZ2 (resize routine 8, the mean water $618); a spin dash released at 125 breaks rock 699 and he holds right over the upper route through the cork floor. AIZ2_Resize steps on the native (lead-free) camera: pre-ship-palette from $3800 (189: world state 2), SonicResize4 at $3C00 (278: routine 10, the bombership state 5, Events_bg+$16 = $A8 on the natural route, aiz_bg_shift 168), SonicResize5 at $3F00 (341: routine 12, the bound $15A), SonicResize6 at $4000 (434: routine 14, the other bound $15A) and SonicResize7 at $4160 (485 = S-2: routine 16, Scroll_lock and the autoscroll, Events_routine_fg 4), and AIZ2SE_ShipRefresh's end at S = 487 (Events_routine_fg 8, aiz_ship 1, Water_flag off, the band) w/ the battleship state 6 from S+1 (Pal_AIZBattleship). Modern Sonic reaches the thresholds sooner than the capture's S3K Sonic: S-209, S-146, S-53 and S-2 here against S-359, S-193, S-65 and S-2 in capture/act2end-tick-table.json. End: mode play, act 2, deaths 0, 4 rings (the cork floor leaves him on the wall, as the capture does, so his arc clears 2 of the 3 rings past it), aiz_ship_t 16, the water off",
+  "ticks": 504,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 61, "set": {"player_x": 14220, "player_y": -354, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "s3k_water_latch": 1, "s3k_water_y": -1560, "s3k_water_target": -1560}},
+    {"key": "right", "from": 63, "to": 89},
+    {"key": "down", "from": 91, "to": 125},
+    {"key": "z", "from": 95, "to": 97},
+    {"key": "z", "from": 101, "to": 103},
+    {"key": "z", "from": 109, "to": 111},
+    {"key": "right", "from": 127, "to": 503}
+  ],
+  "expect": {
+    "133": {"mode": "play", "s3k_act": 2},
+    "189": {"aiz_resize_routine": 8, "aiz_world_state": 2},
+    "277": {"aiz_resize_routine": 8, "aiz_world_state": 2, "aiz_bg_shift": "0"},
+    "278": {"aiz_resize_routine": 10, "aiz_world_state": 5, "aiz_bg_shift": 168},
+    "341": {"aiz_resize_routine": 12, "s3k_cam_max_y": -458},
+    "434": {"aiz_resize_routine": 14, "s3k_cam_min_y": -458},
+    "484": {"aiz_resize_routine": 14, "s3k_autoscroll": "0", "aiz_events_fg": "0"},
+    "485": {"aiz_resize_routine": 16, "s3k_autoscroll": "1", "aiz_events_fg": 4},
+    "486": {"aiz_events_fg": 4, "aiz_ship": "0", "s3k_water_off": 0},
+    "487": {"aiz_events_fg": 8, "aiz_ship": "1", "aiz_ship_t": 1, "s3k_water_off": "1", "aiz_band": "1", "aiz_world_state": 5, "aiz_bg_shift": 168},
+    "488": {"aiz_world_state": 6, "aiz_ship_t": 2},
+    "503": {"mode": "play", "s3k_act": 2, "deaths": "0", "aiz_native_faults": 0, "stage_ticks": 488, "rings": 4, "aiz_ship": "1", "aiz_ship_t": 17, "s3k_water_off": "1"}
+  }
+}

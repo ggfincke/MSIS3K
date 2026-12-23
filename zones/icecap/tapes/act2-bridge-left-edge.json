@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "description": "Act 2 tension bridge at x 5992. Drop Sonic at exactly x 5888, the left edge of its deck. The original counts the left edge as on the bridge, so he must land instead of falling through the seam.",
+  "ticks": 180,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2, "s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 150, "set": {
+      "player_x": 5888, "previous_x": 5888, "player_y": -1515, "previous_y": -1515,
+      "camera_x": 5888, "camera_y": -1515, "camera_native_x": 5888, "camera_native_y": -1531,
+      "s3k_camera_follow_y": -1515, "checkpoint_x": 5888, "checkpoint_y": -1515,
+      "vx": 0, "vy": -2, "ground_speed": 0, "grounded": 0, "rolling": 0,
+      "obj_standing": 0, "hurt_active": 0, "invulnerable_ticks": 0
+    }}
+  ],
+  "expect": {
+    "151": {"mode": "play", "s3k_act": 2, "player_x": 5888, "player_y": -1519.65625, "grounded": 0},
+    "152": {"player_x": 5888, "player_y": -1525, "vy": "0", "grounded": "1", "obj_standing": 1848},
+    "180": {"player_x": 5888, "vy": "0", "grounded": "1"}
+  }
+}

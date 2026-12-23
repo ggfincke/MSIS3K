@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "description": "Act 1 flipped launcher #44. Start on its slope at rest, wait for the fourth grounded contact, then hold right against the launch.",
+  "ticks": 159,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 151, "set": {
+      "player_x": 3680, "previous_x": 3680, "player_y": -952, "previous_y": -952,
+      "camera_x": 3680, "camera_y": -952, "camera_native_x": 3680, "camera_native_y": -968,
+      "s3k_camera_follow_y": -952, "s3k_collision_plane": 0, "surface_angle": 0,
+      "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 1, "rolling": 0, "move_lock": 0,
+      "obj_standing": 0, "obj_controlled": 0, "obj_boss_controlled": 0, "obj_tunnel": 0,
+      "s3k_transition_lock": 0, "hurt_active": 0, "s3k_jumping": 0, "jump_cut_possible": 0,
+      "homing_active": 0, "stomp_active": 0, "air_dash_ticks": 0, "air_boost_ticks": 0
+    }},
+    {"key": "right", "from": 155, "to": 159}
+  ],
+  "expect": {
+    "153": {"mode": "play", "s3k_act": 1, "ground_speed": "0", "move_lock": 0},
+    "154": {"vx": -16, "ground_speed": -16, "facing": -1, "grounded": "1", "move_lock": "15"},
+    "155": {"input_axis": 1, "move_lock": 14}
+  }
+}

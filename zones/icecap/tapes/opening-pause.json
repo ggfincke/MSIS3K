@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "description": "Pause freezes an active board ride and its camera, and resume advances it with no restart.",
+  "ticks": 289,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 1
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "right",
+      "from": 22,
+      "to": 284
+    },
+    {
+      "key": "enter",
+      "from": 169,
+      "to": 172
+    },
+    {
+      "key": "enter",
+      "from": 206,
+      "to": 209
+    }
+  ],
+  "expect": {
+    "169": {
+      "mode": "pause",
+      "icz_entry_phase": "2",
+      "icz_entry_age": 36,
+      "player_x": 492.1626748575,
+      "camera_x": 534.3152199644444
+    },
+    "205": {
+      "mode": "pause",
+      "icz_entry_phase": "2",
+      "icz_entry_age": 36,
+      "player_x": 492.1626748575,
+      "camera_x": 534.3152199644444
+    },
+    "207": {
+      "mode": "play",
+      "icz_entry_phase": "2",
+      "icz_entry_age": 37,
+      "camera_x": 543.3152199644444
+    }
+  }
+}

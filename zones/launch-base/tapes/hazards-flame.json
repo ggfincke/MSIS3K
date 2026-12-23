@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "description": "Approach the left-facing nozzle before its pulse, sample fire shield immunity and an unshielded hit, then probe the last active frame and the first safe frame.",
+  "ticks": 196,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 151, "set": {"player_x": 2032, "player_y": -1816, "previous_x": 2032, "previous_y": -1816, "camera_x": 2032, "camera_y": -1816, "camera_native_x": 2032, "camera_native_y": -1816, "s3k_camera_follow_y": -1816, "vx": 0, "vy": 0, "ground_speed": 0, "stage_ticks": 94, "obj_shield": 0, "grounded": 0, "obj_standing": 0, "rolling": 0, "invulnerable_ticks": 0, "hurt_active": 0, "rings": 20}},
+    {"tick": 152, "set": {"player_x": 2032, "player_y": -1816, "previous_x": 2032, "previous_y": -1816, "camera_x": 2032, "camera_y": -1816, "camera_native_x": 2032, "camera_native_y": -1816, "s3k_camera_follow_y": -1816, "vx": 0, "vy": 0, "ground_speed": 0, "obj_shield": 5, "grounded": 0, "obj_standing": 0, "rolling": 0, "invulnerable_ticks": 0, "hurt_active": 0, "rings": 20}},
+    {"tick": 153, "set": {"player_x": 2032, "player_y": -1816, "previous_x": 2032, "previous_y": -1816, "camera_x": 2032, "camera_y": -1816, "camera_native_x": 2032, "camera_native_y": -1816, "s3k_camera_follow_y": -1816, "vx": 0, "vy": 0, "ground_speed": 0, "obj_shield": 0, "grounded": 0, "obj_standing": 0, "rolling": 0, "invulnerable_ticks": 0, "hurt_active": 0, "rings": 20}},
+    {"tick": 191, "set": {"player_x": 2032, "player_y": -1816, "previous_x": 2032, "previous_y": -1816, "camera_x": 2032, "camera_y": -1816, "camera_native_x": 2032, "camera_native_y": -1816, "s3k_camera_follow_y": -1816, "vx": 0, "vy": 0, "ground_speed": 0, "obj_shield": 5, "grounded": 0, "obj_standing": 0, "rolling": 0, "invulnerable_ticks": 0, "hurt_active": 0, "rings": 20}},
+    {"tick": 192, "set": {"player_x": 2032, "player_y": -1816, "previous_x": 2032, "previous_y": -1816, "camera_x": 2032, "camera_y": -1816, "camera_native_x": 2032, "camera_native_y": -1816, "s3k_camera_follow_y": -1816, "vx": 0, "vy": 0, "ground_speed": 0, "obj_shield": 0, "grounded": 0, "obj_standing": 0, "rolling": 0, "invulnerable_ticks": 0, "hurt_active": 0, "rings": 20}}
+  ],
+  "expect": {
+    "151": {"stage_ticks": 95, "obj_shield": 0, "hurt_active": 0, "rings": 20},
+    "152": {"stage_ticks": 96, "obj_shield": 5, "hurt_active": 0, "rings": 20},
+    "153": {"hurt_active": "1", "damage_source_x": 2032, "rings": "0", "invulnerable_ticks": "120"},
+    "191": {"stage_ticks": 135, "obj_shield": 5, "hurt_active": 0, "rings": 20},
+    "192": {"stage_ticks": 136, "obj_shield": 0, "hurt_active": 0, "rings": 20},
+    "196": {"hurt_active": 0, "rings": 20, "deaths": "0"}
+  }
+}

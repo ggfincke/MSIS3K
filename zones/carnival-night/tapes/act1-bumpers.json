@@ -1,0 +1,469 @@
+{
+  "schemaVersion": 1,
+  "description": "act 1 from the title: 24 drops (every 40 ticks from 140) from 34 px over the bumper at (832, 1724), each throwing sonic at $700 along GetArcTan (the first at 151: (2.02, 6.67), +10) onto it & its neighbour at 872; the 832 bumper stops paying at its tenth hit, so the score holds at 130 from 511 to 1093 while the drops still bounce on it; then into the triangle bumpers at (4880, 984): $800 right & up, a 15-tick move_lock, the fall pose, zig-zagging between the up & down triangles to rest at x 5,360",
+  "ticks": 1300,
+  "inputs": [
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 140,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 180,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 220,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 260,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 300,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 340,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 380,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 420,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 460,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 500,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 540,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 580,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 620,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 660,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 700,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 740,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 780,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 820,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 860,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 900,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 940,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 980,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 1020,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 1060,
+      "set": {
+        "player_x": 840,
+        "player_y": -1690,
+        "previous_x": 840,
+        "previous_y": -1690,
+        "camera_x": 840,
+        "camera_y": -1690,
+        "camera_native_x": 840,
+        "camera_native_y": -1706,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "tick": 1120,
+      "set": {
+        "player_x": 4880,
+        "player_y": -984,
+        "previous_x": 4880,
+        "previous_y": -984,
+        "camera_x": 4880,
+        "camera_y": -984,
+        "camera_native_x": 4880,
+        "camera_native_y": -1000,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    }
+  ],
+  "expect": {
+    "150": {
+      "score": "0"
+    },
+    "151": {
+      "player_x": 840,
+      "player_y": -1707.0625,
+      "vx": 2.0234375,
+      "vy": 6.671875,
+      "score": 10
+    },
+    "511": {
+      "score": 130
+    },
+    "1093": {
+      "score": 130
+    },
+    "1121": {
+      "vx": 8,
+      "vy": 8,
+      "move_lock": "15"
+    },
+    "1299": {
+      "mode": "play",
+      "s3k_act": 1,
+      "deaths": "0",
+      "score": 140,
+      "player_x": 5360.000845479371,
+      "player_y": -950.0529680063,
+      "grounded": "1"
+    }
+  }
+}

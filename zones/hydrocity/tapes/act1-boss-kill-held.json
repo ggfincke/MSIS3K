@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "description": "act1-boss's inputs to 1221 (the drop into the big shaker arena at 73 w/ 25 rings and the checkpoint there, two refills, the two real hits hp 6 -> 4, the drift left off the bounce, the walk back near x 14100); in phase 12 the whirlpool captures him at 1291 (obj_boss_controlled 1); at 1349, mid-capture, s3k_timer_ticks set to 35998 reaches 35999 and kills him (s3k_time_over 1, deaths 1, cause time): the kill releases the capture (obj_boss_controlled 0) and the launch's vy 7 holds (6.78 at 1350, peak y -1637 at 1381), since the capture skips a dead sonic; he falls off the view's bottom at 1434 (lives 3 -> 2, TIME OVER: s3k_over 2) while the boss keeps moving; z at 1479 ends the panel: the respawn at the checkpoint (14100, -1640) w/ the clock at 0 resets the boss (obj_boss_hp 6, obj_boss_phase 0, obj_boss_started 0, s3k_boss_camera_lock 0), and the arena starts again at 1480 (obj_boss_started 1, lock 1; phase 1 at 1481, 2 at 1602 after the 121-tick music wait). End: mode play in act 1, lives 2, deaths 1, rings 0, obj_boss_hp 6, player (14100, -1781) grounded, s3k_timer_ticks 220, stage_ticks 1685 The existing first attack now moves left 1015-1035 beside the engine, holds jump 1045-1077 above the body and homes at 1083; left 1133-1165 drifts away after both curled touches.",
+  "ticks": 1700,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 73, "set": {"player_x": 14100, "player_y": -1640, "checkpoint_x": 14100, "checkpoint_y": -1640, "vx": 0, "vy": 0, "rings": 25}},
+    {"tick": 693, "set": {"rings": 25}},
+    {"tick": 903, "set": {"rings": 25}},
+    {"key": "left", "from": 1015, "to": 1035},
+    {"key": "z", "from": 1045, "to": 1077},
+    {"key": "up", "from": 1081, "to": 1089},
+    {"key": "z", "from": 1083, "to": 1087},
+    {"key": "left", "from": 1133, "to": 1165},
+    {"key": "right", "from": 1199, "to": 1221},
+    {"tick": 1349, "set": {"s3k_timer_ticks": 35998}},
+    {"key": "z", "from": 1479, "to": 1483}
+  ],
+  "expect": {
+    "1291": {"obj_boss_controlled": "1"},
+    "1349": {"obj_boss_controlled": "0", "s3k_time_over": "1", "deaths": 1, "s3k_death_cause": "time"},
+    "1435": {"lives": 2, "s3k_over": "2"},
+    "1479": {"obj_boss_hp": "6", "obj_boss_phase": "0", "obj_boss_started": "0", "s3k_boss_camera_lock": "0", "player_x": 14100, "player_y": -1640, "s3k_timer_ticks": "0"},
+    "1481": {"obj_boss_started": "1", "s3k_boss_camera_lock": "1"},
+    "1699": {"mode": "play", "s3k_act": 1, "lives": 2, "deaths": 1, "rings": "0", "obj_boss_hp": "6", "player_x": 14100, "player_y": -1781, "grounded": "1", "s3k_timer_ticks": 220, "stage_ticks": 1685}
+  }
+}

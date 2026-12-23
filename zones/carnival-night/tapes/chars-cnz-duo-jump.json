@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "ticks": 240,
+  "inputs": [
+    {
+      "tick": 1,
+      "set": {
+        "s3k_character": 0
+      }
+    },
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "key": "right",
+      "from": 40,
+      "to": 50
+    },
+    {
+      "key": "z",
+      "from": 45,
+      "to": 47
+    }
+  ],
+  "expect": {
+    "44": {
+      "s3k_cpu_cnz_carry": "1",
+      "obj_boss_controlled": "1"
+    },
+    "45": {
+      "s3k_cpu_cnz_carry": "0",
+      "obj_boss_controlled": "0",
+      "vx": 2,
+      "vy": 3.5,
+      "rolling": "1",
+      "s3k_sidekick": "3"
+    },
+    "105": {
+      "s3k_sidekick": "1",
+      "s3k_cpu_routine": "6",
+      "grounded": "1"
+    },
+    "133": {
+      "mode": "play",
+      "s3k_character": 0
+    }
+  }
+}

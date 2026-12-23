@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "description": "start act 1 and teleport sonic beside the placed Obj_MGZTopPlatform i64 (row 117, (2952, 2756)); its solid side stops him at x 2917, he jumps onto it (state 2) and walks over its centre, mounting at tick 184 (mgz_top 117, topRide pose); holding right builds the rider's lean to 6, the top lifts off, climbs the 123 px wall at x 3008 at 1 px a tick and drifts up and right at 2 px a tick; z at 345 jumps off 137 px above the mount (rider y -2733 -> -2590), the top falls away (state 6) and sonic lands on the upper floor. End: mode play, deaths 0, sonic grounded at (3140.0, -2634.1), mgz_top 0 (re-pinned for the raised 6.875 jump) Re-pinned for the top's whole-pixel lean (R73): the jump-off at 345 is at y -2589.7 and sonic lands at x 3142.1.",
+  "ticks": 420,
+  "inputs": [
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 59, "set": {"player_x": 2880, "player_y": -2750, "vx": 0, "vy": 0, "grounded": 0}},
+    {"key": "right", "from": 79, "to": 127},
+    {"key": "z", "from": 119, "to": 135},
+    {"key": "right", "from": 165, "to": 329},
+    {"key": "z", "from": 345, "to": 351}
+  ],
+  "expect": {
+    "185": {"mgz_top": 117, "player_y": -2733},
+    "301": {"mgz_top": 117, "mgz_top_lean": 6},
+    "345": {"mgz_top": "0", "player_y": -2589.6611328125},
+    "419": {"mode": "play", "s3k_act": 1, "deaths": "0", "mgz_top": "0", "player_x": 3142.0816163556387, "player_y": -2634.0529680063, "grounded": "1", "stage_ticks": 405}
+  }
+}

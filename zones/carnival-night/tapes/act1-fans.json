@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "description": "act 1 from the title: walked into the vertical vacuum tube at (576, 2976) $30, which sucks sonic up from its mouth & holds him at 160 (sfx_Transporter) for $60 ticks, 8 px up a tick, letting go at 256 w/ y_vel -$800; the booster at (1600, 2976) X-flipped sets 16 px/tick from 80 px upstream (318) & pushes on past it; then over the hover fan at (5360, 2304) $80, which holds him bobbing in its airflow in the fan pose",
+  "ticks": 700,
+  "inputs": [
+    {
+      "key": "z",
+      "from": 13,
+      "to": 17
+    },
+    {
+      "tick": 140,
+      "set": {
+        "player_x": 556,
+        "player_y": -2997,
+        "previous_x": 556,
+        "previous_y": -2997,
+        "camera_x": 556,
+        "camera_y": -2997,
+        "camera_native_x": 556,
+        "camera_native_y": -3013,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "key": "right",
+      "from": 141,
+      "to": 150
+    },
+    {
+      "tick": 300,
+      "set": {
+        "player_x": 1500,
+        "player_y": -2997,
+        "previous_x": 1500,
+        "previous_y": -2997,
+        "camera_x": 1500,
+        "camera_y": -2997,
+        "camera_native_x": 1500,
+        "camera_native_y": -3013,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    },
+    {
+      "key": "right",
+      "from": 301,
+      "to": 320
+    },
+    {
+      "tick": 450,
+      "set": {
+        "player_x": 5376,
+        "player_y": -2230,
+        "previous_x": 5376,
+        "previous_y": -2230,
+        "camera_x": 5376,
+        "camera_y": -2230,
+        "camera_native_x": 5376,
+        "camera_native_y": -2246,
+        "vx": 0,
+        "vy": 0,
+        "ground_speed": 0,
+        "grounded": 0
+      }
+    }
+  ],
+  "expect": {
+    "160": {
+      "cnz_vacuum": 10,
+      "cnz_vacuum_timer": 96,
+      "obj_player_pose": "fan"
+    },
+    "255": {
+      "player_y": -2186.9375,
+      "cnz_vacuum_timer": 1
+    },
+    "256": {
+      "cnz_vacuum": "0",
+      "vy": "8"
+    },
+    "318": {
+      "vx": 16
+    },
+    "320": {
+      "player_x": 1552.36
+    },
+    "470": {
+      "obj_player_pose": "fan",
+      "player_y": -2244.0625
+    },
+    "699": {
+      "mode": "play",
+      "s3k_act": 1,
+      "deaths": "0",
+      "player_x": 5376,
+      "player_y": -2241.09375,
+      "obj_player_pose": "fan"
+    }
+  }
+}
