@@ -54,6 +54,8 @@ npm run verify:plan
 
 Public CI checks a proposed merge with the base branch's policy. For changes to the workflow, source list, asset indexes, license or dependency pins, the owner reviews the complete diff, then adds a line containing `Reviewed policy COMMIT` to the PR description. Replace `COMMIT` with the full head SHA. Editing the description triggers a new check. Review the staged files and Git history locally before pushing to a public remote.
 
+`MSIS3K required` passes only when both jobs succeed. Open `Source checks` for policy, documentation and Python failures. Open `Tooling checks` for toolkit setup, TypeScript, Node tests and missing-input diagnostics. A passing PR still needs separate local verification for any gameplay changes.
+
 ## Authorized local development
 
 This preview has no approved manifest. Both restore commands below deliberately refuse to run here, even if you supply credentials. The public path indexes list expected filenames, including logical media paths. Their private file digests and provenance stay outside Git. The project also needs the separately withheld modules. The [compact program inventory](tools/assets/quarantined.txt) lists the interpreted commands still under review. These files stay outside every asset bundle. The [extension inventory](tools/assets/dependencies.txt) lists the separately licensed dependencies.
