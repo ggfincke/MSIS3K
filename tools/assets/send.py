@@ -18,8 +18,9 @@ else:
 
 # the branch other checkouts restore from
 MAIN = 'origin/main'
-# names the one robot account hosted CI restores with. its address stays out of the public source
+# names the one google robot account hosted CI restores with. its address stays out of the public source
 READER = 'MSIS3_DRIVE_READER'
+ROBOT = '.gserviceaccount.com'
 
 
 def rclone(*args, absent=None):
@@ -40,9 +41,9 @@ def folder(target):
 
 
 def robot(entry):
-    expected, address = os.environ.get(READER, ''), entry.get('emailAddress') or ''
+    expected, address = os.environ.get(READER, '').lower(), (entry.get('emailAddress') or '').lower()
     kind = entry.get('type'), entry.get('role')
-    return kind == ('user', 'reader') and bool(expected) and address.lower() == expected.lower()
+    return kind == ('user', 'reader') and address.endswith(ROBOT) and address == expected
 
 
 def listing(target):
