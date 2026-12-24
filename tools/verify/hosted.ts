@@ -16,6 +16,8 @@ const USAGE = 'Use plan BASE_COMMIT [ZONES|all] [TIER], or gate ZONE|JOB --base 
 const SHARED = /^(engine\/|tools\/(assets|build|certify|core|gate|replay|verify)\/|\.github\/workflows\/gate\.yml$|(assets\.lock|package)\.json$|\.(nvmrc|python-version)$)/
 const ROUNDS = 10
 const DEADLINE_EXIT = 124
+// the queue stopped the round itself, mostly for low memory. the next one starts w/ a fresh browser
+const QUEUE_EXIT = 75
 
 type Tier = 'fast' | 'acceptance'
 type Job = {
@@ -28,6 +30,8 @@ type Job = {
   lanes: number[]
   // every comparison it owes, read from the zone files
   items?: string[]
+  // whether lane 8 certifies the new archives first
+  certifies: boolean
 }
 type Tally = {played: Set<string>, skipped: number}
 type Counts = Record<'planned' | 'executed' | 'reused' | 'skipped', number>
@@ -179,15 +183,45 @@ async function certifyNew(zone: string, out: string) {
   return passed
 }
 
-/** Run the gate until a round finishes. It passes only if that round compared all it owes & no round had a failure. */
+// what no later round has to repeat: a finished certification & each comparison w/ a saved result
+function saved(proof: string, lines: string[], before: Set<string>) {
+  const entries = join(proof,'entries'), names = new Set(before)
+  if (lines.some(line => /^L8 build & certify \S+ ok\b/.test(line))) names.add('certification')
+  const files = existsSync(entries) ? readdirSync(entries,{recursive:true,encoding:'utf8'}) : []
+  for (const file of files) if (file.endsWith('.receipt.json')) names.add(JSON.parse(readFileSync(join(entries,file),'utf8')).name)
+  return names
+}
+
+// the step a stopped round was in: a comparison leaves its try's folder at once & its result file only at the end
+function unfinished(dir: string) {
+  const files = existsSync(dir) ? readdirSync(dir) : []
+  return [...new Set(files.flatMap(file => /^(.+)\.json\.try\d+$/.exec(file)?.[1] ?? []))].filter(stem => !files.includes(stem+'.json'))
+}
+
+// names & counts only, since anyone can read this log
+function reportSaved(round: number, before: Set<string>, now: Set<string>, dir: string, certifies: boolean) {
+  const coverage = join(dir,'coverage.json'), certified = now.has('certification')
+  const counts = existsSync(coverage) ? Object.values(JSON.parse(readFileSync(coverage,'utf8')).lanes as Record<string,Counts>) : []
+  const owed = counts.reduce((sum,{planned, skipped}) => sum+planned-skipped,0), added = [...now].filter(name => !before.has(name))
+  const list = (names: string[]) => names.map(name => scrub(name.replaceAll('/',' '))).join(', ') || 'nothing'
+  console.log('  after round '+round+': '+(certified ? 'certified, ' : certifies ? 'not certified, ' : '')+(now.size-Number(certified))+(owed ? ' of '+owed : '')+' comparisons saved')
+  console.log('  new in round '+round+': '+list(added)+' | cut off: '+list(certifies && !certified ? ['certification'] : unfinished(dir)))
+  return added.length > 0
+}
+
+/**
+ * Run the gate until a round finishes. It passes only if that round compared all it owes & no round had a failure.
+ * A round cut off w/ nothing new saved ends the job, since the next one would only repeat it.
+ */
 function rounds(job: Job, out: string, tally: Tally) {
-  const seen = new Set<string>(), progress = join(out,'progress.json')
-  let failed = false
+  // its own folder, so another job's results don't count as this one's
+  const seen = new Set<string>(), progress = join(out,'progress.json'), proof = join(out,'proof',job.label)
+  let failed = false, done = new Set<string>()
   for (let round = 1; round <= ROUNDS; round++) {
     const label = job.label+'-'+round, log = join(out,label+'.log'), dir = join(out,'gate',label)
     if (job.items) writeFileSync(progress,JSON.stringify({remaining:job.items}))
     const status = run('gate '+job.id+' '+label,root,log,[...job.args,'--out',out,'--label',label],
-      {MSIS3_CHECKPOINT_DIR:join(out,'proof'),MSIS3_RESUME:round > 1 ? '1' : '0',MSIS3_KEEP_FAILURES:'1',
+      {MSIS3_CHECKPOINT_DIR:proof,MSIS3_RESUME:round > 1 ? '1' : '0',MSIS3_KEEP_FAILURES:'1',
         ...(job.items ? {MSIS3_PROGRESS:progress} : {})})
     const lines = linesOf(join(dir,'summary.txt')), failures = linesOf(join(dir,'failures.txt'))
     report([...lines,...failures],seen)
@@ -195,7 +229,12 @@ function rounds(job: Job, out: string, tally: Tally) {
     failed ||= failures.length > 0
     const verdict = lines.findLast(line => /^gate \S+: (PASS|FAIL|STOPPED)\b/.test(line)) ?? ''
     // a gate that stops itself at the limit exits 1 if anything failed by then
-    if (status === DEADLINE_EXIT || verdict.includes('stopped at deadline')) continue
+    if (status === DEADLINE_EXIT || status === QUEUE_EXIT || verdict.includes('stopped at deadline')) {
+      const now = saved(proof,lines,done), further = reportSaved(round,done,now,dir,job.certifies)
+      if (further) { done = now; continue }
+      console.log('Stopped: round '+round+' was cut off & saved nothing new, so another one would repeat it')
+      return false
+    }
     const left = leftOut(join(dir,'coverage.json'),job)
     for (const line of left) console.log('  '+scrub(line))
     if (!verdict) console.log('The gate gave no verdict: '+lastError(log))
@@ -234,14 +273,14 @@ async function gate(shard: Shard, base: string, out: string, tier: Tier, flags: 
   if (controls) for (const held of ALL) if (held !== zone) build('branch',root,out,held,'turbowarp')
   const args = ['tools/gate/gate.mjs','--pre',pre,'--zones',zone,...flags], tally: Tally = {played:new Set(),skipped:0}
   const required = lanes?.filter(lane => lane !== CERTIFY) ?? [1,3]
-  let passed = rounds({id,label:'round',lanes:required,items:tier === 'acceptance' ? itemsOf(shard) : undefined,
+  let passed = rounds({id,label:'round',lanes:required,certifies:!lanes || lanes.includes(CERTIFY),items:tier === 'acceptance' ? itemsOf(shard) : undefined,
     args:[...args,'--tier',tier,...(lanes ? ['--lanes',lanes.join(',')] : []),...(tapes ? ['--tapes',tapes.join(',')] : [])]},out,tally)
   // a frozen baseline has archives only, so it can't tell which recordings are new
   const before = pre === base ? now : recordings(base,zone)
   const changed = [...now.keys()].filter(name => now.get(name) !== before.get(name))
   // * the fast tier plays a zone's smoke recordings, which says nothing of another one the branch changed
   if (tier === 'fast' && zone !== 'multi' && changed.length) {
-    passed = rounds({id:id+' changed recordings',label:'changed',lanes:[1],
+    passed = rounds({id:id+' changed recordings',label:'changed',lanes:[1],certifies:false,
       args:[...args,'--tier','acceptance','--lanes','1','--tapes',changed.join(',')]},out,tally) && passed
   }
   for (const name of before.keys()) if (!now.has(name)) console.log('Removed recording: '+scrub(name))

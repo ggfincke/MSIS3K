@@ -54,6 +54,9 @@ export function parseObserveArgv (argv) {
   return args
 }
 
+// a fast desktop needs 80 s to load the campaign & a hosted runner is up to 2.5 times slower
+const LOAD_LIMIT_SECONDS = 600
+
 // machine-wide slot lockfile semaphore (OBSERVE_SLOTS, default 3)
 function createSlotManager () {
   const uid = process.getuid?.()
@@ -393,13 +396,13 @@ export async function createObserveEngine ({persistent = false, maxWarmPages = 2
       }))
       failed.catch(() => {})
       await whileConnected(() => page.goto(origin + '?game=a-' + side.subject.sha256.slice(0, 16)))
-      // * treat a 180s load timeout as a retryable machine accident (OBSERVE_CRASH_EXIT), never a silent non-retried exit 2
+      // * treat a load timeout as a retryable machine accident (OBSERVE_CRASH_EXIT), never a silent non-retried exit 2
       try {
-        await whileConnected(() => Promise.race([page.waitForFunction(() => window.msis3Observer?.ready, null, {timeout: 180000}), failed]))
+        await whileConnected(() => Promise.race([page.waitForFunction(() => window.msis3Observer?.ready, null, {timeout: LOAD_LIMIT_SECONDS * 1000}), failed]))
       } catch (error) {
         slot.failed = true
         if (error?.name === 'TimeoutError' || /Timeout \d+ms exceeded/.test(String(error?.message ?? ''))) {
-          lose(new Error('Observer page ' + slot.sideName + ' load timed out after 180 s'), {crashClass: 'timeout', side: slot.sideName, phase: 'load'})
+          lose(new Error('Observer page ' + slot.sideName + ' load timed out after ' + LOAD_LIMIT_SECONDS + ' s'), {crashClass: 'timeout', side: slot.sideName, phase: 'load'})
           throw lostError
         }
         throw error
