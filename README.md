@@ -63,7 +63,7 @@ Public CI checks a proposed merge with the base branch's policy. For changes to 
 
 ## Authorized local development
 
-[assets.lock.json](assets.lock.json) pins the approved runtime release. Both restore commands below need the owner's private asset library, which is not shared. The public path indexes list expected filenames, including logical media paths. Their private file digests and provenance stay outside Git. The compact campaign's data and the preparation tools' copied values have their own indexes, but the pinned release does not contain them yet. The [extension inventory](tools/assets/dependencies.txt) lists the seven TurboWarp extension files that are supplied separately.
+[assets.lock.json](assets.lock.json) pins the approved asset release. Both restore commands below need the owner's private asset library, which is not shared. The public path indexes list expected filenames, including logical media paths. Their private file digests and provenance stay outside Git. The compact campaign's data and the preparation tools' copied values have their own indexes and bundles. The [extension inventory](tools/assets/dependencies.txt) lists the seven TurboWarp extension files that are supplied separately.
 
 On a compatible checkout with a pinned release, select one source. The directory should contain `versions/` and `blobs/`. For Drive, configure rclone locally and point it at the assets folder. Keep the configuration outside the checkout.
 
@@ -73,9 +73,9 @@ npm run assets:restore -- --zone hydrocity --remote NAME:PATH
 npm run assets:verify -- --zone hydrocity
 ```
 
-Omit both source flags to restore from a verified local cache with `MSIS3_ASSETS` unset. The default selection and `--zone multi` cover the nine runtime groups. Each standalone zone needs shared, character and audio data plus its own zone bundle. `--zone compact` and `--zone regeneration` stay unavailable until a release that contains them is pinned. Use a fresh directory to switch versions. An existing file with different bytes blocks installation. Preserve your changes before retrying. Compilation never fetches inputs. Install the seven separately pinned TurboWarp dependency files from a verified local directory with `uv run --no-project python tools/assets/extensions.py install --from DIRECTORY`.
+Omit both source flags to restore from a verified local cache with `MSIS3_ASSETS` unset. The default selection and `--zone multi` cover the nine runtime groups. Each standalone zone needs shared, character and audio data plus its own zone bundle. `--zone compact` adds the compact campaign to those nine, and `--zone regeneration` restores only the values the preparation tools read. Use a fresh directory to switch versions. An existing file with different bytes blocks installation. Preserve your changes before retrying. Compilation never fetches inputs. Install the seven separately pinned TurboWarp dependency files from a verified local directory with `uv run --no-project python tools/assets/extensions.py install --from DIRECTORY`.
 
-Only run private checks on reviewed, fully restored source. Never run outside PR code with private inputs. The full `npm run test:private` suite needs the compact records, so it stays unavailable until then. It also depends on local Hydrocity and IceCap certifications. The public default stays asset-free.
+Only run private checks on reviewed, fully restored source. Never run outside PR code with private inputs. The full `npm run test:private` suite also needs the compact records. It also depends on local Hydrocity and IceCap certifications. The public default stays asset-free.
 
 Local verification shares one Linux systemd allocation. A direct `npm run build:multi` defaults to fifteen minutes. A nested job keeps the earlier deadline. The ten-minute focused budget and the thirty-minute maximum for explicit batches include queue time. Use `npm run verify:status` to inspect the queue and `npm run verify:cancel -- PID` to cancel your job. A timeout leaves the batch incomplete. Resume it explicitly by repeating the same command with `--resume`. Completed steps are rechecked before reuse.
 

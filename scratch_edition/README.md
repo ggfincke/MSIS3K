@@ -2,7 +2,7 @@
 
 ## Build from source
 
-The build reads private records and media under `scratch_edition/records/` and `scratch_edition/media/`, which this repository does not include. The pinned asset release does not contain them yet. Set up the pinned toolkit, Node and uv as the [root README](../README.md#prerequisites) describes, then run the following from the project root with `SA3_TOOLKIT` set. Choose an unused output name. Both the archive and its JSON receipt are created locally.
+The build reads private records and media under `scratch_edition/records/` and `scratch_edition/media/`, which this repository does not include. With access to the private library, `npm run assets:restore -- --zone compact` installs them. Set up the pinned toolkit, Node and uv as the [root README](../README.md#prerequisites) describes, then run the following from the project root with `SA3_TOOLKIT` set. Choose an unused output name. Both the archive and its JSON receipt are created locally.
 
 ```sh
 uv run --locked --project "$SA3_TOOLKIT" python -B -m scratch_edition.verification output/compact.sb3
