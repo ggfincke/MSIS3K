@@ -12,12 +12,10 @@ const USAGE = 'Use plan BASE_COMMIT [ZONES], or gate ZONE --base CHECKOUT --out 
 const ALL = ['angel-island','carnival-night','hydrocity','icecap','launch-base','marble-garden','multi']
 // every zone's archive depends on these. docs, the web player & the compact campaign don't reach one
 const SHARED = /^(engine\/|tools\/(assets|build|certify|core|gate|replay|verify)\/|\.github\/workflows\/gate\.yml$|(assets\.lock|package)\.json$|\.(nvmrc|python-version)$)/
-// an icecap certification needs a real gpu, so its lane 8 stays on furnace
-const ICECAP_LANES = {fast:'1,3,9',acceptance:'1,3,5,9'}
 const ROUNDS = 10
 const DEADLINE_EXIT = 124
 
-type Tier = keyof typeof ICECAP_LANES
+type Tier = 'fast' | 'acceptance'
 
 function plan(base: string) {
   const git = spawnSync('git',['diff','--name-only','--no-renames',base+'...HEAD'],{cwd:root,encoding:'utf8'})
@@ -94,7 +92,6 @@ async function gate(zone: string, base: string, out: string, tier: Tier) {
   // the campaign's held recordings compare with each zone's own archive of this same build
   if (zone === 'multi' && tier !== 'fast') for (const held of ALL) if (held !== zone) build('branch',root,out,held,'turbowarp')
   const args = ['tools/gate/gate.mjs','--pre',pre,'--out',out,'--zones',zone,'--tier',tier]
-  if (zone === 'icecap') args.push('--lanes',ICECAP_LANES[tier])
   for (let round = 1; round <= ROUNDS; round++) {
     const label = 'round-'+round
     const status = run('gate '+zone+' '+label,root,join(out,label+'.log'),[...args,'--label',label],

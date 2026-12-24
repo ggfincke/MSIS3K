@@ -321,7 +321,7 @@ Each job checks out the branch and its base side by side and restores both from 
 node tools/verify/hosted.ts gate icecap --base CHECKOUT --out DIR --tier fast
 ```
 
-IceCap's lane 8 needs a real GPU, so its certification stays local. So do freezing a baseline, `verify:release` and the compact campaign.
+Freezing a baseline, `verify:release` and the compact campaign stay local.
 
 ## Tests
 

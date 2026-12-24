@@ -53,8 +53,7 @@ if (!preview || values.inspect) {
   limitBudget(minutes*60)
   process.env.MSIS3_BATCH_ID = batch
   process.env.MSIS3_PROGRESS = join(out,'batches',batch,'progress.json')
-  admit(!preview && ((!focused && zones.includes('icecap')) ||
-    (!values.prepare && !values.freeze && process.env.OBSERVE_GL_BACKEND === 'gl-egl')))
+  admit(!preview && !values.prepare && !values.freeze && process.env.OBSERVE_GL_BACKEND === 'gl-egl')
 }
 const work = values.repairs ? repairMatrix() : matrix(zones, !!values.soak, focused?names:undefined)
 const {plan} = work
