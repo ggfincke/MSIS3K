@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "a quit during the second Knuckles cutscene must not leave its forced input set (runtime audit R7): act2-knuckles-b's preset and walk right into the cutscene, whose forced walk left holds cnz_story_input -1 (519); a pause at 541, QUIT at 551 and START at 571 into act 1. The story's reset runs at every stage start, so act 1 starts w/ cnz_story_input and input_axis 0 (577) and sonic stands at the act's start (x 150.7); before the fix the forced input survived and walked him left by itself to the map's edge (x 11). End: mode play, act 1, no forced input, deaths 0",
+  "description": "a quit during the second Knuckles cutscene must not leave its forced input set: act2-knuckles-b's preset and walk right into the cutscene, whose forced walk left holds cnz_story_input -1 (519); a pause at 541, QUIT at 551 and START at 571 into act 1. The story's reset runs at every stage start, so act 1 starts w/ cnz_story_input and input_axis 0 (577) and sonic stands at the act's start (x 150.7); before the fix the forced input survived and walked him left by itself to the map's edge (x 11). End: mode play, act 1, no forced input, deaths 0",
   "ticks": 899,
   "inputs": [
     {"tick": 1, "set": {"s3k_act_request": 2}},

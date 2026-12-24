@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "Sonic-alone neutral carry lands125/releases126, then the existing opening keys traverse the fan and all three chained poles:127 at814,135 at834,141 at849, entering cage175 by899. New opening phase avoids the former spike hit, retaining seven rings. Exact positions from reviewed290911dfe6db trace; no physics/timing threshold changed. The previous incompatible ceiling/pole and pre-intro pins remain in retained raw evidence.",
+  "description": "Sonic-alone neutral carry lands at 125 and releases at 126, then the opening keys traverse the fan and all three chained poles (127 at 814, 135 at 834, 141 at 849), entering cage 175 by 899. The opening avoids the former spike hit, so he keeps seven rings. Positions are checked exactly.",
   "ticks": 900,
   "inputs": [
     {

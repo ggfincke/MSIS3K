@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "act 2 by request, then a teleport left of star post 372 ($2220, $228) after the flood (line and target $350, lights dark, the drain armed) and a walk into it (154: the post saves the line, s3k_saved_water -848); at 300 a drop below the act's bottom kills Sonic, and the respawn at 431 (P45 Q6a: the rom reloads the level, no capture exists) brings him back at the post with the line at the saved -848, the target -2704 (StartingWaterHeights' $A90), the lights lit, line 2 back, the drain disarmed and both cutscenes idle; the line drains 1 px a tick",
+  "description": "act 2 by request, then a teleport left of star post 372 ($2220, $228) after the flood (line and target $350, lights dark, the drain armed) and a walk into it (154: the post saves the line, s3k_saved_water -848); at 300 a drop below the act's bottom kills Sonic, and the respawn at 431 (the original game reloads the level here) brings him back at the post with the line at the saved -848, the target -2704 (StartingWaterHeights' $A90), the lights lit, line 2 back, the drain disarmed and both cutscenes idle; the line drains 1 px a tick",
   "ticks": 900,
   "inputs": [
     {

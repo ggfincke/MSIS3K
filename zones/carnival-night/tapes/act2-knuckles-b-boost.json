@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "act2-knuckles-b's approach arriving boosting (boost_active, the boost key held from 130): the lock at T0 (140) ends the boost (s3air F5: Ctrl_1_locked clears the actions, boost_active 0), the forced walk still stops Sonic at $4760 and the press, layout write and tubes come on the same ticks as act2-knuckles-b",
+  "description": "act2-knuckles-b's approach arriving boosting (boost_active, the boost key held from 130): the lock at 140 ends the boost (s3air: Ctrl_1_locked clears the actions, boost_active 0), the forced walk still stops Sonic at $4760 and the press, layout write and tubes come on the same ticks as act2-knuckles-b",
   "ticks": 700,
   "inputs": [
     {

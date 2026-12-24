@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "S&T MGZ2 boss/capsule route reused from act2-boss. After the real clear, seed an exact run at 3427, confirm NEXT ZONE at 3433, preserve lives6/score63347/emerald-mask3/next-life100000 into CNZ1, reset rings/timer/per-zone emerald/control, and regain rightward control after its opening. The clear/capsule and entry/control assertions cover the real S&T boss route and handoff. Every input and expect from the phase 2 let go (1215) on sits 12 ticks later than before the bosses' routines ran the routine their tick began in (runtime audit R66), as marble garden's own act2-boss does.",
+  "description": "S&T MGZ2 boss/capsule route reused from act2-boss. After the real clear, seed an exact run at 3427, confirm NEXT ZONE at 3433, preserve lives6/score63347/emerald-mask3/next-life100000 into CNZ1, reset rings/timer/per-zone emerald/control, and regain rightward control after its opening. The clear/capsule and entry/control assertions cover the real S&T boss route and handoff. Every input and expect from the phase 2 let go (1215) on sits 12 ticks later than before the bosses' routines ran the routine their tick began in, as marble garden's own act2-boss does.",
   "ticks": 3677,
   "inputs": [
     {

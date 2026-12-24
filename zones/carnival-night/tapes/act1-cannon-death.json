@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "a death while a cannon holds sonic must free the cannon (runtime audit R6): act1-cannon's catch on cannon 333 (set above it at 141, caught by 161) w/ star post 295 as the checkpoint, TIME OVER forced at 261 while the barrel holds him (death 1), z at 451 past the panel and the respawn (cnz_cannon 0). The cannon's respawn tail puts every cannon not at rest back to rest, so the same drop at 561 is caught again (cnz_cannon 333 by 583), where before the fix that cannon kept sweeping, not solid and impossible to enter. End: mode play, deaths 1, held by cannon 333",
+  "description": "a death while a cannon holds sonic must free the cannon: act1-cannon's catch on cannon 333 (set above it at 141, caught by 161) w/ star post 295 as the checkpoint, TIME OVER forced at 261 while the barrel holds him (death 1), z at 451 past the panel and the respawn (cnz_cannon 0). The cannon's respawn tail puts every cannon not at rest back to rest, so the same drop at 561 is caught again (cnz_cannon 333 by 583), where before the fix that cannon kept sweeping, not solid and impossible to enter. End: mode play, deaths 1, held by cannon 333",
   "ticks": 759,
   "inputs": [
     {"key": "z", "from": 13, "to": 17},

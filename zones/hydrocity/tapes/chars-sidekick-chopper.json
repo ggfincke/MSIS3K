@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "a Mega Chopper keeps the player it bit (runtime audit R3): sonic & tails; at 61 sonic (10 rings) is dropped at (3960, -1788), 120 px right of & 100 px above mega chopper row 83's home (3840, -1888), and the sidekick record is put on the chopper, uncurled, so it bites tails in his own pass. The lower belt rail (row 81) carries sonic right, uncurled, so nothing he does can attack or shake a chopper, and the rings are set to 0 at 119. The drain tick at 121 finds no rings and kills the player it rides: tails (s3k_sidekick 1 -> 2, he flies back in), while sonic's deaths stay 0; before the fix the chopper that bit tails attached to sonic and the drain killed him at 121. End: mode play, deaths 0, lives 3",
+  "description": "a Mega Chopper keeps the player it bit: sonic & tails; at 61 sonic (10 rings) is dropped at (3960, -1788), 120 px right of & 100 px above mega chopper row 83's home (3840, -1888), and the sidekick record is put on the chopper, uncurled, so it bites tails in his own pass. The lower belt rail (row 81) carries sonic right, uncurled, so nothing he does can attack or shake a chopper, and the rings are set to 0 at 119. The drain tick at 121 finds no rings and kills the player it rides: tails (s3k_sidekick 1 -> 2, he flies back in), while sonic's deaths stay 0; before the fix the chopper that bit tails attached to sonic and the drain killed him at 121. End: mode play, deaths 0, lives 3",
   "ticks": 199,
   "inputs": [
     {"tick": 1, "set": {"s3k_character": 0}},
