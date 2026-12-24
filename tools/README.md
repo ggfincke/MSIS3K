@@ -270,7 +270,7 @@ The private inputs come in numbered releases that never change, and [assets.lock
 6. Pin it with `npm run assets:release -- pin --store DIR --version vN`. Commit the lock and `tools/assets/paths` together, then open the pull request. It changes the asset policy files, so its description needs the `Reviewed policy COMMIT` line.
 7. After the merge, pull `main` and run `npm run assets:send -- prune NAME:PATH --store DIR --version vN` to list the files only older releases used. Run it again with `--approve PLAN` to move them to Drive's trash. A checkout that still pins an older release can't download it after that.
 
-Pack reuses the bundle of every unchanged group. If the store doesn't have one, pack says it expects it on the remote, and sending stops if it isn't there. To make a store complete, copy `cache/assets/*.tar.zst` into `DIR/blobs` before packing. Sending only lists, creates and reads back. It stops if a file there differs, appears twice, belongs to no known release or is shared with anyone but the owner. These tools print private file names and hashes, so don't paste their output into a public place.
+Pack reuses the bundle of every unchanged group. If the store doesn't have one, pack says it expects it on the remote, and sending stops if it isn't there. To make a store complete, copy `cache/assets/*.tar.zst` into `DIR/blobs` before packing. Sending only lists, creates and reads back. It stops if a file there differs, appears twice, belongs to no known release or is shared with anyone but the owner and the one read-only service account that hosted CI uses. These tools print private file names and hashes, so don't paste their output into a public place.
 
 ## Branches and worktrees
 
@@ -310,6 +310,18 @@ A combined comparison can excuse differences only inside bounded windows. Use `c
 **Rename maps.** `node tools/replay/rename-map.mjs --archives DIR --source REV --rules FILE --out FILE` writes a rename map (`{variables, lists, targets, broadcasts, procedures}`, old name to new) from every `.sb3` in DIR, the engine and zone modules at the source revision REV (their `.py` authoring files, or `.mjs` ones in older revisions) and a rules file holding the rename grammar, and prints the counts per class and every name its provenance rule could not place.
 
 **Reach.** `node tools/replay/reach-check.mjs --zone NAME --traces DIR [--cell 32]` reads the new archive's trace (`traces[0]`) of every matching `<zone>-*.json` and `multi-*.json` observe output in DIR (`version: 3` only), requires every matching file to carry a complete trace reaching the tape end with finite camera and water scalars on active ticks, and exits 1 when any trace is missing or incomplete, any drawn cell picks a pruned slot, or no active viewport cells were examined; its `--zone` defaults to hydrocity, it reads the water table and each act's chunk layout through `uv run --locked --project "$SA3_TOOLKIT" python engine/compose.py --water ZONE` (the entry's `water` and `collision_data(act)`), and it takes the camera snap from the engine (`BLEND_SNAP`, `engine/game.py`, through `tools/core/engine.mjs`) and the arena fill chunks from the act's water table (`fill`).
+
+### The hosted gate
+
+`.github/workflows/gate.yml` runs the gate on GitHub's machines, one job per zone, for the owner's own pull requests and by hand from the Actions page. Pull requests get the fast tier. A run by hand takes any base commit, tier and list of zones. `tools/verify/hosted.ts plan` picks the zones: a change to the engine, the build, replay or gate tools or the asset lock runs all seven, a change inside one zone runs that zone and the campaign, and a change to documentation runs none.
+
+Each job checks out the branch and its base side by side and restores both from Drive with a service account that can only read the two asset folders. The repository secret `MSIS3_DRIVE_KEY` holds its key, and only the restore step sees it. The job then builds both sides and gates one against the other. Anyone can read the log, so `tools/verify/hosted.ts` prints only check names, verdicts and the first difference's tick and name. Everything else, including the full summary, goes away with the machine. To look into a failure, run the same comparison locally:
+
+```sh
+node tools/verify/hosted.ts gate icecap --base CHECKOUT --out DIR --tier fast
+```
+
+IceCap's lane 8 needs a real GPU, so its certification stays local. So do freezing a baseline, `verify:release` and the compact campaign.
 
 ## Tests
 

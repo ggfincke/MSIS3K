@@ -1,0 +1,132 @@
+# .github/workflows/gate.yml
+# build & gate the zones a change reaches, with the private assets, on the owner's own branches only
+name: MSIS3K gate
+
+# * anyone can read this repository's logs, artifacts & caches. jobs here upload & cache nothing, and
+# tools/verify/hosted.ts prints only check names, ticks & verdicts
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Commit to compare with
+        required: true
+        default: main~1
+      tier:
+        description: How much to replay
+        type: choice
+        options: [fast, acceptance]
+        default: acceptance
+      zones:
+        description: Zones separated by commas, or blank for what changed
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    name: Pick zones
+    if: >-
+      github.repository == 'ggfincke/MSIS3K' && github.actor == github.repository_owner &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'pull_request' &&
+        github.event.pull_request.user.login == github.repository_owner &&
+        github.event.pull_request.head.repo.id == github.event.repository.id))
+    runs-on: ubuntu-24.04
+    outputs:
+      zones: ${{ steps.pick.outputs.zones }}
+      base: ${{ steps.pick.outputs.base }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Pick zones
+        id: pick
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
+          ZONES: ${{ inputs.zones }}
+        run: |
+          set -euo pipefail
+          base="$(git rev-parse --verify "$BASE^{commit}")"
+          zones="$(node tools/verify/hosted.ts plan "$base" "$ZONES")"
+          echo "$zones"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "zones=$zones" >> "$GITHUB_OUTPUT"
+
+  gate:
+    name: Gate ${{ matrix.zone }}
+    needs: plan
+    if: needs.plan.outputs.zones != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        zone: ${{ fromJSON(needs.plan.outputs.zones) }}
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: branch
+
+      - name: Checkout base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.base }}
+          persist-credentials: false
+          path: base
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: branch/.nvmrc
+          package-manager-cache: false
+
+      - name: Setup Python and uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+          version: '0.14.0'
+          python-version: '3.14'
+
+      - name: Prepare the machine
+        run: branch/tools/verify/hosted-setup.sh
+
+      # the account can only read the two asset folders shared with it, & only this step sees its key
+      - name: Restore private assets
+        env:
+          RCLONE_CONFIG: /dev/null
+          RCLONE_CONFIG_ASSETS_TYPE: drive
+          RCLONE_CONFIG_ASSETS_SCOPE: drive.readonly
+          RCLONE_CONFIG_ASSETS_SHARED_WITH_ME: 'true'
+          RCLONE_CONFIG_ASSETS_SERVICE_ACCOUNT_CREDENTIALS: ${{ secrets.MSIS3_DRIVE_KEY }}
+        run: branch/tools/verify/hosted-restore.sh branch base
+
+      - name: Gate ${{ matrix.zone }}
+        working-directory: branch
+        env:
+          ZONE: ${{ matrix.zone }}
+          TIER: ${{ inputs.tier || 'fast' }}
+        run: node tools/verify/hosted.ts gate "$ZONE" --base ../base --out "$RUNNER_TEMP/gate" --tier "$TIER"

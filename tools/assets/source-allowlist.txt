@@ -1,3 +1,4 @@
+.github/workflows/gate.yml
 .github/workflows/public.yml
 .gitignore
 .nvmrc
@@ -286,6 +287,9 @@ tools/verify/cases.ts
 tools/verify/check-preview.ts
 tools/verify/coordinator.py
 tools/verify/entry.ts
+tools/verify/hosted-restore.sh
+tools/verify/hosted-setup.sh
+tools/verify/hosted.ts
 tools/verify/local.ts
 tools/verify/plan.test.ts
 tools/verify/plan.ts

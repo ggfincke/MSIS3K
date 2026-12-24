@@ -17,6 +17,8 @@ else:
 
 # the branch other checkouts restore from
 MAIN = 'origin/main'
+# hosted CI restores through one google robot account that can only view the folder
+ROBOT = '.gserviceaccount.com'
 
 
 def rclone(*args, absent=None):
@@ -36,6 +38,11 @@ def folder(target):
     return target.rstrip('/')
 
 
+def robot(entry):
+    kind = entry.get('type'), entry.get('role')
+    return kind == ('user', 'reader') and entry.get('emailAddress', '').endswith(ROBOT)
+
+
 def listing(target):
     """Read name, size and SHA-256 of every file in the folder, refusing twins and files others can open."""
     text = rclone('lsjson', '-R', '--files-only', '--hash', '--hash-type', 'sha256', '--metadata',
@@ -49,7 +56,8 @@ def listing(target):
         access = json.loads((row.get('Metadata') or {}).get('permissions', '[]'))
         if not access and not target.startswith('/'):
             raise ValueError('No access list for ' + name)
-        if any(entry.get('role') != 'owner' for entry in access):
+        others = [entry for entry in access if entry.get('role') != 'owner']
+        if len(others) > 1 or not all(robot(entry) for entry in others):
             raise ValueError('A remote file is shared: ' + name)
         found[name] = [row['Size'], (row.get('Hashes') or {}).get('sha256')]
     return found
