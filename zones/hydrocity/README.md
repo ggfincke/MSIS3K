@@ -6,10 +6,10 @@
 | --- | --- |
 | Follow the zone setup | [Build entry](index.py) · [Zone settings](manifest.json) · [Game loop](game.py) |
 | Act 1 | [Big Shaker](bosses/big_shaker.py) · [Act transition](game.py) · [Replay](tapes/act1-boss.json) |
-| Act 2 | [Knuckles cutscene](objects/registry.py) · [Screw Mobile and exit](bosses/screw_mobile.py) · [Replay](tapes/act2-boss.json) |
+| Act 2 | [Knuckles cutscene](game.py) · [Screw Mobile and exit](bosses/screw_mobile.py) · [Replay](tapes/act2-boss.json) |
 | Edit objects | [Object registry](objects/registry.py) · [Object families](objects/) · [Machinery](objects/machinery.py) |
 | Edit the level | [Terrain](world/world.py) · [Presentation](world/presentation.py) · [Sound](world/audio.py) · [Media preparation](intake/) |
-| Read the design notes | [Notes](docs/NOTES.md) |
+| Read the design notes | [Notes](docs/NOTES.md) · [Objects](docs/OBJECTS.md) · [Physics](docs/PHYSICS.md) · [Polish assets](docs/POLISH-ASSETS.md) |
 
 Each [replay](tapes/) records inputs and expected results. [The gate](tapes/gate.json) selects which ones to compare across builds. Run these from the project root on a checkout with the [private inputs](../../README.md#authorized-local-development) restored.
 
@@ -89,7 +89,7 @@ The terrain ships as 32 px cells. The intake cuts each chunk pass, the low or hi
 
 ## Water presentation
 
-The water edge uses original Sonic 3 Wave Splash animation at the actual water height, tiled behind the terrain so walls conceal it. As in Sonic 3, the first area's water is physics-only: no surface, tint or wet art is drawn until the native camera's left edge passes X 2,304. Below the drawn line Sonic shows his `hcz-wet-*` twins, each Advance colour shifted by its nearest `Pal_SonicTails` colour's change in line 0 of `Act 1 Water.bin` (Act 2's is the same; [engine/README.md](../../engine/README.md#player-and-water-presentation)), the whole sprite at once once his body centre is under it. The screen therefore no longer flips colour when the intro tunnel lowers the level, and no splash is drawn at the old line. Water running hands control back to terrain when its support boundary rises above the surface, preserving the ramp's tangent velocity. This prevents fast approaches to a quarterpipe at the resting line from repeatedly snapping back to the waterline. An invisible block overlapping another quarterpipe yields its duplicate side response only while valid current-plane tile support owns that same steep face. The curve keeps its tangent speed; separate walls, airborne side collisions, floors and ceilings still block normally. The additional source intake, hashes, frame pivots and transformations are in the private `polish-assets.json`. `uv run zones/hydrocity/intake/prepare-polish-assets.py` regenerates this separate intake from private sources.
+The water edge uses original Sonic 3 Wave Splash animation at the actual water height, tiled behind the terrain so walls conceal it. As in Sonic 3, the first area's water is physics-only: no surface, tint or wet art is drawn until the native camera's left edge passes X 2,304. Below the drawn line Sonic shows his `hcz-wet-*` twins, each Advance colour shifted by its nearest `Pal_SonicTails` colour's change in line 0 of `Act 1 Water.bin` (Act 2's is the same; [engine/README.md](../../engine/README.md#player-and-water-presentation)), the whole sprite at once once his body centre is under it. The screen therefore no longer flips colour when the intro tunnel lowers the level, and no splash is drawn at the old line. Water running hands control back to terrain when its support boundary rises above the surface, preserving the ramp's tangent velocity. This prevents fast approaches to a quarterpipe at the resting line from repeatedly snapping back to the waterline. An invisible block overlapping another quarterpipe yields its duplicate side response only while valid current-plane tile support owns that same steep face. The curve keeps its tangent speed; separate walls, airborne side collisions, floors and ceilings still block normally. The additional source intake, hashes, frame pivots and transformations are in the private `polish-assets.json`. [Polish assets](docs/POLISH-ASSETS.md) explains the choices. `uv run zones/hydrocity/intake/prepare-polish-assets.py` regenerates this separate intake from private sources.
 
 ## Draw policy
 

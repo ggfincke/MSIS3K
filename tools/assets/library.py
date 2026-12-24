@@ -3,6 +3,7 @@
 
 import argparse
 import errno
+import functools
 import hashlib
 import json
 import os
@@ -13,6 +14,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import zlib
 
 try:
     from compression import zstd as _zstd
@@ -28,6 +30,9 @@ else:
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / 'cache' / 'assets'
+# set to 1, a build's check accepts inputs the owner changed since the pinned release: README.md#local-asset-edits
+LOCAL_EDITS = 'MSIS3_LOCAL_EDITS'
+EDITED = frozenset({'edited', 'removed'})
 
 
 class UnavailableError(ValueError):
@@ -329,9 +334,13 @@ def _link_no_overwrite(staged, target, name, expected_size, expected_sha):
         raise ValueError('Existing file differs, left untouched: ' + name) from None
 
 
-def install(stage, records):
+def _released_before(path, name, previous):
+    return name in previous and any(_matches_verified(path, *record) for record in previous[name][1])
+
+
+def install(stage, records, previous=None, begin=None):
     root = _root_dir()
-    pending = []
+    pending, outdated, edited = [], [], []
     for name, (expected_size, expected_sha) in records.items():
         target = _safe_target(root, name)
         _check_parent_chain(root, name)
@@ -341,8 +350,16 @@ def install(stage, records):
             continue
         if stat.S_ISLNK(info.st_mode):
             raise ValueError('Link in path: ' + name)
-        if not stat.S_ISREG(info.st_mode) or not _matches_verified(target, expected_size, expected_sha):
-            raise ValueError('Existing file differs, left untouched: ' + name)
+        if _matches_verified(target, expected_size, expected_sha):
+            continue
+        # an unedited file of another release holds nothing of the owner's, so an update may replace it
+        (outdated if _released_before(target, name, previous or {}) else edited).append((name, target))
+    if edited:
+        names = ', '.join(name for name, _ in edited[:5]) + (', ...' if len(edited) > 5 else '')
+        raise ValueError(f'Existing file differs, left untouched ({len(edited)}): {names}. Set your edits aside and restore '
+                         'again. If you made none, run verify at the commit you restored last')
+    if begin:
+        begin([row[0] for row in (*pending, *outdated)])
     # links fail on conflicts instead of clobbering new files, and a stopped install is resumable
     for name, expected_size, expected_sha, target in pending:
         staged = _safe_target(stage, name)
@@ -352,6 +369,42 @@ def install(stage, records):
         _mkdir_safe(root, name)
         _safe_target(root, name)
         _link_no_overwrite(staged, target, name, expected_size, expected_sha)
+    for name, target in outdated:
+        # hashing the rest took a while, so look again before letting go of this one
+        if not _released_before(target, name, previous):
+            raise ValueError('File changed during the restore, left untouched: ' + name)
+        os.replace(_safe_target(stage, name), target)
+    return len(outdated)
+
+
+def retire(doc, keys, previous, begin):
+    # files an earlier release had & this one dropped would still be found by a folder scan. edited ones stay
+    current = {name for group in doc['entries'].values() for name in group}
+    dropped = sorted(name for name in previous.keys() - current if previous[name][0] in keys)
+    present = [name for name in dropped if _lstat_or_none(_safe_target(ROOT, name)) is not None]
+    begin([name for name in present if _released_before(ROOT / name, name, previous)])
+    kept = []
+    for name in present:
+        if _released_before(ROOT / name, name, previous):
+            (ROOT / name).unlink()
+        else:
+            kept.append(name)
+    return kept, [name for name in dropped if name not in kept], len(present) - len(kept)
+
+
+def earlier_releases(pinned):
+    # the group & records of each path that still belongs to another release here, see _claim. other bytes are an edit
+    records = {}
+    for receipt in sorted(CACHE.glob('*.installed.json')):
+        digest = receipt.name.removesuffix('.installed.json')
+        path = CACHE / (digest + '.json')
+        if digest == pinned or not path.is_file() or not _verify_cached_entry(path, None, digest):
+            continue
+        owned = _read_receipt(CACHE, receipt.name) or {}
+        for key, group in catalog.read(path)['entries'].items():
+            for name in group.keys() & owned.keys():
+                records.setdefault(catalog.relative(name), (key, []))[1].append(group[name])
+    return records
 
 
 def _count_missing_dirs(root, name, stage_dirs, missing_target_dirs):
@@ -405,7 +458,7 @@ def _check_capacity(cache, root, doc, keys):
     _require_statvfs(root_stat, stage_bytes, root_inodes, 'stage selected bundles')
 
 
-def restore(doc, keys, source=None, remote=None):
+def restore(doc, keys, source=None, remote=None, previous=None, begin=None):
     root = _root_dir()
     cache = local_cache()
     seen_paths = set()
@@ -427,7 +480,7 @@ def restore(doc, keys, source=None, remote=None):
             path = fetch('blobs/' + digest + '.tar.zst', digest, bundle['size'], source, remote)
             extract(path, stage, group)
             records.update(group)
-        install(stage, records)
+        return install(stage, records, previous, begin)
 
 
 def fingerprint(path):
@@ -490,6 +543,32 @@ def inspect(indexes, doc, previous=None):
     return issues, verified
 
 
+def accept_edits(issues, settled):
+    """Relabel the owner's own changes, which a local build may use.
+
+    Only a file that matched the pinned release here before can be an edit of it. A partial restore or another
+    release's file still fails.
+    """
+    dir_cache = {}
+    for errors in issues.values():
+        for name, why in errors.items():
+            path = ROOT / name
+            if name not in settled:
+                continue
+            if why == 'missing':
+                errors[name] = 'removed'
+            elif why == 'corrupt' and _dir_is_safe(ROOT, path.parent, dir_cache) and stat.S_ISREG(os.lstat(path).st_mode):
+                try:
+                    catalog.check_content(path)
+                except (OSError, ValueError, EOFError, zlib.error) as error:
+                    raise ValueError(f'Edited file is unusable: {name}: {error}') from error
+                errors[name] = 'edited'
+
+
+def _blocked(issues):
+    return any(why not in EDITED for errors in issues.values() for why in errors.values())
+
+
 def _valid_stamp(value):
     return isinstance(value, list) and len(value) == 5 and all(type(item) is int for item in value)
 
@@ -522,6 +601,36 @@ def _write_receipt(cache, receipt_name, verified):
         with pending.open('xb') as output:
             output.write(json.dumps(verified, separators=(',', ':')).encode('utf-8'))
         os.replace(pending, target)
+
+
+def _claim(cache, receipt_name, names):
+    # * a path belongs to the one release it matched last, so an older receipt can't vouch for it later
+    for path in cache.glob('*.installed.json'):
+        if path.name == receipt_name:
+            continue
+        prior = _read_receipt(cache, path.name) or {}
+        kept = {name: stamp for name, stamp in prior.items() if name not in names}
+        if not kept:
+            path.unlink()
+        elif len(kept) < len(prior):
+            _write_receipt(cache, path.name, kept)
+
+
+def _begin(cache, receipt_name, names):
+    # * until its restore is through a path has an empty stamp here & stays in the receipt it came from. so neither
+    # release takes what a stopped restore left for an edit
+    if names:
+        _write_receipt(cache, receipt_name, (_read_receipt(cache, receipt_name) or {}) | dict.fromkeys(names, [0] * 5))
+
+
+def settled(cache, receipt_name):
+    """Read the paths that matched this release here and belong to no other one."""
+    receipt = {name: stamp for name, stamp in (_read_receipt(cache, receipt_name) or {}).items() if any(stamp)}
+    for path in cache.glob('*.installed.json'):
+        if path.name != receipt_name:
+            other = _read_receipt(cache, path.name) or {}
+            receipt = {name: stamp for name, stamp in receipt.items() if name not in other}
+    return receipt
 
 
 def check_extensions(root=None):
@@ -598,18 +707,26 @@ def report(args, lock, issues, held, commands, dependencies, invalid_dependencie
             for name, why in invalid.items():
                 print(' ', name + ':', why)
     _print_issue_summary(issues, args.verbose)
-    if held or commands or dependencies or invalid or any(issues.values()):
+    if held or commands or dependencies or invalid or _blocked(issues):
         print('Available: npm test. Playable builds unavailable. Add --verbose or --json for exact paths.')
+        if args.action == 'preflight' and not args.full and any('corrupt' in errors.values() for errors in issues.values()):
+            print(f'If you changed those files yourself, set {LOCAL_EDITS}=1 to build with them.'
+                  if os.environ.get(LOCAL_EDITS) != '1' else
+                  f"Files that never matched {lock['version']} here don't count as edits. Restore it first.")
+    elif any(issues.values()):
+        print('Local edits accepted. Anything built from them is unreleased.')
 
 
-def _persist_receipt(lock, keys, receipt_name, verified):
+def _persist_receipt(lock, keys, receipt_name, verified, gone=()):
     cache = local_cache()
     total_groups = len(lock.get('groups', getattr(catalog, 'GROUPS', ())))
+    known = verified
     if len(keys) < total_groups:
         prior = _read_receipt(cache, receipt_name)
         if isinstance(prior, dict):
-            verified = prior | verified
-    _write_receipt(cache, receipt_name, verified)
+            known = prior | verified
+    _write_receipt(cache, receipt_name, known)
+    _claim(cache, receipt_name, verified.keys() | set(gone))
 
 
 def run(args):
@@ -618,21 +735,32 @@ def run(args):
     held = catalog.withheld(ROOT, args.zone)
     commands = _read_quarantined(ROOT) if 'scratch-edition' in keys else []
     dependencies, invalid = check_extensions(ROOT) if args.action in ('status', 'preflight') else ([], {})
-    doc, previous = None, None
+    doc, previous, gone = None, None, ()
     _safe_dir(CACHE, 'Linked asset cache')
     receipt_name = f"{lock['manifest']}.installed.json" if lock['manifest'] else None
     if args.action == 'restore':
         source = args.source or (None if args.remote else os.environ.get('MSIS3_ASSETS'))
         doc = manifest(lock, indexes, source, args.remote)
-        restore(doc, keys, source, args.remote)
+        earlier = earlier_releases(lock['manifest'])
+        begin = functools.partial(_begin, local_cache(), receipt_name)
+        replaced = restore(doc, keys, source, args.remote, earlier, begin)
+        kept, gone, removed = retire(doc, keys, earlier, begin)
+        for name in kept:
+            print('Edited locally and gone from this release, left in place:', name, file=sys.stderr)
+        if replaced or removed:
+            print(f'Replaced {replaced} and removed {removed} files that still held another release', file=sys.stderr)
     elif lock['manifest'] and _lstat_or_none(CACHE / (lock['manifest'] + '.json')) is not None:
         doc = manifest(lock, indexes)
         if args.action == 'preflight' and not args.full and receipt_name:
             previous = _read_receipt(CACHE, receipt_name)
     issues, verified = inspect(indexes, doc, previous)
-    ready = doc is not None and not any(issues.values())
+    # * a release or baseline asks for --full, which never accepts an edit
+    relaxed = args.action == 'preflight' and not args.full and os.environ.get(LOCAL_EDITS) == '1'
+    if doc is not None and relaxed:
+        accept_edits(issues, settled(CACHE, receipt_name))
+    ready = doc is not None and not _blocked(issues)
     if ready and args.action in ('restore', 'verify') and receipt_name:
-        _persist_receipt(lock, keys, receipt_name, verified)
+        _persist_receipt(lock, keys, receipt_name, verified, gone)
     report(args, lock, issues, held, commands, dependencies, invalid)
     if args.action == 'status':
         return 0

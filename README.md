@@ -73,13 +73,23 @@ npm run assets:restore -- --zone hydrocity --remote NAME:PATH
 npm run assets:verify -- --zone hydrocity
 ```
 
-Omit both source flags to restore from a verified local cache with `MSIS3_ASSETS` unset. The default selection and `--zone multi` cover the nine runtime groups. Each standalone zone needs shared, character and audio data plus its own zone bundle. `--zone compact` adds the compact campaign to those nine, and `--zone regeneration` restores only the values the preparation tools read. Use a fresh directory to switch versions. An existing file with different bytes blocks installation. Preserve your changes before retrying. Compilation never fetches inputs. Install the seven separately pinned TurboWarp dependency files from a verified local directory with `uv run --no-project python tools/assets/extensions.py install --from DIRECTORY`.
+Omit both source flags to restore from a verified local cache with `MSIS3_ASSETS` unset. The default selection and `--zone multi` cover the nine runtime groups. Each standalone zone needs shared, character and audio data plus its own zone bundle. `--zone compact` adds the compact campaign to those nine, and `--zone regeneration` restores only the values the preparation tools read. After pulling a newer asset lock, run the same restore again. It replaces files that still match an earlier release and removes ones the new release dropped. A file you edited yourself blocks the restore and stays untouched. Preserve your changes before retrying. Compilation never fetches inputs. Install the seven separately pinned TurboWarp dependency files from a verified local directory with `uv run --no-project python tools/assets/extensions.py install --from DIRECTORY`.
 
 Only run private checks on reviewed, fully restored source. Never run outside PR code with private inputs. The full `npm run test:private` suite also needs the compact records. It also depends on local Hydrocity and IceCap certifications. The public default stays asset-free.
 
 Local verification shares one Linux systemd allocation. A direct `npm run build:multi` defaults to fifteen minutes. A nested job keeps the earlier deadline. The ten-minute focused budget and the thirty-minute maximum for explicit batches include queue time. Use `npm run verify:status` to inspect the queue and `npm run verify:cancel -- PID` to cancel your job. A timeout leaves the batch incomplete. Resume it explicitly by repeating the same command with `--resume`. Completed steps are rechecked before reuse.
 
 On an authorized checkout, use an immutable baseline directory containing `working-inputs.json`, `shas.txt` and the matching archives. Preview the scope with `npm run verify:plan -- --tier release`. For one zone use `npm run verify:focused -- --zones hydrocity --pre DIR --batch hydrocity`. Integrated repair comparisons use `npm run verify:integrated -- --repairs --pre DIR --batch repairs --minutes 30`. For acceptance use `npm run verify:release -- --pre DIR --batch acceptance --minutes 30`. Expand to soak with `--soak --resume` after reviewing acceptance. Real browser scenarios and played saves require separate local runs.
+
+### Local asset edits
+
+Every build first compares the restored inputs with the pinned release and refuses if one differs. To build with your own art, sound, table or catalog changes, set `MSIS3_LOCAL_EDITS=1`:
+
+```sh
+MSIS3_LOCAL_EDITS=1 npm run build -- --zone icecap
+```
+
+The check then lists how many files you edited or removed and accepts them. Links, inputs that were never restored and files that fail a basic format check still stop the build. Any other changed file counts as your edit, a damaged one included, so check the names with `npm run assets:status -- --verbose`. The build record lists what differs from the release in `unreleasedInputs`. An edited frame or sound shows up there as the catalog that names it. Freezing a baseline, `verify:release` and Hydrocity's Scratch release ignore the setting and accept pinned assets only. A file only counts as edited if it matched the pinned release here before. After pulling a newer lock, set your edits aside, restore, then put them back. [Asset releases](tools/README.md#asset-releases) explains how to turn your edits into the next release.
 
 ## Players
 

@@ -1,5 +1,5 @@
 // tools/capacity/capacity-types.ts
-// shared report & configuration types for phase 13 workspace, archive & hfr capacity measurements
+// shared report & configuration types for workspace, archive & hfr capacity measurements
 
 export type BudgetStatus = 'ok' | 'warn' | 'over'
 export type DisplayMode = 'physical-display' | 'synthetic'

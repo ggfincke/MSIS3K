@@ -362,7 +362,7 @@ Each play tick, `clock_tick` (in `engine/game.py`) runs exactly one motion mode:
 | Ordinary movement | `physics_tick` and its `physics_substep` steps | `engine/player/physics.py`, `engine/player/collision.py` | Neither carrier is active |
 | Tails Assist's carry | `s3k_assist_hold` (a boss hold), the solid pass where he hangs (`object_contacts`), then the hang after Tails' pass | `engine/player/assist.py`, `engine/objects/runtime.py` | A TurboWarp build's `s3k_assist` is 2 |
 
-A zone adds its own carriers to this table.
+A zone adds its own carriers to this table. Hydrocity's are in [its physics notes](../zones/hydrocity/docs/PHYSICS.md#who-moves-sonic).
 
 Every carrier emits its per-tick player bookkeeping from `engine/player/physics.py`:
 

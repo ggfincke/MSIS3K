@@ -10,7 +10,7 @@ import {createHash} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
 import {availableParallelism} from 'node:os'
 import {root,ir,edit,authoring,media,sha,readIdentity,checkToolkitDistribution} from '../core/toolkit.mjs'
-import {readInputWindows,buildInputs,runId,importClosure,toolchain,shipsMp3} from './build-inputs.mjs'
+import {readInputWindows,buildInputs,runId,importClosure,toolchain,shipsMp3,unreleasedInputs} from './build-inputs.mjs'
 import {frameCache,compileKey,readCompiled,writeCompiled} from './build-cache.mjs'
 import {editorNoteLabel,SETTINGS_SOURCE_PATHS} from './project-settings.mjs'
 import {configureArchive} from './configure-archive.mjs'
@@ -114,7 +114,8 @@ if(!builds.length)throw new Error('No archive in zones/'+zoneName+'/manifest.jso
 
 // one source identity covers the zone's entire archive set
 const {sourceFiles,toolkit}=await buildInputs({zoneName,held,multi,engineCatalog}),mp3=shipsMp3(zone.manifest)
-const baseRunId=runId({sourceFiles,toolkit,mp3})
+const baseRunId=runId({sourceFiles,toolkit,mp3}),unreleased=await unreleasedInputs(sourceFiles)
+if(unreleased.length)console.error('Unreleased build, '+unreleased.length+' inputs differ from the pinned assets: '+unreleased.slice(0,5).join(', ')+(unreleased.length>5?', ...':''))
 const buildRunId=replicate===1&&!native?baseRunId:sha(JSON.stringify({baseRunId,native,replicas:held.map(heldId)}))
 
 
@@ -591,7 +592,7 @@ async function finish({id,view,acts,tier,sourceRoot,baseline,definitions,imports
   await checkSourcesUnchanged()
   // play, observe & certify read the turbowarp pointer; a tier's page settings (its audio context rate) ride in the pointer,
   // which play's page applies, and a promotion copies them into release.json
-  await writePointer(zoneRoot,id,{status:'compiled; play verification pending',profile:view.name,acts,tier,...(TIERS[tier].page?{page:TIERS[tier].page}:{}),buildRunId,toolkit,toolchain:toolchain(mp3),destination,sha256:finalSha,byteLength:configured.candidateBytes.length,compiled:{destination:compiledPath,sha256:compiledSha},sourceManifest:join(sourceRoot,'scratch-workspace.json'),sourceFiles,receiptRoot,settings:configured.receipt.settings,originalMap,clones:cloneBudget,decodedImportedFrameBytes:costs.decodedBytes,textureBytes:costs.textures,extensionURLs:archive.json.extensionURLs??{},...(upload?{upload}:{}),...(zonesReceiptSha256?{zonesReceiptSha256}:{}),...pointerExtra})
+  await writePointer(zoneRoot,id,{status:'compiled; play verification pending',profile:view.name,acts,tier,...(TIERS[tier].page?{page:TIERS[tier].page}:{}),buildRunId,toolkit,toolchain:toolchain(mp3),destination,sha256:finalSha,byteLength:configured.candidateBytes.length,compiled:{destination:compiledPath,sha256:compiledSha},sourceManifest:join(sourceRoot,'scratch-workspace.json'),sourceFiles,...(unreleased.length?{unreleasedInputs:unreleased}:{}),receiptRoot,settings:configured.receipt.settings,originalMap,clones:cloneBudget,decodedImportedFrameBytes:costs.decodedBytes,textureBytes:costs.textures,extensionURLs:archive.json.extensionURLs??{},...(upload?{upload}:{}),...(zonesReceiptSha256?{zonesReceiptSha256}:{}),...pointerExtra})
   if(!cached)await writeCompiled(cacheSlot,id,{key,baselineSha256:sha(baselineBytes),compiledSha256:compiledSha,finalSha256:finalSha,plan:compiled.plan,editor:compiled.editor,receipt:configured.receipt,...(configured.compaction?{compaction:configured.compaction}:{})})
   return {id,profile:view.name,acts,destination,sha256:finalSha,archiveBytes:configured.candidateBytes.length,targets:targets.length,importedMedia:imports.length,decodedImportedFrameBytes:costs.decodedBytes,textureBytes:costs.textures,clones:Object.fromEntries(acts.map(act=>['act'+act,cloneBudget['act'+act].total])),...(upload?{upload}:{}),costs:compiled.plan.costs}
 }

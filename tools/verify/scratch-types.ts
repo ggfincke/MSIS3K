@@ -290,7 +290,7 @@ export async function loadCompactSlots(
   if (!raw) return {slots, manifestUsed: null}
   const parsed = JSON.parse(raw)
   if (manifestPath && typeof parsed.sha256 === 'string' && parsed.sha256 !== archiveSha256) {
-    throw new Error(`Manifest sha256 mismatch for ${candidate}: expected ${parsed.sha256}, got ${archiveSha256}`)
+    throw new Error(`Manifest ${candidate} describes another archive than ${archivePath}`)
   }
   if (parsed?.compiled?.slots && typeof parsed.compiled.slots === 'object') {
     for (const [key, entry] of Object.entries<any>(parsed.compiled.slots)) {
@@ -334,7 +334,7 @@ export async function inspectArchiveStatic(
     if (!entry) throw new Error('Archive missing referenced asset: ' + name)
     const data: Buffer = await entry.async('nodebuffer')
     const md5 = createHash('md5').update(data).digest('hex')
-    if (md5 !== name.split('.')[0]) throw new Error(`Asset MD5 mismatch for ${name}: got ${md5}`)
+    if (md5 !== name.split('.')[0]) throw new Error('An asset does not match its MD5 file name in ' + archivePath)
     if (data.length > largestAsset.bytes) largestAsset = {name, bytes: data.length}
   }
 

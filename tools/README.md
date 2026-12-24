@@ -12,6 +12,8 @@ Run these commands from the project root. The default zone is Hydrocity. The [ro
 | Build for scratch.mit.edu | [Compact campaign](../scratch_edition/README.md) · [Hydrocity release](#hydrocitys-scratch-release) |
 | Measure performance | [Probes](#probes) · [capacity tool](capacity/capacity.ts) |
 | Recreate art or audio | [Asset preparation](#asset-preparation) |
+| Release edited assets | [Asset releases](#asset-releases) |
+| Work on two branches at once | [Branches and worktrees](#branches-and-worktrees) |
 
 The [engine guide](../engine/README.md) explains the gameplay code. Shared toolkit loading,
 archive formats and limits live in [core](core/).
@@ -215,7 +217,7 @@ A tape run's summary is a pure function of its inputs, so `count-blocks` keeps e
 
 ### Capacity measurements
 
-`node tools/capacity/capacity.ts --help` lists the commands for archive budgets and frame pacing. `tools/capacity/web-load.ts` times exported web players from a cold start to playable, or counts the frames they miss in each act.
+`node tools/capacity/capacity.ts --help` lists the commands for archive budgets and frame pacing. `tools/capacity/web-load.ts` times exported web players from a cold start to playable, or counts the frames they miss in each act. [HFR-CAPACITY.md](capacity/HFR-CAPACITY.md) explains the commands, flags and results.
 
 ### compose.py
 
@@ -223,7 +225,7 @@ Set `SA3_TOOLKIT` first ([prerequisites](../README.md#prerequisites)) so `uv` se
 
 ## Asset preparation
 
-These tools regenerate the private inputs from the private originals under `reference/`. The crop boxes, frame lists and other values copied from those originals live in private JSON under `reference/regeneration/`, one file per tool, which the Python tools read through `read_original` in `engine/core/tables.py`. None of that is in this repository, and builds start from the finished inputs.
+These tools regenerate the private inputs from the private originals under `reference/`. The crop boxes, frame lists and other values copied from those originals live in private JSON under `reference/regeneration/`, one file per tool, which the Python tools read through `read_original` in `engine/core/tables.py`. None of that is in this repository, and builds start from the finished inputs. [ORIGINALS.md](media/ORIGINALS.md) lists where each original comes from and which tool reads it.
 
 `uv run tools/media/prepare-assets.py --zone hydrocity` regenerates the media catalog from preserved reference files using Python and the existing FFmpeg installation: it runs Hydrocity's passes in [its intake script](../zones/hydrocity/intake/intake.py) over the shared intake library `tools/media/s3k_assets.py`, and `--refresh-records` re-verifies and re-describes the catalog without regenerating media. `uv run tools/media/prepare-player-assets.py` writes the zone-independent Sonic poses, player effects and Unleashed sounds to `assets/player/` with their catalog `assets/player-catalog.json`; `uv run zones/hydrocity/intake/prepare-polish-assets.py` writes Hydrocity's own polish poses and water surface to `polish-assets.json`, which holds the zone's records only, and Hydrocity's `load_catalog` appends them to `assets/player-catalog.json`'s as Marble Garden's does, so the shared poses come first in both zones and `tools/media/prepare-player-assets.py` is the one writer of `assets/player/`. Catalog paths are relative to the project root, and `uv run tools/media/catalog-diff.py A B` compares two catalogs after normalising path prefixes. These are only needed when changing asset conversion. Sources are credited in [CREDITS.md](../CREDITS.md).
 
@@ -243,6 +245,38 @@ These tools regenerate the private inputs from the private originals under `refe
 | `uv run tools/media/catalog-diff.py A B` | nothing: compares two catalogs after normalising path prefixes |
 
 The spin-dash catalog (`assets/advance-spindash.json`) records the original encoder path and digest. The current [prep script](media/prepare-advance-spindash.mjs) can produce the same pixels with different PNG compression. Keep the original files when checking an existing build.
+
+## Asset releases
+
+The private inputs come in numbered releases that never change, and [assets.lock.json](../assets.lock.json) pins the current one. To share edited art, sound, tables or catalogs with your other checkouts, turn the checkout you edited into the next release. That takes every group, so restore both `--zone compact` and `--zone regeneration` before you start editing. Use one folder outside the checkout as the release store.
+
+1. Edit the files and the catalog entries that name them. Build and play with [local asset edits](../README.md#local-asset-edits).
+2. List what changed with `npm run assets:release -- plan`. New files are only listed. They join when you name them with `--add PATH`. The plan stops if a catalog names a file that isn't in the release or has another hash. If a file is gone on purpose, name it with `--remove PATH`.
+3. Commit your code changes on a branch. The release records that commit.
+4. Pack, with the same `--add` and `--remove` as in the plan:
+
+   ```sh
+   npm run assets:release -- pack --version vN --store DIR --provenance "What changed and where it came from"
+   ```
+
+   Read `DIR/versions/vN/changes.txt`. A packed version is never replaced. To change something before you send or pin it, delete `DIR/versions/vN` yourself and pack again. After that, make the next version instead. Going back to the older lock and restoring would replace your edits with the older files.
+5. Send it to the folder that restores read from. The plan prints a digest, and sending needs it:
+
+   ```sh
+   npm run assets:send -- plan NAME:PATH --store DIR --version vN
+   npm run assets:send -- send NAME:PATH --store DIR --version vN --approve PLAN
+   ```
+
+6. Pin it with `npm run assets:release -- pin --store DIR --version vN`. Commit the lock and `tools/assets/paths` together, then open the pull request. It changes the asset policy files, so its description needs the `Reviewed policy COMMIT` line.
+7. After the merge, pull `main` and run `npm run assets:send -- prune NAME:PATH --store DIR --version vN` to list the files only older releases used. Run it again with `--approve PLAN` to move them to Drive's trash. A checkout that still pins an older release can't download it after that.
+
+Pack reuses the bundle of every unchanged group. If the store doesn't have one, pack says it expects it on the remote, and sending stops if it isn't there. To make a store complete, copy `cache/assets/*.tar.zst` into `DIR/blobs` before packing. Sending only lists, creates and reads back. It stops if a file there differs, appears twice, belongs to no known release or is shared with anyone but the owner. These tools print private file names and hashes, so don't paste their output into a public place.
+
+## Branches and worktrees
+
+`uv run --no-project --offline --python 3.14 python -B tools/dev/worktree.py PATH BRANCH [--base REV]` makes a Git worktree on a new branch, copies this checkout's private inputs into it and checks them against the release. Your [local asset edits](../README.md#local-asset-edits) come along as copies, so changing one there never changes the original. New private files that no release lists yet are not copied. It needs GNU `cp`, so Linux only, and a base that pins the same asset release.
+
+To land one mixed change as several commits, `tools/dev/split-hunks.py` splits a diff by rules and `tools/dev/stage-paths.py` commits a staged index in groups. Each file's header explains its arguments.
 
 ## The gate
 

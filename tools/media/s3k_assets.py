@@ -1070,9 +1070,6 @@ def refresh_records(vgms):
             assert record['sampleCount'] == record['sourceEndSample'] - record['sourceStartSample'], record['name']
         else:
             assert payload == original, record['name']
-    for record in json.loads((REF / 'music-downloads.json').read_text())['files']:
-        payload = (REF / record['path']).read_bytes()
-        assert sha(payload) == record['sha256'] and len(payload) == record['bytes'], record['path']
 
 
 # a gzipped catalog is rewritten only when its json changes (mtime 0 keeps the bytes reproducible), so another zlib's

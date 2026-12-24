@@ -53,17 +53,33 @@ def source_paths():
     return sorted(sources)
 
 
-def source_identity():
-    paths = source_paths()
-    digest = hashlib.sha256()
-    for name in paths:
+def source_digests():
+    found = {}
+    for name in source_paths():
         path = ROOT / name
         if path.resolve() != path or not path.is_file():
             raise ValueError(f'Expected a source file inside the project at {name}')
         with path.open('rb') as source:
-            digest.update(name.encode() + b'\0' + hashlib.file_digest(source, 'sha256').digest())
-    return {'files': len(paths), 'sha256': digest.hexdigest(), 'python': platform.python_version(),
+            found[name] = hashlib.file_digest(source, 'sha256').digest()
+    return found
+
+
+def source_identity(digests):
+    digest = hashlib.sha256(b''.join(name.encode() + b'\0' + value for name, value in digests.items()))
+    return {'files': len(digests), 'sha256': digest.hexdigest(), 'python': platform.python_version(),
             'zlib': zlib.ZLIB_RUNTIME_VERSION}
+
+
+def unreleased_inputs(digests):
+    # as unreleasedInputs in tools/build/build-inputs.mjs, w/ the manifest the preflight checked
+    release = json.loads((ROOT / 'assets.lock.json').read_bytes())['manifest']
+    groups = json.loads((ROOT / f'cache/assets/{release}.json').read_bytes())['entries']
+    pinned = {name: record[1] for group in groups.values() for name, record in group.items()}
+    public = set((ROOT / 'tools/assets/source-allowlist.txt').read_text(encoding='utf-8').splitlines())
+    changed = [name for name, value in digests.items()
+               if (pinned[name] != value.hex() if name in pinned else name not in public)]
+    # a record or data file that is gone was found by folder, so nothing else would mention it
+    return changed + sorted(name for name in groups['scratch-edition'].keys() - digests.keys() if not (ROOT / name).exists())
 
 
 def pack_input(folder, project, assets, serialize):
@@ -107,7 +123,7 @@ def build(destination):
         raise FileExistsError('Choose a new output name to preserve prior archives and receipts')
     sdk_origin, serialize = toolkit_serializer()
     destination.parent.mkdir(parents=True, exist_ok=True)
-    sources = source_identity()
+    sources = source_digests()
     assets = content.assets()
     project = build_project()
     with TemporaryDirectory(dir=destination.parent) as work:
@@ -121,9 +137,11 @@ def build(destination):
         report = json.loads(report_path.read_bytes())
         if hashlib.sha256(packed.read_bytes()).hexdigest() != report['sha256']:
             raise ValueError('Archive changed after inspection')
-        if sources != source_identity():
+        if sources != source_digests():
             raise ValueError('Compact campaign inputs changed during the build')
-        report['sources'] = sources
+        report['sources'] = source_identity(sources)
+        if unreleased := unreleased_inputs(sources):
+            report['unreleasedInputs'] = unreleased
         report_path.write_text(json.dumps(report, indent=2) + '\n')
         os.link(report_path, receipt)
         try:

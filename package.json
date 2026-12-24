@@ -24,6 +24,8 @@
     "assets:status": "uv run --no-project --offline --python 3.14 python -B tools/assets/library.py status",
     "assets:verify": "uv run --no-project --offline --python 3.14 python -B tools/assets/library.py verify",
     "assets:restore": "uv run --no-project --offline --python 3.14 python -B tools/assets/library.py restore",
+    "assets:release": "uv run --no-project --offline --python 3.14 python -B tools/assets/release.py",
+    "assets:send": "uv run --no-project --offline --python 3.14 python -B tools/assets/send.py",
     "verify:plan": "node tools/verify/run.ts plan",
     "verify:focused": "node tools/verify/run.ts focused",
     "verify:integrated": "node tools/verify/run.ts integrated",

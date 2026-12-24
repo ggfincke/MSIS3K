@@ -99,12 +99,18 @@ const note = (step:string, remaining:string[]) => {
 const record = join(dir,attempt+'.json')
 atomic(record,{limits,scope,action,attempt,batch,started,keys,counts:work.counts})
 note('preflight',keys)
-preflight(focused?zones[0]:undefined,release)
+preflight(focused?zones[0]:undefined,release || !!values.freeze)
 const baseline = pre ? await checkBaseline(pre,keys) : undefined
 if (baseline) console.log('Verified baseline',baseline)
 const controls = plan.filter(p=>p.control)
 const gate = join(root,'tools/gate/gate.mjs')
 const build = join(root,'tools/build/build.mjs')
+// * the gate only picks builds of the current inputs, so the release's own inputs before & after mean its own builds.
+// the freeze checks this itself
+const {zoneBuildRunId} = await import('../build/build-inputs.mjs')
+const inputIds = async () => release && !values.freeze
+  ? Promise.all(zones.map(zone=>zoneBuildRunId(zone,{released:true}))) : []
+const inputsBefore = await inputIds()
 const durations = join(dir,'durations.json')
 const times = existsSync(durations) ? JSON.parse(readFileSync(durations,'utf8')) : {}
 const order = (name:string) => name==='icecap' ? 0 : name==='hydrocity' ? 1 : name==='multi' ? 3 : 2
@@ -173,5 +179,6 @@ if (values.freeze) {
       throw Error('Gate coverage differs from plan in L'+lane)
   }
 }
+if (JSON.stringify(await inputIds()) !== JSON.stringify(inputsBefore)) throw Error('Build inputs changed during the release check')
 note('complete',[])
 atomic(record,{limits,scope,action,attempt,batch,started,keys,counts:work.counts,executed,reused,baseline,finished:Date.now(),exit:0})
