@@ -114,7 +114,8 @@ jobs:
       - name: Prepare the machine
         run: branch/tools/verify/hosted-setup.sh
 
-      # the account can only read the two asset folders shared with it, & only this step sees its key
+      # the account can only read the two asset folders shared with it. only this step gets its key in its
+      # environment, but the runner holds it for the whole job, so every step's code has to be trusted
       - name: Restore private assets
         env:
           RCLONE_CONFIG: /dev/null

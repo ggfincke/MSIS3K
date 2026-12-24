@@ -28,21 +28,26 @@ function plan(base: string) {
   return ALL.filter(zone => changed.has(zone))
 }
 
-const scrub = (text: string) => text.replace(/\/\S*\//g,'').replace(/\b[0-9a-f]{8,}\b/g,'...').slice(0,300)
+// a mismatch or a total is json, whose values stay private. so do folders, digests, Drive ids & byte sizes
+const scrub = (text: string) => text.replace(/\{.*/,'...').replace(/\/\S*\//g,'').replace(/[0-9a-f]{8,}/gi,'...')
+  .replace(/(?=[\w+/-]*\d)(?=[\w+/-]*[A-Z])[\w+/-]{24,}/g,'...').replace(/\d[\d,.]*(?= ?([KMG]i?B|bytes)\b)/g,'#').slice(0,300)
 
 // what the public log may say of a gate line: the check, its verdict & what differs first, never a value or a digest
 export function publicLine(line: string) {
-  if (/^(coverage|MISSING|MIXED|STALE|FILTER|RETRY)|: no pre archive/.test(line)) return scrub(line)
+  if (/^(coverage|MISSING|MIXED|STALE|FILTER|RETRY)|: no pre archive|NOT CERTIFIED/.test(line)) return scrub(line)
   const end = /^gate \S+: ((PASS|FAIL|STOPPED).*?)(?: \| |$)/.exec(line)
   if (end) return 'gate: '+end[1]
   const check = /^((?:L\d+|tier-check) .+?): (.*)$/.exec(line)
   if (!check) return ''
   const [, name, rest] = check, parts = rest.split(' | ')
   const failed = parts.filter(part => /^(assertions failed|EXTERNAL|\d+ names differ)/.test(part)).map(scrub)
+  // these carry values, so only their first words are shown. an expected difference passes
+  failed.push(...parts.flatMap(part => /^(designed refused|water32 refused|TIE CAP|STORAGE DIFFERS)/.exec(part)?.[0]
+    ?? (part.startsWith('designed: ') ? 'expected' : [])))
   const differs = /^DIFFERS at tick \d+ \S+ .+?(?= \S+ -> )/.exec(rest) ?? /^DIFFERS .+? from tick \d+/.exec(rest)
   // a render row names its sprite first, then where & what it draws
-  const verdict = differs?.[0].replace(/ "([^"|]*)\|.*/,' $1')
-    ?? /^(identical|skipped|archives equal|structurally certified|awaiting review|no reduced tier)/.exec(rest)?.[0]
+  const verdict = differs?.[0].replace(/^(DIFFERS at tick \d+ (?:render|picture) .*?) "([^"|]*)\|.*/,'$1 $2').replace(/ ["[{].*/,'')
+    ?? /^(first difference .+? at tick \d+|identical|skipped|archives equal|structurally certified|awaiting review|no reduced tier)/.exec(rest)?.[0]
     // lane 9 prints sizes & costs, which the full summary keeps
     ?? (name.startsWith('L9') && !/failed|Error|expect/.test(rest) ? 'measured' : scrub(parts[0]))
   return [name.replace(/ blocks per step.*/,''),[verdict,...failed].join(' | ')].join(': ')
@@ -68,7 +73,8 @@ function build(side: string, cwd: string, out: string, zone: string, archive?: s
   const args = ['tools/build/build.mjs','--zone',zone,...(archive ? ['--archive',archive] : [])]
   if (run(['build',side,zone,archive].filter(Boolean).join(' '),cwd,log,args) === 0) return
   const error = readFileSync(log,'utf8').split('\n').findLast(line => /\bError: /.test(line))
-  throw Error('Build failed: '+scrub(error ?? 'no error line'))
+  console.log('Build failed: '+scrub(error ?? 'no error line'))
+  throw Error('Build failed')
 }
 
 function buildZone(side: string, cwd: string, out: string, zone: string) {
@@ -113,5 +119,11 @@ if (action === 'plan' && target) {
   console.log(JSON.stringify(zones))
 }
 else if (action === 'gate' && ALL.includes(target) && base && out && (tier === 'fast' || tier === 'acceptance')) {
-  if (!await gate(target,resolve(base),resolve(out),tier)) process.exitCode = 1
+  try {
+    if (!await gate(target,resolve(base),resolve(out),tier)) process.exitCode = 1
+  } catch (error) {
+    // * node words a file error w/ the archive's name, which holds its digest
+    console.log(['Gate stopped',(error as NodeJS.ErrnoException).code].filter(Boolean).join(': '))
+    process.exitCode = 1
+  }
 } else throw Error(USAGE)
