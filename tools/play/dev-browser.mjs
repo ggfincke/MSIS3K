@@ -149,7 +149,7 @@ function tape () {
   const inputs = rec.inputs.map(input => input.key !== undefined ? {key: input.key, from: input.from, to: input.to ?? Math.max(close, input.from + 2)} : structuredClone(input))
   const ticks = Math.max(ran, ...inputs.map(input => input.key !== undefined ? input.to : input.tick))
   const expect = {...rec.expect, ...(rec.last ? {[rec.last.t]: rec.last.values} : {})}
-  const description = ['recorded on the dev play page (tools/play/dev-browser.mjs) from the ' + selected.id + ' archive ' + selected.sha256.slice(0, 12) + ', ' + ran + ' ticks' + (source ? ', ticks 1-' + at + ' replayed from ' + params.get('tape') : ''),
+  const description = ['recorded on the dev play page (tools/play/dev-browser.mjs) from the ' + selected.id + ' archive, ' + ran + ' ticks' + (source ? ', ticks 1-' + at + ' replayed from ' + params.get('tape') : ''),
     ...rec.bookmarks.map(mark => 'bookmark at tick ' + mark.tick + ': ' + mark.note)].join('; ')
   const out = {schemaVersion: 1, ticks, inputs, ...(rec.storage ? {localStorage: rec.storage} : {}), expect, description}
   normalizeTape(out)
@@ -285,7 +285,7 @@ note.addEventListener('keydown', event => {
 // saves go through the play server to a path under the checkout, never over an existing file
 const savePath = $('path')
 const stamp = new Date().toISOString().replace(/\.\d+Z$/, '').replace(/[-:]/g, '').replace('T', '-')
-savePath.value = 'dev-docs/recordings/' + zone + '-' + stamp + '.json'
+savePath.value = 'output/recordings/' + zone + '-' + stamp + '.json'
 async function save (path = savePath.value) {
   const response = await fetch('/dev/save', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({path, tape: tape()})})
   const text = await response.text()

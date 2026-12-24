@@ -14,6 +14,7 @@ import {scratchExtensionProblems} from '../core/turbowarp-extensions.mjs'
 import {TIERS} from '../core/tiers.mjs'
 import {readPng} from '../build/raster.mjs'
 import {checkToolboxIds} from '../build/configure-archive.mjs'
+import {zoneBuildRunId} from '../build/build-inputs.mjs'
 import {COMPACT_PACK_OPTIONS,savedBytes,largestAsset,checkSiteLimits} from '../compact/compact-scratch-upload.ts'
 
 const [option,value]=process.argv.slice(2)
@@ -23,6 +24,8 @@ const zoneRoot=join(root,'zones/hydrocity'),id='scratch-act12-standalone'
 // the manifest's standalone archive (zones/hydrocity/manifest.json): both acts, no code entry or next-zone hand-off
 const {pointer,path,bytes,pointerSha256}=await readPointer(zoneRoot,id)
 if(pointer.profile!=='scratch'||JSON.stringify(pointer.acts)!=='[1,2]')throw new Error('Expected the two-act Scratch build')
+// the strict preflight covers today's files. the same run id means the build was made from exactly these
+if(pointer.buildRunId!==await zoneBuildRunId('hydrocity',{released:true}))throw new Error('The standalone archive was built from other inputs than the checkout holds now. Build and certify it again')
 // * only bytes the zone's latest certification verified are released: its run retained this exact receipt, and it holds a
 // verified record (tools/certify/verify-final.ts) of this standalone archive naming these final bytes & this pointer file
 const certificationBytes=await readFile(join(zoneRoot,'evidence/latest-certification.json')),certification=JSON.parse(certificationBytes.toString('utf8'))
@@ -77,7 +80,7 @@ const files=new Map<string,Buffer>([
   [archiveName,artifact],
   ['thumbnail.png',thumbnail],
   ['thumbnail-large.png',await readFile(join(assets,'thumbnail-large.png'))],
-  ['UPLOAD.md',await readFile(join(assets,'UPLOAD.md'))],
+  ['UPLOAD.md',await readFile(join(root,'tools/release/UPLOAD.md'))],
   ['CREDITS.md',await readFile(join(root,'CREDITS.md'))],
 ])
 const receipt={

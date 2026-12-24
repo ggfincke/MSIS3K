@@ -9,7 +9,7 @@
 | Act 2 | [Quakes and rising floor](events/story.py) · [Boss and flying capsule](bosses/end_boss.py) · [Replay](tapes/act2-boss.json) |
 | Edit objects | [Object registry](objects/registry.py) · [Object families](objects/) · [Machinery](objects/machinery.py) |
 | Edit the level | [Terrain](world/world.py) · [Presentation](world/presentation.py) · [Sound](world/audio.py) · [Media preparation](intake/) |
-| Read the design notes | [Notes](docs/NOTES.md) |
+| Read the design notes | [Notes](docs/NOTES.md) · [Objects](docs/OBJECTS.md) |
 
 Each [replay](tapes/) records inputs and expected results. [The gate](tapes/gate.json) selects which ones to compare across builds. Builds and replays need the private inputs the root [README](../../README.md) describes. Run these from the project root.
 
@@ -20,7 +20,7 @@ npm run observe -- --zone marble-garden --tape zones/marble-garden/tapes/act1-bo
 npm run observe -- --zone marble-garden --tape zones/marble-garden/tapes/act2-boss.json
 ```
 
-Marble Garden is the third zone, ported in full from the original Sonic 3. This file is the port's contract and lists where the port differs from the original. Both acts are complete and live in one TurboWarp archive (and its display-rate twin):
+Marble Garden is the third zone, ported in full from the original Sonic 3. The behavior spec is [docs/OBJECTS.md](docs/OBJECTS.md), which describes the original; this file is the port's contract and lists where the port differs. Both acts are complete and live in one TurboWarp archive (and its display-rate twin):
 
 - **Act 1** wraps vertically: Sonic starts in open air at the original's start, falls through the map's bottom onto the opening hill, and runs past platforms, hazards, gates and triggers, spinning tops and their rails, twisting loops, Bubbles, Spiker and the Tunnelbots to the drilling miniboss. Its defeat drops the end sign, which can reveal a hidden monitor; after the results the act switch subtracts (`$2E00`, `$600`) from every world position and loads Act 2 under its title card.
 - **Act 2** adds Mantis and the pulleys, the three quakes (each locks the screen while a drilling Robotnik bursts through), the chunk rewrites they trigger, and the rising background floor. The end boss's floor hit collapses the arena; Tails carries Sonic through the second phase, and the flying capsule's button ends the act under a fade.
@@ -340,7 +340,7 @@ The pin, the catalogs, `PROVENANCE.json`, `media-validation.json` and `assets/` 
 | `bosses/miniboss.py`, `events/story.py`, `bosses/end_boss.py` | The miniboss, story and end-boss families, with their module slots and game fragments. |
 | `game.py`, `world/audio.py`, `world/presentation.py`, `events/story_sprites.py`, `world/world.py` | The game, audio and presentation descriptors, the story sprites, and the terrain, backgrounds and shake. |
 | `rows.pin.json` | The frozen row layout. |
-| `docs/NOTES.md` | Code notes. |
+| `docs/OBJECTS.md`, `docs/NOTES.md` | The original objects' behavior and code notes. |
 | `intake/intake.py`, `intake/intake_world.py` | Media passes, run by `tools/media/prepare-assets.py --zone marble-garden`. |
 | `media-catalog.json`, `PROVENANCE.json`, `media-validation.json`, `assets/` | Written by the intake. |
 | `intake/prepare-polish-assets.py`, `polish-assets.json`, `assets/polish/` | The carrier poses and the Advance 3 Tails clips; the script records the curations its crop rects came from and checks their hashes when they are present. |

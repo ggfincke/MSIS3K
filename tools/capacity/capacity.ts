@@ -1,5 +1,5 @@
 // tools/capacity/capacity.ts
-// reusable phase 13 cli for isolated 14-zone builds, workspace/archive budgets, distinct media, lists, memory & hfr benchmarks
+// measure capacity: isolated 14-zone builds, workspace/archive budgets, distinct media, lists, memory & hfr benchmarks
 
 import {preflight} from '../verify/entry.ts'
 import {lstat, mkdir, readdir, realpath, writeFile} from 'node:fs/promises'
@@ -52,7 +52,7 @@ import type {
 const repoRoot = CAPACITY_REPO_ROOT
 const liveZonesDir = CAPACITY_LIVE_ZONES_DIR
 
-const HELP = `MSIS3 Phase 13 Capacity CLI (isolated inputs only, never overwrites live build pointers)
+const HELP = `MSIS3 capacity CLI (isolated inputs only, never overwrites live build pointers)
 
 Usage:
   node tools/capacity/capacity.ts budget  [inputs] [budget options] [output options]

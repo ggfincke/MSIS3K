@@ -334,9 +334,12 @@ const timing = ({kept, build, certify, reused}) => (kept ? 'build skipped, point
 
 if (args.freeze) {
   const {freezeBaseline} = await import('./archive-reuse.ts')
+  const {zoneBuildRunId} = await import('../build/build-inputs.mjs')
+  // the freeze compares its archives w/ these ids before & after, so a build of unreleased assets can't get in
+  const deps = {zoneBuildRunId: zone => zoneBuildRunId(zone, {released: true})}
   const git = (...argv) => execFileSync('git', argv, {cwd: root, encoding: 'utf8'}).trimEnd()
   try {
-    await freezeBaseline({dir: resolve(args.freeze), root, zones, requiredZones: [...zoneDirs].sort(), idsOf, buildZones, pick, structuralOf, timing, git})
+    await freezeBaseline({dir: resolve(args.freeze), root, zones, requiredZones: [...zoneDirs].sort(), idsOf, buildZones, pick, structuralOf, timing, git, deps})
     process.exit(0)
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))

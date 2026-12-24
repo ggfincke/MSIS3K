@@ -9,7 +9,7 @@
 | Act 2 | [Level events](events/act2_events.py) · [Bombing run](events/act2_ship.py) · [Boss](bosses/act2_boss.py) · [Replay](tapes/act2-boss.json) |
 | Edit objects | [Object registry](objects/registry.py) · [Object families](objects/) · [Machinery](objects/machinery.py) |
 | Edit the level | [Terrain](world/world.py) · [Presentation](world/presentation.py) · [Sound](world/audio.py) · [Media preparation](intake/) |
-| Read the design notes | [Notes](docs/NOTES.md) |
+| Read the design notes | [Notes](docs/NOTES.md) · [Objects and events](docs/OBJECTS.md) |
 
 Each [replay](tapes/) records inputs and expected results. [The gate](tapes/gate.json) selects which ones to compare across builds. Builds and replays need the private inputs the root [README](../../README.md) describes. Run these from the project root.
 
@@ -428,6 +428,7 @@ The catalogs, budgets, receipts, pins, patches, fixtures and `assets/` below are
 | `world-fixtures.json` | The world source fixtures `intake/intake_world.py` writes. |
 | `placement-patches.json` | The source placements the zone corrects on purpose, each with its reason ([engine/README.md](../../engine/README.md#compose), Placement patches). |
 | `docs/NOTES.md` | Code notes. |
+| `docs/OBJECTS.md` | How the original's objects and events behave. |
 | `intake/intake.py`, `intake/intake_world.py`, `intake/intake_objects.py`, `intake/intake_water.py`, `intake/intake_audio.py` | Media passes, run by `tools/media/prepare-assets.py --zone angel-island`. |
 | `media-catalog.json.gz` (the catalog's indented json, gzipped since it passed GitHub's 100 MB file limit; rewritten only when its json changes), `PROVENANCE.json`, `media-validation.json`, `audio-validation.json`, `source-intake.json`, `asset-budget.json`, `assets/` | Written by the intake (`audio-validation.json` by `intake/intake_audio.py` `validate_audio`, on every full pass and refresh: each track its ROM piece's exact samples, each effect's rip in place). |
 | `intake/prepare-polish-assets.py`, `polish-assets.json`, `presentation-asset-budget.json` | The zone's Sonic poses and native roles, and the presentation inventory `tools/media/presentation-inventory.ts` writes (rerun it after the polish script). |

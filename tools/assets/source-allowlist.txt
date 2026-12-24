@@ -157,6 +157,8 @@ tools/assets/paths/zones-icecap.txt
 tools/assets/paths/zones-launch-base.txt
 tools/assets/paths/zones-marble-garden.txt
 tools/assets/quarantined.txt
+tools/assets/release.py
+tools/assets/send.py
 tools/assets/source-allowlist.txt
 tools/assets/stage.py
 tools/assets/test_library.py
@@ -178,6 +180,7 @@ tools/build/raster.mjs
 tools/build/size.mjs
 tools/build/sound-encode.mjs
 tools/build/zone-host.mjs
+tools/capacity/HFR-CAPACITY.md
 tools/capacity/capacity-browser.test.ts
 tools/capacity/capacity-browser.ts
 tools/capacity/capacity-budget.ts
@@ -214,6 +217,9 @@ tools/core/toolkit-pin.json
 tools/core/toolkit-root.mjs
 tools/core/toolkit.mjs
 tools/core/turbowarp-extensions.mjs
+tools/dev/split-hunks.py
+tools/dev/stage-paths.py
+tools/dev/worktree.py
 tools/export/export-hfr.README.md
 tools/export/export-hfr.ts
 tools/export/export-player.README.md
@@ -227,6 +233,7 @@ tools/gate/gate-policy.test.ts
 tools/gate/gate-verification.test.ts
 tools/gate/gate-verification.ts
 tools/gate/gate.mjs
+tools/media/ORIGINALS.md
 tools/media/catalog-diff.py
 tools/media/decode-level.py
 tools/media/flac-pins.mjs
@@ -247,6 +254,7 @@ tools/play/embedded-player.ts
 tools/play/play.mjs
 tools/play/player-browser.mjs
 tools/play/player-page.mjs
+tools/release/UPLOAD.md
 tools/release/hydrocity-thumbnail.ts
 tools/release/release-hydrocity.ts
 tools/release/verify-hydrocity-save.ts
@@ -344,6 +352,7 @@ zones/angel-island/bosses/act2_boss.py
 zones/angel-island/bosses/encounter_timeline.py
 zones/angel-island/bosses/fire_breath.py
 zones/angel-island/docs/NOTES.md
+zones/angel-island/docs/OBJECTS.md
 zones/angel-island/events/act1_story.py
 zones/angel-island/events/act2_events.py
 zones/angel-island/events/act2_ship.py
@@ -485,6 +494,9 @@ zones/hydrocity/README.md
 zones/hydrocity/bosses/big_shaker.py
 zones/hydrocity/bosses/screw_mobile.py
 zones/hydrocity/docs/NOTES.md
+zones/hydrocity/docs/OBJECTS.md
+zones/hydrocity/docs/PHYSICS.md
+zones/hydrocity/docs/POLISH-ASSETS.md
 zones/hydrocity/game.py
 zones/hydrocity/index.py
 zones/hydrocity/intake/intake.py
@@ -757,6 +769,7 @@ zones/marble-garden/bosses/drill.py
 zones/marble-garden/bosses/end_boss.py
 zones/marble-garden/bosses/miniboss.py
 zones/marble-garden/docs/NOTES.md
+zones/marble-garden/docs/OBJECTS.md
 zones/marble-garden/events/story.py
 zones/marble-garden/events/story_sprites.py
 zones/marble-garden/game.py

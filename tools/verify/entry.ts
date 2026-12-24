@@ -139,7 +139,9 @@ function guard(tool: string) {
     : (tool === 'replay/site-time.mjs' || ['verify/player.ts','verify/scratch.ts'].includes(tool) && value('--gl') !== 'swiftshader') ||
       tool === 'capacity/web-load.ts' && args.includes('--headed') || args.includes('--continuation')
   admit(gpu)
-  if (input.includes(tool) || tool === 'verify/scratch.ts' || selected === 'compact') preflight(selected)
+  // * a release & a frozen baseline come from the pinned assets alone, whatever MSIS3_LOCAL_EDITS says
+  const pinned = tool === 'release/release-hydrocity.ts' || tool === 'gate/gate.mjs' && value('--freeze') !== undefined
+  if (input.includes(tool) || tool === 'verify/scratch.ts' || selected === 'compact') preflight(selected, pinned)
 }
 
 if (isMainThread && process.argv[1] && existsSync(process.argv[1])) {

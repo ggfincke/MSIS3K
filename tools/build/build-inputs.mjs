@@ -127,6 +127,31 @@ export async function buildInputs({zoneName,held,multi,engineCatalog}) {
   return {sourceFiles,toolkit}
 }
 
+// opt-in files a build finds by folder or name, so one that is gone changes the build without an error
+const FOUND=/^(?:assets\/tables\/[^/]+\.json|zones\/([^/]+)\/(?:assets\/tables\/[^/]+\.json|assets\/menu\/[^/]+\.png|rows\.pin\.json|placement-patches\.json))$/
+
+// the private inputs that aren't the pinned release's: edited, removed, added since or never released. the preflight has
+// checked the cached manifest & a build records these
+export async function unreleasedInputs(sourceFiles) {
+  const {manifest}=JSON.parse(await readFile(join(root,'assets.lock.json'),'utf8'))
+  const {entries}=JSON.parse(await readFile(join(root,'cache/assets',manifest+'.json'),'utf8'))
+  const pinned=new Map(Object.values(entries).flatMap(group=>Object.entries(group)))
+  const source=new Set((await readFile(join(root,'tools/assets/source-allowlist.txt'),'utf8')).split('\n'))
+  const read=new Set(sourceFiles.map(({path})=>path))
+  const removed=[...pinned.keys()].filter(path=>{
+    const found=FOUND.exec(path)
+    return found&&!read.has(path)&&(!found[1]||read.has('zones/'+found[1]+'/manifest.json'))
+  })
+  return [...sourceFiles.filter(({path,sha256})=>pinned.has(path)?pinned.get(path)[1]!==sha256:!source.has(path)).map(({path})=>path),...removed]
+}
+
+// * a baseline, a release check & a release go through this. the preflight only sees indexed paths, but a build also
+// reads the files FOUND matches
+async function requireReleased(sourceFiles,what) {
+  const files=await unreleasedInputs(sourceFiles)
+  if(files.length)throw new Error(what+' uses assets no release holds: '+files.slice(0,5).join(', ')+(files.length>5?', ...':'')+'. Release them or go back to the pinned ones. New source files belong in tools/assets/source-allowlist.txt')
+}
+
 // the toolchain beside the toolkit that archive bytes depend on: node (zlib), flac (turbowarp sounds, its version in
 // each), the composing python (its math draws the generated art) & lame only for a zone w/ an archive whose tier may
 // ship an mp3 (shipsMp3); an upgrade w/ unchanged sources must not leave a pointer looking current
@@ -138,12 +163,15 @@ export const toolchain=mp3=>({node:process.version,zlib:process.versions.zlib,
   python:pythonVersion??=execFileSync('uv',['run','python','-c','import sys; print(".".join(map(str, sys.version_info[:3])))'],{env:pythonEnv,cwd:root,encoding:'utf8'}).trim()})
 export const runId=({sourceFiles,toolkit,mp3})=>sha(JSON.stringify({sourceFiles,toolkit,toolchain:toolchain(mp3)}))
 
-// the run id a build of the zone would stamp now, read after validating the raw catalog inputs once across profiles and held zones
-export async function zoneBuildRunId(zoneName) {
+// the run id a build of the zone would stamp now, read after validating the raw catalog inputs once across profiles and
+// held zones. released refuses inputs the pinned release doesn't hold
+export async function zoneBuildRunId(zoneName,{released=false}={}) {
   const manifestOf=async name=>JSON.parse(await readFile(join(root,'zones',name,'manifest.json'),'utf8'))
   const zone={manifest:await manifestOf(zoneName)},multi=zone.manifest.zones??null
   const held=await Promise.all((multi?multi.map(item=>item.id):[zoneName]).map(async name=>({name,zoneRoot:join(root,'zones',name),zone:{manifest:await manifestOf(name)}})))
   const engineCatalog=JSON.parse(await readFile(join(root,ENGINE_CATALOGS[0])))
   await verifyRawInputs(held)
-  return runId({...await buildInputs({zoneName,held,multi,engineCatalog}),mp3:shipsMp3(zone.manifest)})
+  const inputs=await buildInputs({zoneName,held,multi,engineCatalog})
+  if(released)await requireReleased(inputs.sourceFiles,zoneName)
+  return runId({...inputs,mp3:shipsMp3(zone.manifest)})
 }

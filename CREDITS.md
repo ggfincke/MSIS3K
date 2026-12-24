@@ -73,7 +73,7 @@ Zone-specific supplementary art used in private build inputs:
 
 ## Character art, effects, sounds, and voices
 
-These third-party rips supplement the Sonic 3 inputs in private builds and are not included in this public source repository. Design notes on how Hydrocity's supplementary animations were adapted are documented in private Hydrocity preparation notes.
+These third-party rips supplement the Sonic 3 inputs in private builds and are not included in this public source repository. Design notes on how Hydrocity's supplementary animations were adapted are in [Hydrocity polish assets](zones/hydrocity/docs/POLISH-ASSETS.md).
 
 Custom redraws for the twisted-ramp tumble and vine spin, as well as the hand-edited ten-pose spinning-column twirl, derive from the credited Sonic Advance 3 Sonic sheet and Sonic 3 & Knuckles motion and are held with private build inputs rather than in this public repository.
 
