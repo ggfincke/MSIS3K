@@ -8,6 +8,9 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 
 const env = {...process.env, SA3_TOOLKIT: '/unavailable-toolkit', UV_OFFLINE: '1'}
+// a pull request's policy step runs the base catalog, so read the proposed lists w/ the proposed one here
+const lists = spawnSync('uv', ['run','--no-project','python','-B','-I','tools/assets/catalog.py'], {encoding: 'utf8', env})
+assert.equal(lists.status, 0, lists.stderr)
 const status = spawnSync('uv', ['run','--no-project','python','-B','tools/assets/library.py',
   'status','--zone','hydrocity','--json'], {encoding: 'utf8', env, maxBuffer: 8 * 1024 * 1024})
 assert.equal(status.status, 0, status.stderr)

@@ -66,3 +66,16 @@ def read_frames(name: str, field: str, count: int) -> list[int]:
     if not values or any(type(value) is not int or not 0 <= value < 128 for value in values):
         raise ValueError(f'Unexpected animation operand for {name} {field}')
     return values.copy()
+
+
+def read_original(module: str, field: str, kind: type) -> Any:
+    # preparation inputs are kept apart from runtime tables, so an ordinary restore never needs them
+    if not re.fullmatch(r'(?:tools/media|zones/[a-z-]+/intake)/[a-z0-9_-]+\.py', module):
+        raise ValueError('Invalid preparation module')
+    path = ROOT / 'reference/regeneration' / (module + '.json')
+    if not path.is_file():
+        raise FileNotFoundError(f'Private preparation data is missing: {path.relative_to(ROOT)}')
+    value = _table(path)[field]
+    if type(value) is not kind:
+        raise ValueError(f'Unexpected preparation input type for {field}')
+    return value

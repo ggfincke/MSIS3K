@@ -53,7 +53,7 @@ The `sonic-adventure-3` project (2026), also by Garrett Fincke, rebuilt both Scr
 
 ## Sonic the Hedgehog 3 zones (six-zone preview)
 
-Original Sonic the Hedgehog 3 game art, level data, and audio belong to SEGA, Sonic Team, and Sega Technical Institute. The extracted game tables, sprite rips, sound effects, ROM files, and rendered music tracks are not distributed in this public source repository; they live only in private build inputs. Some individual values from the game, such as coordinates, timings, speeds, object numbers, and water heights, remain in the source and zone manifests.
+Original Sonic the Hedgehog 3 game art, level data, and audio belong to SEGA, Sonic Team, and Sega Technical Institute. The extracted game tables, sprite rips, sound effects, ROM files, and rendered music tracks are not distributed in this public source repository; they live only in private build inputs. Some individual values from the game, such as coordinates, timings, speeds, object numbers, and water heights, remain in the source, guides and zone manifests.
 
 Across all six current Sonic 3 zones (Angel Island, Hydrocity, Marble Garden, Carnival Night, IceCap, and Launch Base):
 

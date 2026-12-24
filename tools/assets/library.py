@@ -540,10 +540,8 @@ def _load_descriptor(keys, zone):
     try:
         return catalog.descriptor(ROOT, keys)
     except ValueError as error:
-        if 'scratch-edition' not in keys:
-            raise
         runtime = getattr(catalog, 'RUNTIME', None)
-        if not runtime:
+        if not runtime or set(keys) <= set(runtime):
             raise
         try:
             lock, _ = catalog.descriptor(ROOT, runtime)
@@ -551,7 +549,7 @@ def _load_descriptor(keys, zone):
             raise error from None
         if lock.get('format') == 2 and lock.get('compact') == []:
             raise UnavailableError(
-                f"Compact target (--zone {zone or 'compact'}) is unavailable in runtime-only release {lock['version']}"
+                f"{zone.capitalize()} target (--zone {zone}) is unavailable in runtime-only release {lock['version']}"
             ) from error
         raise
 
@@ -616,8 +614,6 @@ def _persist_receipt(lock, keys, receipt_name, verified):
 
 def run(args):
     keys = catalog.selection(args.zone)
-    if args.zone == 'compact' and args.action == 'restore':
-        raise UnavailableError('Compact Scratch requires a separate reviewed release')
     lock, indexes = _load_descriptor(keys, args.zone)
     held = catalog.withheld(ROOT, args.zone)
     commands = _read_quarantined(ROOT) if 'scratch-edition' in keys else []

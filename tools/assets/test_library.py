@@ -47,7 +47,7 @@ class LibraryTests(unittest.TestCase):
         self.root.mkdir()
         self.source.mkdir()
         self.enterContext(patch.multiple(library, ROOT=self.root, CACHE=self.root / 'cache'))
-        self.doc = {'format': 1, 'version': 'v1', 'source': 'a' * 40, 'provenance': 'synthetic',
+        self.doc = {'format': 3, 'version': 'v1', 'source': 'a' * 40, 'provenance': 'synthetic',
                     'entries': {}, 'bundles': {}}
 
     def bundle(self, key, files, members=None):
@@ -106,7 +106,7 @@ class LibraryTests(unittest.TestCase):
     def test_incompatible_version_with_matching_manifest_hash(self):
         self.doc['version'] = 'v2'
         with self.assertRaisesRegex(ValueError, 'Incompatible'):
-            catalog.validate(self.doc, {'version': 'v1'}, {})
+            catalog.validate(self.doc, {'format': 3, 'version': 'v1'}, {})
 
     def test_conflict_preserves_local_file_and_prevents_partial_install(self):
         self.bundle('shared', {'first': b'ok', 'second': b'new'})
@@ -137,6 +137,27 @@ class LibraryTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 catalog.data_path('shared', name)
 
+    def test_command_records_and_regeneration_data_need_exact_names(self):
+        commands = 'scratch_edition/records/commands/'
+        self.assertEqual(len(catalog.COMMANDS), 15)
+        for name in ('act-hydrocity-1.txt', 'dictionary.txt', 'lookups.json', 'program.txt'):
+            catalog.data_path('scratch-edition', commands + name)
+        catalog.data_path('regeneration', 'reference/regeneration/zones/icecap/intake/intake.py.json')
+        for key, name in [
+            ('scratch-edition', commands + 'act-hydrocity-3.txt'),
+            ('scratch-edition', commands + 'extra.json'),
+            ('scratch-edition', 'scratch_edition/records/program.txt'),
+            ('scratch-edition', 'scratch_edition/media/notes.txt'),
+            ('shared', commands + 'program.txt'),
+            ('regeneration', commands + 'program.txt'),
+            ('regeneration', 'reference/regeneration/tools/media/sheet.png'),
+            ('regeneration', 'reference/regeneration/skdisasm/level.json'),
+            ('regeneration', 'reference/skdisasm/tools/media/level.py.json'),
+            ('shared', 'reference/regeneration/tools/media/prepare.py.json'),
+        ]:
+            with self.subTest(key=key, name=name), self.assertRaises(ValueError):
+                catalog.data_path(key, name)
+
     def test_cached_offline_recovery_and_invalidation(self):
         self.bundle('shared', {'assets/one.bin': b'abc'})
         self.restore()
@@ -159,7 +180,7 @@ class LibraryTests(unittest.TestCase):
         path = self.source / 'versions/v1/manifest.json'
         path.parent.mkdir(parents=True)
         path.write_text(json.dumps(self.doc))
-        lock = dict(version='v1', manifest=catalog.sha(path), groups=dict.fromkeys(indexes, 1))
+        lock = dict(format=3, version='v1', manifest=catalog.sha(path), groups=dict.fromkeys(indexes, 1))
 
         def remote(command, **kwargs):
             self.assertIn('--max-transfer', command)
@@ -211,13 +232,20 @@ class LibraryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.restore()
         self.assertFalse((self.root / 'assets/program.json').exists())
+        record = self.root / 'program.txt'
+        record.write_bytes(b'@12\n3 -4.5\n6 "left arrow"\n7 ""\n')
+        catalog.check_content(record)
+        for raw in (b'', b'#!/bin/sh\n', b'import os\n', b'3 -4.5\n\n', b'3 "a\x00"\n'):
+            record.write_bytes(raw)
+            with self.subTest(raw=raw), self.assertRaisesRegex(ValueError, 'command record'):
+                catalog.check_content(record)
 
     def test_descriptor_rejects_private_fields_and_case_collisions(self):
-        lock = dict(format=1, version='preview', manifest=None, groups=dict.fromkeys(catalog.GROUPS, 1),
-                    compact=list(catalog.GROUPS))
+        lock = dict(format=3, version='preview', manifest=None, groups=dict.fromkeys(catalog.GROUPS, 1),
+                    compact=list(catalog.COMPACT))
         path = self.root / 'assets.lock.json'
         path.write_text(json.dumps(dict(lock, provenance='synthetic')))
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, 'metadata fields'):
             catalog.descriptor(self.root)
         lock['groups']['shared'] = 2
         path.write_text(json.dumps(lock))
@@ -265,12 +293,17 @@ class LibraryTests(unittest.TestCase):
         mjs.write_text(f'export const EXTENSIONS = [\n{mjs_entries}\n]\n', encoding='utf-8')
         return dest, mjs, payloads
 
-    def _setup_format2_release(self):
-        self.doc['format'] = 2
+    def _setup_release(self, version=2):
+        self.doc['format'] = version
+        groups, compact = catalog.FORMATS[version]
         indexes = {}
-        for key in catalog.RUNTIME:
+        for key in groups:
             if key == 'audio':
                 name, body = 'assets/audio.json', b'{"group":"audio"}'
+            elif key == 'scratch-edition':
+                name, body = 'scratch_edition/records/commands/program.txt', b'1 2\n'
+            elif key == 'regeneration':
+                name, body = 'reference/regeneration/tools/media/prepare.py.json', b'["dict",[]]'
             elif '/' in key:
                 name, body = key + '/fixture.bin', key.encode()
             else:
@@ -285,11 +318,11 @@ class LibraryTests(unittest.TestCase):
         manifest_path.write_text(json.dumps(self.doc), encoding='utf-8')
         pin = catalog.sha(manifest_path)
         lock = {
-            'format': 2,
+            'format': version,
             'version': 'v1',
             'manifest': pin,
-            'groups': dict.fromkeys(catalog.RUNTIME, 1),
-            'compact': [],
+            'groups': dict.fromkeys(groups, 1),
+            'compact': list(compact),
         }
         (self.root / 'assets.lock.json').write_text(json.dumps(lock), encoding='utf-8')
         tools = self.root / 'tools/assets'
@@ -545,7 +578,7 @@ class LibraryTests(unittest.TestCase):
         self.restore()
         pin = 'f' * 64
         (self.root / 'cache' / (pin + '.json')).touch()
-        runtime = tuple(g for g in catalog.GROUPS if g != 'scratch-edition')
+        runtime = catalog.RUNTIME
         format2_lock = {'format': 2, 'version': 'v1', 'manifest': pin, 'groups': {'shared': 1}, 'compact': []}
 
         def fake_descriptor(root, keys=runtime):
@@ -583,7 +616,7 @@ class LibraryTests(unittest.TestCase):
             restore_mock.assert_not_called()
 
     def test_format2_pinned_selective_restore_receipt_merge_and_offline_verify(self):
-        lock, indexes = self._setup_format2_release()
+        lock, indexes = self._setup_release()
         clean_env = {k: v for k, v in os.environ.items() if k != 'MSIS3_ASSETS'}
         with patch.dict(os.environ, clean_env, clear=True):
             # real 9-group format 2 lock, indexes, and manifest validation w/o descriptor mocks
@@ -636,16 +669,34 @@ class LibraryTests(unittest.TestCase):
             self.assertEqual(report['issues']['shared'], {'assets/shared.bin': 'corrupt'})
             shared_path.write_bytes(b'shared')
 
-            # compact stays denied across all actions against the real format 2 descriptor
-            for action in ('status', 'verify', 'preflight', 'restore'):
-                code, payload, _ = self._run_cli_json([action, '--zone', 'compact', '--json'])
-                self.assertEqual(code, 2)
-                self.assertEqual(payload['status'], 'unavailable')
-                self.assertIn('Compact', payload['error'])
+            # compact & regeneration stay denied across all actions against the real format 2 descriptor
+            for zone in ('compact', 'regeneration'):
+                for action in ('status', 'verify', 'preflight', 'restore'):
+                    code, payload, _ = self._run_cli_json([action, '--zone', zone, '--json'])
+                    self.assertEqual(code, 2)
+                    self.assertEqual(payload['status'], 'unavailable')
+                    self.assertIn(zone.capitalize(), payload['error'])
             self.assertFalse((self.root / 'scratch_edition').exists())
+            self.assertFalse((self.root / 'reference').exists())
+
+    def test_format3_restores_compact_and_regeneration_only_on_request(self):
+        self._setup_release(3)
+        program = self.root / 'scratch_edition/records/commands/program.txt'
+        prepare = self.root / 'reference/regeneration/tools/media/prepare.py.json'
+        clean_env = {k: v for k, v in os.environ.items() if k != 'MSIS3_ASSETS'}
+        with patch.dict(os.environ, clean_env, clear=True):
+            for zone, present in [('multi', (False, False)), ('compact', (True, False)), ('regeneration', (True, True))]:
+                code, report, _ = self._run_cli_json(['restore', '--zone', zone, '--from', str(self.source), '--json'])
+                self.assertEqual((code, report['quarantined']), (0, []))
+                self.assertEqual(report['issues'], {key: {} for key in catalog.selection(zone)})
+                self.assertEqual((program.is_file(), prepare.is_file()), present)
+            with patch.object(library, 'check_extensions', return_value=([], {})):
+                self.assertEqual(self._run_cli_json(['preflight', '--zone', 'compact', '--json'])[0], 0)
+            program.write_bytes(b'1 3\n')
+            self.assertEqual(self._run_cli_json(['verify', '--zone', 'compact', '--json'])[0], 2)
 
     def test_receipt_persistence_failure_emits_single_incompatible_json(self):
-        lock, _ = self._setup_format2_release()
+        lock, _ = self._setup_release()
         code, _, _ = self._run_cli_json(['restore', '--zone', 'hydrocity', '--from', str(self.source), '--json'])
         self.assertEqual(code, 0)
 

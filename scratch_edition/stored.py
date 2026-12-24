@@ -10,7 +10,7 @@ from pathlib import Path
 import struct
 import zlib
 
-# source formats & layout rules: scratch_edition/records/README.md
+# source formats & layout rules: scratch_edition/RECORDS.md
 RECORDS_DIR = Path(__file__).resolve().parent / 'records'
 
 # * sheet geometry shared with Level data sheets and Level byte probe: 5x3 tiles of 408x340 4-bit texels
@@ -577,7 +577,7 @@ def _art_record(relative: str) -> bytes:
 
 
 def _foreground_rows(relative: str) -> bytes:
-    """Retired Development terrain streams: no 5J.1 loader reads them, but the sheets keep them."""
+    """Retired Development terrain streams: the loader no longer reads them, but the sheets keep them."""
     rows = []
     for field in _read_json(relative)['fields'].values():
         values = field['values']

@@ -9,12 +9,18 @@ import unicodedata
 
 ZONES = ('angel-island', 'carnival-night', 'hydrocity', 'icecap', 'launch-base', 'marble-garden')
 BASE = ('shared', 'characters', 'audio')
-GROUPS = (*BASE, 'scratch-edition', *('zones/' + zone for zone in ZONES))
-RUNTIME = tuple(key for key in GROUPS if key != 'scratch-edition')
-COMPACT_PROGRAM = {
-    'scratch_edition/media/actor-data/campaign_simulation.json',
-    'scratch_edition/records/tables/shared.json',
-}
+RUNTIME = (*BASE, *('zones/' + zone for zone in ZONES))
+COMPACT = (*RUNTIME, 'scratch-edition')
+GROUPS = (*COMPACT, 'regeneration')
+# format 2 is the runtime-only release v1, format 3 adds the compact & regeneration bundles
+FORMATS = {2: (RUNTIME, ()), 3: (GROUPS, COMPACT)}
+# * the only compiled program records a bundle may hold, each by its exact name
+COMMANDS = frozenset('scratch_edition/records/commands/' + name for name in (
+    *(f'act-{zone}-{act}.txt' for zone in ZONES for act in (1, 2)), 'dictionary.txt', 'lookups.json', 'program.txt'))
+COMMAND_LINE = re.compile(rb'@[0-9]+|[0-9]+ (?:-?[0-9]+(?:\.[0-9]+)?|"[ ./0-9A-Za-z_-]{0,64}")')
+# one file per preparation tool, named after it, so no original game file fits
+REGENERATION = re.compile(
+    r'reference/regeneration/(?:tools/media|zones/(?:' + '|'.join(ZONES) + r')/intake)/[a-z0-9_-]+\.(?:py|mjs)\.json')
 DATA = {'.png', '.wav', '.mp3', '.flac', '.json', '.bin', '.ttf', '.svg'}
 RESERVED = re.compile(r'^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)', re.I)
 
@@ -72,6 +78,8 @@ def safe(root, name):
 
 def data_path(key, name):
     relative(name)
+    if key == 'scratch-edition' and name in COMMANDS:
+        return
     suffix = PurePosixPath(name).suffix
     if suffix not in DATA and not name.endswith('/media-catalog.json.gz'):
         raise ValueError(f'Unexpected input type: {name}')
@@ -90,6 +98,8 @@ def data_path(key, name):
         valid = name.startswith(('scratch_edition/media/', 'scratch_edition/records/'))
         if '/commands/' in name:
             valid = False
+    elif key == 'regeneration':
+        valid = REGENERATION.fullmatch(name)
     else:
         valid = name.startswith(('assets/', 'web/art/', 'reference/sa3/', 'reference/s3k/tables/'))
     if not valid:
@@ -106,7 +116,9 @@ def selection(zone):
     if zone in (None, 'multi'):
         return RUNTIME
     if zone == 'compact':
-        return GROUPS
+        return COMPACT
+    if zone == 'regeneration':
+        return ('regeneration',)
     requested = zone.split(',')
     if not set(requested) <= {*ZONES, 'multi'} or len(set(requested)) != len(requested):
         raise ValueError('Unknown or repeated zone')
@@ -116,7 +128,7 @@ def selection(zone):
 
 
 def withheld(root, zone):
-    # regeneration and compact sources cannot satisfy a runtime import
+    # compact sources & preparation tools cannot satisfy a runtime import
     paths = safe(root, 'tools/assets/withheld.txt').read_text().splitlines()
     prefixes = ['engine/', *(key + '/' for key in selection(zone) if key.startswith('zones/'))]
     campaign = zone in (None, 'compact') or 'multi' in zone.split(',')
@@ -126,6 +138,9 @@ def withheld(root, zone):
         prefixes.append('scratch_edition/')
 
     def required(path):
+        if zone == 'regeneration':
+            return path == 'engine/core/tables.py' or path.endswith(('.py', '.mjs')) and (
+                path.startswith('tools/media/') or '/intake/' in path)
         if path == 'tools/build/multi_zone.py':
             return campaign
         return path.startswith(tuple(prefixes)) and '/intake/' not in path and path.endswith('.py')
@@ -141,14 +156,13 @@ def withheld(root, zone):
 def descriptor(root, keys=None):
     lock = read(safe(root, 'assets.lock.json'))
     fields(lock, ('format', 'version', 'manifest', 'groups', 'compact'))
-    version = number(lock['format'])
-    groups = RUNTIME if version == 2 else GROUPS
-    if version not in (1, 2) or lock['compact'] != ([] if version == 2 else list(GROUPS)):
+    groups, compact = FORMATS.get(number(lock['format']), (None, ()))
+    if groups is None or lock['compact'] != list(compact):
         raise ValueError('Incompatible asset format or compact dependencies')
     if keys is None:
         keys = groups
     if not set(keys) <= set(groups):
-        raise ValueError('Compact Scratch is quarantined and unavailable in this runtime release')
+        raise ValueError('Compact and regeneration data are unavailable in this runtime release')
     if lock['version'] == 'preview':
         if lock['manifest'] is not None:
             raise ValueError('Preview cannot pin a production library')
@@ -160,10 +174,18 @@ def descriptor(root, keys=None):
     for count in lock['groups'].values():
         if not number(count):
             raise ValueError('Empty or invalid group')
+    indexes = read_indexes(root, keys)
+    for key, names in indexes.items():
+        if len(names) != lock['groups'][key]:
+            raise ValueError('Invalid index: ' + key)
+    return lock, indexes
+
+
+def read_indexes(root, keys):
     seen, indexes = set(), {}
     for key in keys:
         names = safe(root, index_path(key)).read_text(encoding='utf-8').splitlines()
-        if not names or names != sorted(names) or len(names) != number(lock['groups'][key]):
+        if not names or names != sorted(names):
             raise ValueError('Invalid index: ' + key)
         for name in names:
             data_path(key, name)
@@ -177,14 +199,13 @@ def descriptor(root, keys=None):
             path = path.rpartition('/')[0]
             if path in seen:
                 raise ValueError('File conflicts with directory')
-    return lock, indexes
+    return indexes
 
 
 def validate(doc, lock, indexes):
     fields(doc, ('format', 'version', 'source', 'provenance', 'entries', 'bundles'))
-    version = number(doc['format'])
-    groups = RUNTIME if version == 2 else GROUPS
-    if (version not in (1, 2) or version != lock.get('format', 1)
+    groups, _ = FORMATS.get(number(doc['format']), (None, ()))
+    if (groups is None or doc['format'] != lock.get('format')
             or doc['version'] != lock['version'] or doc['version'] == 'preview'):
         raise ValueError('Incompatible release')
     if not re.fullmatch('[a-f0-9]{40}', doc['source']) or not isinstance(doc['provenance'], str) or not doc['provenance']:
@@ -278,6 +299,9 @@ def check_content(path):
             tags.remove(tag)
             if tag == b'maxp' and (length < 32 or raw[start + 26:start + 28] != b'\0\0'):
                 raise ValueError('Font instruction data is outside this release')
+    elif suffix == '.txt':
+        if not all(map(COMMAND_LINE.fullmatch, path.read_bytes().removesuffix(b'\n').split(b'\n'))):
+            raise ValueError('Unexpected command record')
     elif suffix == '.bin':
         if header.startswith((b'#!', b'\x7fELF', b'PK\x03\x04', b'\x00asm')):
             raise ValueError('Invalid binary table')
@@ -290,14 +314,17 @@ def check_content(path):
 if __name__ == '__main__':
     root = Path.cwd()
     descriptor(root)
+    # a runtime-only lock leaves two indexes out, so read all of them
+    for name in read_indexes(root, GROUPS)['regeneration']:
+        if not safe(root, name.removeprefix('reference/regeneration/').removesuffix('.json')).is_file():
+            raise ValueError('Regeneration file without a tool: ' + name)
     for file, prefixes, suffixes in [
             ('withheld', ('engine/', 'tools/', 'scratch_edition/', 'zones/'), ('.py', '.ts', '.mjs')),
             ('quarantined', ('scratch_edition/records/commands/',), ('.txt', '.json')),
             ('dependencies', ('reference/turbowarp-extensions/',), ('.js', '.md', '.patch', '.json'))]:
         paths = safe(root, 'tools/assets/' + file + '.txt').read_text().splitlines()
         if paths != sorted(set(paths)) or any(
-                not (relative(p).startswith(prefixes) or file == 'quarantined' and p in COMPACT_PROGRAM)
-                or not p.endswith(suffixes)
+                not relative(p).startswith(prefixes) or not p.endswith(suffixes)
                 or re.search('[0-9a-fA-F]{32}', p) for p in paths):
             raise ValueError('Invalid additional dependency list: ' + file)
     print('Validated release descriptor and all path indexes')
