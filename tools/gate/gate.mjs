@@ -421,13 +421,22 @@ const tapePath = (zone, tape) => join(root, 'zones', zone, 'tapes', tape + '.jso
 
 let failures = 0
 const summary = join(runDir, 'summary.txt')
-const note = async (line, failed = false) => { if (failed) failures++; console.log(line); await appendFile(summary, line + '\n') }
+// * hosted jobs run the gate again after the time limit, so a failure may not get lost between rounds. each goes to
+// failures.txt at once & a resumed round judges a failed pair's saved evidence again (tools/verify/hosted.ts)
+const keepFailures = process.env.MSIS3_KEEP_FAILURES === '1'
+const keepFailure = async line => { if (keepFailures) await appendFile(join(runDir, 'failures.txt'), line + '\n') }
+const note = async (line, failed = false) => {
+  if (failed) { failures++; await keepFailure(line) }
+  console.log(line)
+  await appendFile(summary, line + '\n')
+}
 retryLog = summary
 await note('gate ' + args.label + ': ' + JSON.stringify({...args, lanes, zones, jobs, pre, new: newSource, out: runDir, patterns: Object.fromEntries(zones.map(zone => [zone, patternOf(zone)])), ignoreKind: userKinds.join(','), snapshot: SNAPSHOT_EVERY, tieMargin: TIE_MARGIN, tieShare: TIE_SHARE, tieRun: TIE_RUN}))
 for (const line of policyWarnings) await note(line)
 
 const deadlineRaw = process.env.MSIS3_DEADLINE_MS
-const deadlineMs = deadlineRaw === undefined || deadlineRaw === '' ? null : Number(deadlineRaw)
+// a hosted gate stops itself 5 s before the queue would, which leaves time to write its verdict (as tools/verify/run.ts does)
+const deadlineMs = deadlineRaw === undefined || deadlineRaw === '' ? null : Number(deadlineRaw) - (keepFailures ? 5000 : 0)
 if (deadlineMs !== null && (!Number.isFinite(deadlineMs) || deadlineMs <= 0)) {
   throw new Error('MSIS3_DEADLINE_MS must be a positive epoch timestamp in milliseconds')
 }
@@ -457,7 +466,7 @@ if (checkpointDir) {
   const {readIdentity} = await import('../core/toolkit.mjs')
   const envIdentity = await cpMod.buildEnvironmentIdentity({rootDir: root, toolkitDir: toolkit, toolkit: await readIdentity()})
   const resumeEnabled = process.env.MSIS3_RESUME === '1' && (args['trace-cache'] !== 'off' || repairReview)
-  checkpoints = cpMod.createCheckpointStore({dir: checkpointDir, resume: resumeEnabled, label: args.label, env: envIdentity})
+  checkpoints = cpMod.createCheckpointStore({dir: checkpointDir, resume: resumeEnabled, label: args.label, env: envIdentity, keepFailures})
   await note('checkpoints: dir ' + checkpointDir + ' | mode ' + (resumeEnabled ? 'resume' : 'save') + (process.env.MSIS3_RESUME === '1' && !resumeEnabled ? ' (reuse disabled by --trace-cache off)' : '') + ' | browser ' + envIdentity.browser.version + ' (' + envIdentity.browser.glBackend + '/' + envIdentity.browser.glSync + ')')
 }
 
@@ -1085,7 +1094,7 @@ async function pair (spec) {
         runDir,
         validatePayload: candidate => {
           const ev = evaluateObservePure(candidate, spec, requiredExpect)
-          return !ev.failed && !ev.guards.failed && !ev.needsWater32
+          return (keepFailures || !ev.failed && !ev.guards.failed) && !ev.needsWater32
         },
       })
     } catch (error) {
@@ -1099,12 +1108,12 @@ async function pair (spec) {
     }
     if (restored) {
       const {data: d, receipt} = restored
-      const {parts, guards} = evaluateObservePure(d, spec, requiredExpect)
+      const {parts, guards, failed: differs} = evaluateObservePure(d, spec, requiredExpect), failed = differs || guards.failed
       const lineParts = [parts[0], 'checkpoint reused ' + receipt.keyHash.slice(0, 12), ...parts.slice(1), ...endParts(d), ...guards.parts]
       recordPair(spec, 'reused')
-      recordOutcome(spec, false)
+      recordOutcome(spec, failed)
       recordReusedOutcome(spec)
-      await note(spec.name + ': ' + lineParts.join(' | ') + shas, false)
+      await note(spec.name + ': ' + lineParts.join(' | ') + shas, failed)
       await classifyDifferences(d, spec)
       return d
     }
@@ -1128,12 +1137,13 @@ async function pair (spec) {
   await note(spec.name + ': ' + parts.join(' | ') + shas, pairFailed)
   await classifyDifferences(d, spec)
   if (repairReview && d.differences?.length && pairFailed) await captureReview(spec,d)
-  if (checkpoints && baseKey && !pairFailed && !ev.needsWater32) {
+  if (checkpoints && baseKey && (keepFailures || !pairFailed) && !ev.needsWater32) {
     await checkpoints.saveObserve({
       baseKey,
       tracesMode: spec.tracesMode ?? 'none',
       meta: {name: spec.name, stem: spec.stem, lane: spec.lane ?? null, zone: spec.zone, tape: spec.tape, left: spec.left, right: spec.right, aSha256: spec.a.sha256, bSha256: spec.b.sha256},
       payload: d,
+      failed: pairFailed,
     })
   }
   return d
@@ -1211,12 +1221,16 @@ const queueGroup = (lane, steps) => {
   if (args['trace-cache'] === 'off') for (const step of steps) queue(lane, step)
   else if (steps.length) { planLane(lane, steps.length); tasks.push({priority: LANE_PRIORITY[lane] ?? 2, steps}) }
 }
-// work a later lane reports in its own order runs in the pool w/ the comparisons, after them; later(work) queues it &
-// returns its result's promise
-function later (work) {
+// work a later lane reports in its own order runs in the pool w/ the comparisons, after them; later(name, work) queues it &
+// returns its result's promise. an error is kept at once, since the time limit can cut the report
+function later (name, work) {
   let settle
   const result = new Promise(resolve => { settle = resolve })
-  tasks.push({priority: 3, steps: async () => settle(await work())})
+  tasks.push({priority: 3, steps: async () => {
+    const done = await work(), error = done.pair.find(side => side?.error)?.error
+    if (error) await keepFailure(name + ': ' + error)
+    settle(done)
+  }})
   return result
 }
 // a zone policy's traced sound starts & sprite locals ride w/ its L1 pairs; a held zone's tapes on a multi-zone project
@@ -1273,7 +1287,8 @@ const runCountPair = async (zone, id, tape, stemPrefix, extra) => {
     return [r, r]
   }
   const left = await counted(stemPrefix + '-new', zone, tape, archives.new[zone][id], extra)
-  if (left.deadline) return [left, left]
+  // one broken side fails the pair, & the time limit could cut the other before anything says so
+  if (left.deadline || left.error) return [left, left]
   const right = await counted(stemPrefix + '-pre', zone, tape, archives.pre[zone][id], [...extra, ...preRenamed('pre')])
   return [left, right]
 }
@@ -1306,7 +1321,7 @@ async function runL9CountWithCheckpoint ({zone, hostZone = zone, id, tape, left,
     y = x
   } else {
     x = await counted(leftStem, zone, tape, a, extra, tapeFile)
-    y = x.deadline ? x : await counted(rightStem, zone, tape, b, [...extra, ...(rightRename ? preRenamed('pre') : [])])
+    y = x.deadline || x.error ? x : await counted(rightStem, zone, tape, b, [...extra, ...(rightRename ? preRenamed('pre') : [])])
   }
   if (x.deadline || y.deadline) return {pair: [x, y], reused: null}
   if (checkpoints && countKey && !x.error && !y.error) {
@@ -1385,6 +1400,8 @@ for (const zone of zones) {
         if (settleShared) {
           const res = await runL9CountWithCheckpoint({zone, id: 'turbowarp', tape, left: 'new', right: 'pre', a: newArc, b: preArc, leftStem: 'count-' + zone + '-turbowarp-' + tape + '-new', rightStem: 'count-' + zone + '-turbowarp-' + tape + '-new', extra, window: winKey || null, same: true})
           if (res.pair[0].deadline) { settleShared(res.pair); return }
+          // lane 9 reports this one at the end, which the time limit can cut
+          if (res.pair[0].error) await keepFailure('L9 cost ' + zone + '/turbowarp/' + tape + ': ' + res.pair[0].error)
           if (res.reused) sharedReused.set(sharedKey, res.reused)
           settleShared(res.pair)
         }
@@ -1545,7 +1562,7 @@ if (lanes.includes(9)) {
       right = left
     } else {
       left = await totals(a, 'size-' + zone + '-' + id + '-new')
-      right = left.deadline ? left : await totals(b, 'size-' + zone + '-' + id + '-pre')
+      right = left.deadline || left.error ? left : await totals(b, 'size-' + zone + '-' + id + '-pre')
     }
     if (left.deadline || right?.deadline) return {pair: [left, right], reused: null}
     if (checkpoints && sizeKey && !left.error && (!right || !right.error)) {
@@ -1560,7 +1577,7 @@ if (lanes.includes(9)) {
   for (const zone of zones) for (const id of idsOf(zone).filter(id => has(zone, id))) {
     planLane(9)
     const same = skipIdentical && archives.new[zone][id].sha256 === archives.pre[zone][id].sha256
-    const sizes = later(() => runSizeWithCheckpoint(zone, id, archives.new[zone][id], archives.pre[zone][id], same))
+    const sizes = later('L9 ' + zone + '-' + id, () => runSizeWithCheckpoint(zone, id, archives.new[zone][id], archives.pre[zone][id], same))
     costReports.push(async () => {
       const {pair: [a, b], reused} = await sizes
       if (a.deadline || b.deadline) return
@@ -1580,7 +1597,7 @@ if (lanes.includes(9)) {
     const same = skipIdentical && archives.new[zone][id].sha256 === archives.pre[zone][id].sha256 && !renameMap.length
     const counts = shared
       ? shared.then(pair => ({pair, reused: sharedReused.get(sharedKey) ?? null}))
-      : later(() => runL9CountWithCheckpoint({zone, id, tape, left: 'new', right: 'pre', a: archives.new[zone][id], b: archives.pre[zone][id], leftStem: 'count-' + zone + '-' + id + '-' + tape + '-window-new', rightStem: 'count-' + zone + '-' + id + '-' + tape + '-window-pre', extra, window: window ?? null, same, rightRename: true}))
+      : later('L9 cost ' + zone + '/' + id + '/' + tape, () => runL9CountWithCheckpoint({zone, id, tape, left: 'new', right: 'pre', a: archives.new[zone][id], b: archives.pre[zone][id], leftStem: 'count-' + zone + '-' + id + '-' + tape + '-window-new', rightStem: 'count-' + zone + '-' + id + '-' + tape + '-window-pre', extra, window: window ?? null, same, rightRename: true}))
     costReports.push(async () => {
       const {pair: [a, b], reused} = await counts
       if (a.deadline || b.deadline) return
@@ -1597,7 +1614,7 @@ if (lanes.includes(9)) {
     const archive = archives.new[zone].turbowarp
     if (!has(zone, 'turbowarp')) {
       planLane(9)
-      const size = later(() => runSizeWithCheckpoint(zone, 'turbowarp', archive, null, false))
+      const size = later('L9 ' + zone + '-turbowarp', () => runSizeWithCheckpoint(zone, 'turbowarp', archive, null, false))
       costReports.push(async () => {
         const {pair: [a], reused} = await size
         if (a.deadline) return
@@ -1611,7 +1628,7 @@ if (lanes.includes(9)) {
       const source = entry.source ?? entry.id, extra = window ? ['--window', window, '--through-window', 'on'] : [], tapeFile = await tapeIn({...entry, id: source}, tape), b = archives.new[source].turbowarp
       planTape(tape)
       planLane(9)
-      const counts = later(() => runL9CountWithCheckpoint({zone: source, hostZone: zone, id: 'turbowarp', tape, left: zone, right: entry.id, a: archive, b, leftStem: 'count-' + zone + '-' + entry.id + '-' + tape + '-window-new', rightStem: 'count-' + zone + '-' + entry.id + '-' + tape + '-window-control', extra, window: window ?? null, throughWindow: Boolean(window), tapeFile}))
+      const counts = later('L9 cost ' + zone + '/' + entry.id + '/' + tape, () => runL9CountWithCheckpoint({zone: source, hostZone: zone, id: 'turbowarp', tape, left: zone, right: entry.id, a: archive, b, leftStem: 'count-' + zone + '-' + entry.id + '-' + tape + '-window-new', rightStem: 'count-' + zone + '-' + entry.id + '-' + tape + '-window-control', extra, window: window ?? null, throughWindow: Boolean(window), tapeFile}))
       costReports.push(async () => {
         const {pair: [x, y], reused} = await counts
         if (x.deadline || y.deadline) return

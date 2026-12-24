@@ -309,6 +309,7 @@ tools/verify/scratch-editor.ts
 tools/verify/scratch-stock.ts
 tools/verify/scratch-types.ts
 tools/verify/scratch.ts
+tools/verify/shards.ts
 tools/verify/test_coordinator.py
 tools/verify/typecheck.ts
 web/act-tracks.ts

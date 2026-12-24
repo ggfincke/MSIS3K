@@ -3,7 +3,7 @@
 name: MSIS3K gate
 
 # * anyone can read this repository's logs, artifacts & caches. jobs here upload & cache nothing, and
-# tools/verify/hosted.ts prints only check names, ticks & verdicts
+# tools/verify/hosted.ts prints only check & recording names, counts, ticks & verdicts
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       base:
-        description: Commit to compare with
+        description: Earlier commit to compare with, or frozen/NAME for a frozen baseline on Drive
         required: true
         default: main~1
       tier:
@@ -21,8 +21,12 @@ on:
         options: [fast, acceptance]
         default: acceptance
       zones:
-        description: Zones separated by commas, or blank for what changed
+        description: Zones separated by commas, all, or blank for what changed
         default: ''
+      replay_identical:
+        description: Also replay archives that are the same on both sides
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -64,12 +68,21 @@ jobs:
       - name: Pick zones
         id: pick
         env:
-          BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
+          BASE: ${{ inputs.base }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
           ZONES: ${{ inputs.zones }}
+          TIER: ${{ inputs.tier || 'fast' }}
         run: |
           set -euo pipefail
-          base="$(git rev-parse --verify "$BASE^{commit}")"
-          zones="$(node tools/verify/hosted.ts plan "$base" "$ZONES")"
+          # a pull request's checkout is GitHub's merge commit. main may have moved since the event named its base,
+          # but the merge's first parent is exactly the main it holds
+          if [[ -n "$HEAD" ]]; then
+            [[ "$(git rev-parse HEAD^2)" == "$HEAD" ]] || { echo "Not the merge commit of this pull request" >&2; exit 1; }
+            BASE='HEAD^1'
+          fi
+          base="$BASE"
+          [[ "$BASE" =~ ^frozen/[a-z0-9-]+$ ]] || base="$(git rev-parse --verify "$BASE^{commit}")"
+          zones="$(node tools/verify/hosted.ts plan "$base" "$ZONES" "$TIER")"
           echo "$zones"
           echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "zones=$zones" >> "$GITHUB_OUTPUT"
@@ -80,6 +93,10 @@ jobs:
     if: needs.plan.outputs.zones != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    env:
+      # where the other side lands, a checkout or a frozen baseline's folder
+      SIDE: ${{ startsWith(needs.plan.outputs.base, 'frozen/') && needs.plan.outputs.base || 'base' }}
+      ZONE: ${{ matrix.zone }}
     strategy:
       fail-fast: false
       matrix:
@@ -92,6 +109,7 @@ jobs:
           path: branch
 
       - name: Checkout base
+        if: ${{ !startsWith(needs.plan.outputs.base, 'frozen/') }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.base }}
@@ -104,12 +122,20 @@ jobs:
           node-version-file: branch/.nvmrc
           package-manager-cache: false
 
+      # setup-uv's setting wins over this file & it can't read the file itself
+      - name: Read the Python version
+        id: python
+        run: |
+          version="$(< branch/.python-version)"
+          [[ "$version" =~ ^3\.[0-9.]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - name: Setup Python and uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
           version: '0.14.0'
-          python-version: '3.14'
+          python-version: ${{ steps.python.outputs.version }}
 
       - name: Prepare the machine
         run: branch/tools/verify/hosted-setup.sh
@@ -123,11 +149,31 @@ jobs:
           RCLONE_CONFIG_ASSETS_SCOPE: drive.readonly
           RCLONE_CONFIG_ASSETS_SHARED_WITH_ME: 'true'
           RCLONE_CONFIG_ASSETS_SERVICE_ACCOUNT_CREDENTIALS: ${{ secrets.MSIS3_DRIVE_KEY }}
-        run: branch/tools/verify/hosted-restore.sh branch base
+        run: branch/tools/verify/hosted-restore.sh branch "$SIDE"
 
       - name: Gate ${{ matrix.zone }}
         working-directory: branch
         env:
-          ZONE: ${{ matrix.zone }}
           TIER: ${{ inputs.tier || 'fast' }}
-        run: node tools/verify/hosted.ts gate "$ZONE" --base ../base --out "$RUNNER_TEMP/gate" --tier "$TIER"
+          REPLAY: ${{ inputs.replay_identical && 'yes' || '' }}
+        run: |
+          node tools/verify/hosted.ts gate "$ZONE" --base "../$SIDE" --out "$RUNNER_TEMP/gate" --tier "$TIER" \
+            ${REPLAY:+--no-skip-identical}
+
+  # a job that was cancelled or never started fails this one too
+  verdict:
+    name: Gate verdict
+    needs: [plan, gate]
+    if: always() && needs.plan.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every job
+        env:
+          PLAN: ${{ needs.plan.result }}
+          GATE: ${{ needs.gate.result }}
+          ZONES: ${{ needs.plan.outputs.zones }}
+        run: |
+          echo "Plan: $PLAN. Gate: $GATE. Jobs: $ZONES"
+          [[ "$PLAN" == success ]]
+          [[ "$GATE" == success || ( "$GATE" == skipped && "$ZONES" == '[]' ) ]]
