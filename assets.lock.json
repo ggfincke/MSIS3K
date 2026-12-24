@@ -1,7 +1,7 @@
 {
-  "format": 2,
-  "version": "v1",
-  "manifest": "98933fae7d4e9d1929bc5b8e1e51c800421075a597f75b2fcc06f949ddffb6a0",
+  "format": 3,
+  "version": "v2",
+  "manifest": "e317aa07f5db0f5a8ea4ee429b9e3092ee814ee142d252eb6ae0697984e782b7",
   "groups": {
     "shared": 376,
     "characters": 744,
@@ -11,7 +11,20 @@
     "zones/hydrocity": 4944,
     "zones/icecap": 15261,
     "zones/launch-base": 9056,
-    "zones/marble-garden": 3664
+    "zones/marble-garden": 3664,
+    "scratch-edition": 4584,
+    "regeneration": 54
   },
-  "compact": []
+  "compact": [
+    "shared",
+    "characters",
+    "audio",
+    "zones/angel-island",
+    "zones/carnival-night",
+    "zones/hydrocity",
+    "zones/icecap",
+    "zones/launch-base",
+    "zones/marble-garden",
+    "scratch-edition"
+  ]
 }

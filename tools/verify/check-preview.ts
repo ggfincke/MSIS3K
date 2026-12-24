@@ -51,7 +51,7 @@ for (const args of [
   ['tools/verify/scratch.ts','--case','hydrocity-save-reopen','--case=compact-stock-movement'],
 ]) {
   const refused = run(args, 2)
-  assert.match(refused.stderr, /Compact target .* unavailable in runtime-only release/)
+  assert.match(refused.stdout, /scratch-edition \d+ missing/)
 }
 const direct = spawnSync('uv', ['run','--no-project','--offline','python','-B','tools/build/multi_zone.py'],
   {encoding:'utf8', env, timeout:30000})
