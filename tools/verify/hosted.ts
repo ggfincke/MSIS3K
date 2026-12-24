@@ -128,7 +128,9 @@ function leftOut(path: string, {lanes, items}: Job) {
 function build(side: string, cwd: string, out: string, zone: string, archive?: string) {
   const log = join(out,'build-'+side+'-'+zone+'.log')
   const args = ['tools/build/build.mjs','--zone',zone,...(archive ? ['--archive',archive] : [])]
-  if (run(['build',side,zone,archive].filter(Boolean).join(' '),cwd,log,args) === 0) return
+  // the base builds under the branch's Node, so a pull request that moves Node can still be compared
+  const env: Record<string,string> = side === 'base' ? {MSIS3_ALLOW_NODE:'1'} : {}
+  if (run(['build',side,zone,archive].filter(Boolean).join(' '),cwd,log,args,env) === 0) return
   console.log('Build failed: '+lastError(log))
   throw Error('Build failed')
 }
