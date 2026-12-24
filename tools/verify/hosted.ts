@@ -28,8 +28,9 @@ function plan(base: string) {
   return ALL.filter(zone => changed.has(zone))
 }
 
-// a mismatch or a total is json, whose values stay private. so do folders, digests, Drive ids & byte sizes
-const scrub = (text: string) => text.replace(/\{.*/,'...').replace(/\/\S*\//g,'').replace(/[0-9a-f]{8,}/gi,'...')
+// a mismatch or a total is json, whose values stay private. so do a missed expectation's values, folders, digests,
+// Drive ids & byte sizes
+const scrub = (text: string) => text.replace(/\{.*/,'...').replace(/ expected .*, got .*/,' differs').replace(/\/\S*\//g,'').replace(/[0-9a-f]{8,}/gi,'...')
   .replace(/(?=[\w+/-]*\d)(?=[\w+/-]*[A-Z])[\w+/-]{24,}/g,'...').replace(/\d[\d,.]*(?= ?([KMG]i?B|bytes)\b)/g,'#').slice(0,300)
 
 // what the public log may say of a gate line: the check, its verdict & what differs first, never a value or a digest
