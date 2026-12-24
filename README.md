@@ -7,7 +7,7 @@ Modern Sonic in Sonic 3 & Knuckles (`ggfincke/MSIS3K`) is a public CI preview of
 - This repository contains source code, tooling, web player code, synthetic tests, replay inputs with expected results, and lists of private file names. It contains no game art, audio, video recordings, donor projects, encoded records, or game downloads.
 - The [MIT license](LICENSE) covers eligible original code only. See [NOTICE.md](NOTICE.md) for exclusions and third-party terms, and [CREDITS.md](CREDITS.md) for provenance and attribution.
 - The Python generators for the TurboWarp and HFR campaigns are included, but they read private tables, art and audio, so a public checkout cannot build the game. The compact campaign's interpreter and the asset preparation tools are not included.
-- Playable builds remain private and separate. No public asset mirror or live restore is available until release.
+- Playable builds remain private and separate. No public asset mirror is available until release.
 - This preview cannot build from a ROM. Scratch publication is a separate decision.
 - Optional HFR remastered music support uses a player-supplied local remaster package; no soundtrack is included or distributed here.
 - There is no outside contribution workflow for this preview. Hosted CI in [.github/workflows/public.yml](.github/workflows/public.yml) runs on the owner's own pushes and pull requests using synthetic fixtures without private assets.
@@ -63,7 +63,7 @@ Public CI checks a proposed merge with the base branch's policy. For changes to 
 
 ## Authorized local development
 
-This preview has no approved manifest. Both restore commands below deliberately refuse to run here, even if you supply credentials. The public path indexes list expected filenames, including logical media paths. Their private file digests and provenance stay outside Git. The [compact program inventory](tools/assets/quarantined.txt) lists the interpreted commands, traversal data and lookup tables still under review. These files stay outside every asset bundle. The [extension inventory](tools/assets/dependencies.txt) lists the seven TurboWarp extension files that are supplied separately.
+[assets.lock.json](assets.lock.json) pins the approved runtime release. Both restore commands below need the owner's private asset library, which is not shared. The public path indexes list expected filenames, including logical media paths. Their private file digests and provenance stay outside Git. The [compact program inventory](tools/assets/quarantined.txt) lists the interpreted commands, traversal data and lookup tables still under review. These files stay outside every asset bundle. The [extension inventory](tools/assets/dependencies.txt) lists the seven TurboWarp extension files that are supplied separately.
 
 On a compatible checkout with a pinned release, select one source. The directory should contain `versions/` and `blobs/`. For Drive, configure rclone locally and point it at the assets folder. Keep the configuration outside the checkout.
 
