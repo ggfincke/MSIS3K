@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "knuckles (mode 3): the act2-boss-carry approach; Obj_MGZ2_BossTransition brings tails for knuckles as for sonic alone, so the mgz-tails carrier lifts him Re-pinned for the routine tables (R66: a routine first runs the tick after it is set, so each Obj_Wait lasts its N + 1 ticks): the floor hit comes 6 ticks later, so tails lifts at 1076 & carries at 1238.",
+  "description": "knuckles (mode 3): the act2-boss-carry approach; Obj_MGZ2_BossTransition brings tails for knuckles as for sonic alone, so the mgz-tails carrier lifts him Re-pinned for the routine tables (a routine first runs the tick after it is set, so each Obj_Wait lasts its N + 1 ticks): the floor hit comes 6 ticks later, so tails lifts at 1076 & carries at 1238.",
   "ticks": 1300,
   "inputs": [
     {

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "tails alone (mode 2): the act2-boss-carry approach; no carrier (mgz_tails stays 1): the anchor holds tails 8 px under it, the countdown sets him on its x, then Tails_CPU $1A flies him (s3k_char_state 1, flight timer 240) & $1C auto-flaps Re-pinned for the routine tables (R66: a routine first runs the tick after it is set, so each Obj_Wait lasts its N + 1 ticks): the floor hit comes 6 ticks later, so the countdown ends & Tails_CPU $1A flies him at 1077.",
+  "description": "tails alone (mode 2): the act2-boss-carry approach; no carrier (mgz_tails stays 1): the anchor holds tails 8 px under it, the countdown sets him on its x, then Tails_CPU $1A flies him (s3k_char_state 1, flight timer 240) & $1C auto-flaps Re-pinned for the routine tables (a routine first runs the tick after it is set, so each Obj_Wait lasts its N + 1 ticks): the floor hit comes 6 ticks later, so the countdown ends & Tails_CPU $1A flies him at 1077.",
   "ticks": 1300,
   "inputs": [
     {

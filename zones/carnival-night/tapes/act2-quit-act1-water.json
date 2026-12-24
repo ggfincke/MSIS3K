@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "act 2's water line must not reach an act 1 start in the same session (runtime audit R12): act 2 by request (its line at -2704 at 99), a pause at 101, QUIT at 111 and START at 131 into act 1. The stage start gives the dry act its own line, so s3k_water_y and s3k_water_visual_y read -100000 from the act 1 start (141), where before the fix act 1 kept act 2's -2704. End: mode play, act 1, dry, deaths 0",
+  "description": "act 2's water line must not reach an act 1 start in the same session: act 2 by request (its line at -2704 at 99), a pause at 101, QUIT at 111 and START at 131 into act 1. The stage start gives the dry act its own line, so s3k_water_y and s3k_water_visual_y read -100000 from the act 1 start (141), where before the fix act 1 kept act 2's -2704. End: mode play, act 1, dry, deaths 0",
   "ticks": 219,
   "inputs": [
     {"tick": 1, "set": {"s3k_act_request": 2}},

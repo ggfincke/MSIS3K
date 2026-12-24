@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "Sonic-alone real starpost contact after synthetic placement near the post, then death and checkpoint respawn suppressing the temporary actor and restoring movement/Jump. No direct checkpoint/actor-state writes. Verified290911dfe6db.",
+  "description": "Sonic-alone real starpost contact after synthetic placement near the post, then death and checkpoint respawn suppressing the temporary actor and restoring movement/Jump. No direct checkpoint/actor-state writes.",
   "ticks": 950,
   "inputs": [
     {

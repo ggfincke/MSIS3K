@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "act 2's lifted kill line must not reach an act 1 start in the same session (runtime audit R1): act2-boss's opening to the end boss's floor hit at 719, which lifts the kill line (mgz_boss2_kill_lifted 1), then the pause QUIT (enter 771, down three times, z 811) and START (z 831) into act 1. The stage start clears the flag after the load set act 1's own line, so sonic stands at act 1's start w/ no death; before the fix the reset wrote act 2's saved line over it and he died at 834, 979 and 1124 to GAME OVER at 1208. End: mode play, act 1, deaths 0, lives 3",
+  "description": "act 2's lifted kill line must not reach an act 1 start in the same session: act2-boss's opening to the end boss's floor hit at 719, which lifts the kill line (mgz_boss2_kill_lifted 1), then the pause QUIT (enter 771, down three times, z 811) and START (z 831) into act 1. The stage start clears the flag after the load set act 1's own line, so sonic stands at act 1's start w/ no death; before the fix the reset wrote act 2's saved line over it and he died at 834, 979 and 1124 to GAME OVER at 1208. End: mode play, act 1, deaths 0, lives 3",
   "ticks": 1299,
   "inputs": [
     {"tick": 1, "set": {"s3k_act_request": 2}},

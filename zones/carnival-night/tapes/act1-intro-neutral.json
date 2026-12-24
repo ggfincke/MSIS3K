@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "Sonic-alone silent T+1 grab during the title card; real carried collision lands125 and releases126, then departure and pre-post death/restart. Measured on290911dfe6db; port body radii account for later landing than ROM107, without global geometry changes.",
+  "description": "Sonic-alone silent grab as the stage starts, during the title card; real carried collision lands at 125 and releases at 126, then departure and a death and restart before any star post. The port's body radii make this landing later than the original's, without global geometry changes.",
   "ticks": 1450,
   "inputs": [
     {

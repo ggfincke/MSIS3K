@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "Sonic-alone T+80 Jump release, actor floor contact before Sonic, then the approved idle hopping quirk. Source6.5 impulse, next-tick cap4 before gravity3.78125 and48-tick hop cadence verified158/206/254 on290911dfe6db; Right345 departs the view. Port body geometry is retained.",
+  "description": "Sonic-alone late Jump release at 95. The Tails actor touches the floor before Sonic, then hops in place. The expects check the source's 6.5 impulse, the next tick's cap of 4 before gravity (3.78125) and the 48-tick hop cadence at 158, 206 and 254; Right from 345 departs the view. The port keeps its own body geometry.",
   "ticks": 950,
   "inputs": [
     {

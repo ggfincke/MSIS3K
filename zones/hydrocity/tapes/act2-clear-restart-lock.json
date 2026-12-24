@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "a control lock left set at a stage end must not turn the confirm key into a jump press (runtime audit R9): act2-code-clear to the clear panel, whose act 2 ending leaves s3k_ctrl_locked 1 (3999), then z at 4001 leaves the panel for the title and z held 4041 to 4053 confirms START. The stage start polls the keys again when the tick's poll ran locked and opens the lock, so the held z is no press on the first play tick: air_action_used stays 0 (4045, 4057), where before the fix the first tick read it as a jump press in the air and spent the air action. End: mode play, act 1, air_action_used 0, deaths 0",
+  "description": "a control lock left set at a stage end must not turn the confirm key into a jump press: act2-code-clear to the clear panel, whose act 2 ending leaves s3k_ctrl_locked 1 (3999), then z at 4001 leaves the panel for the title and z held 4041 to 4053 confirms START. The stage start polls the keys again when the tick's poll ran locked and opens the lock, so the held z is no press on the first play tick: air_action_used stays 0 (4045, 4057), where before the fix the first tick read it as a jump press in the air and spent the air action. End: mode play, act 1, air_action_used 0, deaths 0",
   "ticks": 4109,
   "inputs": [
     {"tick": 1, "set": {"s3k_character": 1, "s3k_act_request": 2}},

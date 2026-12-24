@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "act 2 by request, then a teleport above Obj_CNZWaterLevelButton ($2470, $238) after the flood: the line and target at $350 (-848), the lights dark (cnz_lights 2, the objects' dark set) and the drain armed. Sonic lands on the solid button at 157 (Dn, frame 1): the target -2648 ($A58), sfx_Geyser, and the flash (subtype $FF) from Dn+1 with the same steps, Pal_CNZ+$20 back (cnz_lights 0) at Dn+36 (193), as the capture; the line falls 1 px a tick",
+  "description": "act 2 by request, then a teleport above Obj_CNZWaterLevelButton ($2470, $238) after the flood: the line and target at $350 (-848), the lights dark (cnz_lights 2, the objects' dark set) and the drain armed. Sonic lands on the solid button at 157 (frame 1): the target -2648 ($A58), sfx_Geyser, and the flash (subtype $FF) from the next tick with the same steps, Pal_CNZ+$20 back (cnz_lights 0) at 193, as in the original game; the line falls 1 px a tick",
   "ticks": 500,
   "inputs": [
     {

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "act2-outro's fight, capsule and results with Right held from 1701 to 2301 (s3air F2: the results end with Sonic at the right of the native view) and a jump up the step at 1961: the cannon still comes at 1885 (a retained row, never window-culled); a teleport above it at 2351, then the catch, the forced shot and the clear panel with the ICECAP code as act2-outro's",
+  "description": "act2-outro's fight, capsule and results with Right held from 1701 to 2301 (s3air: the results end with Sonic at the right of the native view) and a jump up the step at 1961: the cannon still comes at 1885 (a retained row, never window-culled); a teleport above it at 2351, then the catch, the forced shot and the clear panel with the ICECAP code as act2-outro's",
   "ticks": 2751,
   "inputs": [
     {

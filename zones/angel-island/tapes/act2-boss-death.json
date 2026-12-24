@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "a death in act 2's end boss fight must reset the fight (runtime audit R2): the arena preset at 61 locks the fight (aiz_boss_lock & obj_boss_started 1), two stand-in hits at 199 and 247 take the boss to 6, and a kill-plane drop at 401 kills sonic. The same-act respawn (s3k_dead 0 by 541) runs the act 2 families' respawn tail: the boss's routine (aiz_eb_r), the lock, obj_boss_started and obj_boss_hp are 0 and the fire bridge is unburnt, where before the fix the boss ran on w/ 6 hits and the bridge stayed burnt. The arena preset again at 901 starts a fresh fight: lock and obj_boss_started 1, obj_boss_hp 8 by 1031. End: mode play, deaths 1, lives 2, the fight locked at 8 hits",
+  "description": "a death in act 2's end boss fight must reset the fight: the arena preset at 61 locks the fight (aiz_boss_lock & obj_boss_started 1), two stand-in hits at 199 and 247 take the boss to 6, and a kill-plane drop at 401 kills sonic. The same-act respawn (s3k_dead 0 by 541) runs the act 2 families' respawn tail: the boss's routine (aiz_eb_r), the lock, obj_boss_started and obj_boss_hp are 0 and the fire bridge is unburnt, where before the fix the boss ran on w/ 6 hits and the bridge stayed burnt. The arena preset again at 901 starts a fresh fight: lock and obj_boss_started 1, obj_boss_hp 8 by 1031. End: mode play, deaths 1, lives 2, the fight locked at 8 hits",
   "ticks": 1499,
   "inputs": [
     {"tick": 1, "set": {"s3k_act_request": 2}},

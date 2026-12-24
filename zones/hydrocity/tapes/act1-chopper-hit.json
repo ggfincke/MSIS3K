@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "a hit shakes a Mega Chopper off (runtime audit R5, as Sonic 3 A.I.R. has it): sonic alone is dropped uncurled w/ 5 rings onto mega chopper row 83's home (3840, -1888) at 61, so it bites him in that tick's contact pass; at 81 the tape writes what physics_damage's ring branch writes (rings 0, hurt_active 1, invulnerable_ticks 120, the wet knockback) to stand in for a hit from anything else. The hit flings the chopper before its next drain tick, so the drain at 121 finds no bite: deaths 0 at 123, where before the fix it found no rings and killed him through the invulnerability. End: mode play, deaths 0, lives 3",
+  "description": "a hit shakes a Mega Chopper off (as Sonic 3 A.I.R. has it): sonic alone is dropped uncurled w/ 5 rings onto mega chopper row 83's home (3840, -1888) at 61, so it bites him in that tick's contact pass; at 81 the tape writes what physics_damage's ring branch writes (rings 0, hurt_active 1, invulnerable_ticks 120, the wet knockback) to stand in for a hit from anything else. The hit flings the chopper before its next drain tick, so the drain at 121 finds no bite: deaths 0 at 123, where before the fix it found no rings and killed him through the invulnerability. End: mode play, deaths 0, lives 3",
   "ticks": 199,
   "inputs": [
     {"tick": 1, "set": {"s3k_character": 1}},

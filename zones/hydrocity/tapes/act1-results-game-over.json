@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "the results must not run on under GAME OVER (runtime audit R10): act1-boss-skip to the results hold (s3k_transition_lock 1 at 629), a 3:36 clock set at 601 so the time bonus is the table minimum, then at 641 the last life and no air, so sonic drowns under the results and GAME OVER follows (s3k_over 1 at 765) w/ no key pressed. The results state and its tick count stand still while he is dead: score stays 1000 and the act stays 1 (1001, 1201), where before the fix the tally paid out (score 1100 at 989) and the act switch loaded act 2 under the panel (1080). End: mode title, act 1, score 1000",
+  "description": "the results must not run on under GAME OVER: act1-boss-skip to the results hold (s3k_transition_lock 1 at 629), a 3:36 clock set at 601 so the time bonus is the table minimum, then at 641 the last life and no air, so sonic drowns under the results and GAME OVER follows (s3k_over 1 at 765) w/ no key pressed. The results state and its tick count stand still while he is dead: score stays 1000 and the act stays 1 (1001, 1201), where before the fix the tally paid out (score 1100 at 989) and the act switch loaded act 2 under the panel (1080). End: mode title, act 1, score 1000",
   "ticks": 1299,
   "inputs": [
     {"key": "z", "from": 13, "to": 17},

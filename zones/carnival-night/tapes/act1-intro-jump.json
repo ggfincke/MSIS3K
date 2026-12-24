@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "Sonic-alone early Jump releases the real carry at45 with restored directional control; down/X during carry cannot boost or stomp. One-tick Jump, velocities and departure verified on290911dfe6db.",
+  "description": "Sonic-alone early Jump releases the real carry at 45 with restored directional control; down/X during carry cannot boost or stomp. The expects check the one-tick Jump, the velocities and the departure.",
   "ticks": 700,
   "inputs": [
     {
