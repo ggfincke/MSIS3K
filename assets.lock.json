@@ -1,7 +1,7 @@
 {
   "format": 2,
-  "version": "preview",
-  "manifest": null,
+  "version": "v1",
+  "manifest": "98933fae7d4e9d1929bc5b8e1e51c800421075a597f75b2fcc06f949ddffb6a0",
   "groups": {
     "shared": 376,
     "characters": 744,

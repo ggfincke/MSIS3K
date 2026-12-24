@@ -194,8 +194,9 @@ def fetch(relative, digest, size, source, remote):
         elif remote:
             if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.-]*:[^:\r\n]*', remote):
                 raise ValueError('Supply a locally configured rclone remote and assets folder')
+            # rclone counts more than the file itself, so an exact limit stops good downloads. size & hash are checked below
             subprocess.run(['rclone', 'copyto', '--retries', '2', '--low-level-retries', '1',
-                            '--max-transfer', str((size or 128 * 1024**2) + 1) + 'B', '--',
+                            '--max-transfer', str((size or 128 * 1024**2) + 1024**2) + 'B', '--',
                             remote.rstrip('/') + '/' + relative, str(pending)], check=True, timeout=600, stderr=subprocess.PIPE)
             fd_info, actual = _sha_regular(pending)
             written = fd_info.st_size
