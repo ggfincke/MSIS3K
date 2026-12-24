@@ -15,13 +15,13 @@ The MIT grant in [LICENSE](LICENSE) does not cover, and excludes the following m
 - SEGA, Sonic Team, Sega Technical Institute, Dimps, and other third-party intellectual property, characters, names, logos, and trademarks
 - Game artwork, sprite sheets, custom redraws derived from game art, fonts, music, ROM renders, recordings, arrangements, sound effects, and voice clips
 - The original game's program code, design and behavior, which this source recreates
-- Donor Scratch and TurboWarp project archives, disassembled or decoded game tables and data, withheld compact and asset preparation modules, and playable `.sb3`, web, or standalone HTML builds
+- Donor Scratch and TurboWarp project archives, disassembled or decoded game tables and data, compiled compact campaign records, and playable `.sb3`, web, or standalone HTML builds
 
 Restoring private inputs locally from an authorized private library does not bring those files under the MIT license.
 
 ## Recreated game behavior
 
-The generators in `engine/` and `zones/` recreate the gameplay, physics, objects and bosses of Sonic the Hedgehog 3. Most were written by following the Sonic Retro `skdisasm` disassembly, and their comments and some names keep its routine labels so the behavior can be checked against the original. The base player physics and move code come from the Sonic Adventure 3 projects credited in [CREDITS.md](CREDITS.md), which also names the features that follow Sonic Mania and Sonic 3 A.I.R. The original game belongs to SEGA and its licensors. The MIT license covers only Garrett Fincke's own expression in these files. It grants no rights in the games and projects these files draw on, or in the disassembly.
+The generators in `engine/`, `zones/` and `scratch_edition/` recreate the gameplay, physics, objects and bosses of Sonic the Hedgehog 3. Most were written by following the Sonic Retro `skdisasm` disassembly, and their comments and some names keep its routine labels so the behavior can be checked against the original. Most of the preparation tools in `tools/media/` and `zones/*/intake/` read the disassembly's files and follow its formats and routines in the same way. The base player physics and move code come from the Sonic Adventure 3 projects credited in [CREDITS.md](CREDITS.md), which also names the features that follow Sonic Mania and Sonic 3 A.I.R. The original game belongs to SEGA and its licensors. The MIT license covers only Garrett Fincke's own expression in these files. It grants no rights in the games and projects these files draw on, or in the disassembly.
 
 ## TurboWarp runtime and independent extensions
 

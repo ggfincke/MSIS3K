@@ -67,7 +67,7 @@ for (const file of readdirSync(resolve(args.archives)).filter(name => name.endsW
 
 // provenance: who names an id in code (comments stripped) at REV: the whole id as a literal, else a dynamic prefix
 // ('x_'+..., `x_${...}`, f'x_{...}') or a literal the id extends at an underscore; the bare prefixes say nothing
-// the authoring modules are .mjs before the python cutover (ff035c9dc) & .py after, so either revision reads
+// the authoring modules are .mjs before the python cutover & .py after, so either revision reads
 const BARE = new Set(rules.bare)
 const literal = new Map(), prefixes = []
 // js drops block comments & // comments; python drops docstrings & # comments (whole-line, or after whitespace & before

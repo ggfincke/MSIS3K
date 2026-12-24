@@ -107,6 +107,7 @@ DENIED_EXTENSIONS = frozenset({
 
 SENSITIVE_EXACT = frozenset({
     'tools/verify/entry.ts',
+    'tools/verify/check-preview.ts',
     LOCK_PATH,
     '.gitignore',
     '.nvmrc',

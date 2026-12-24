@@ -521,7 +521,7 @@ function uploadRecord(archive,tier,acts) {
     assetLimitBytes:host.assetBytes,
   }:null
   if(upload&&upload.largestAsset.bytes>upload.assetLimitBytes)throw new Error('Scratch would refuse '+upload.largestAsset.path+' at '+upload.largestAsset.bytes+' bytes')
-  // the 5 MiB project.json cap is reported, not enforced: the scratch archives are an experiment (Garrett, 2026-11-07)
+  // the 5 MiB project.json cap is reported, not enforced: the scratch archives are an experiment
   if(upload&&upload.projectJsonBytesSent>upload.projectJsonLimitBytes)console.warn('Scratch act '+acts.join('+')+' project.json is estimated at '+upload.projectJsonBytesSent+' bytes sent ('+upload.projectJsonBytes+' on disk), above its '+upload.projectJsonLimitBytes+' byte cap')
   else if(upload&&upload.projectJsonBytesSent>upload.projectJsonWarnBytes)console.warn('Scratch act '+acts.join('+')+' project.json sends about '+upload.projectJsonBytesSent+' bytes, above the '+upload.projectJsonWarnBytes+' budget')
   return upload
