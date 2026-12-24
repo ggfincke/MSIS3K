@@ -1,29 +1,17 @@
 {
-  "format": 1,
+  "format": 2,
   "version": "preview",
   "manifest": null,
   "groups": {
-    "shared": 342,
+    "shared": 376,
     "characters": 744,
     "audio": 342,
-    "scratch-edition": 4557,
-    "zones/angel-island": 74507,
-    "zones/carnival-night": 65941,
-    "zones/hydrocity": 4941,
-    "zones/icecap": 15245,
-    "zones/launch-base": 9035,
-    "zones/marble-garden": 3657
+    "zones/angel-island": 74522,
+    "zones/carnival-night": 65950,
+    "zones/hydrocity": 4944,
+    "zones/icecap": 15261,
+    "zones/launch-base": 9056,
+    "zones/marble-garden": 3664
   },
-  "compact": [
-    "shared",
-    "characters",
-    "audio",
-    "scratch-edition",
-    "zones/angel-island",
-    "zones/carnival-night",
-    "zones/hydrocity",
-    "zones/icecap",
-    "zones/launch-base",
-    "zones/marble-garden"
-  ]
+  "compact": []
 }

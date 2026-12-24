@@ -1477,8 +1477,11 @@ zones/hydrocity/assets/sounds/switch.wav
 zones/hydrocity/assets/sounds/water-skid.wav
 zones/hydrocity/assets/tables/bosses-big_shaker.json
 zones/hydrocity/assets/tables/bosses-screw_mobile.json
+zones/hydrocity/assets/tables/game.json
 zones/hydrocity/assets/tables/objects-machinery.json
 zones/hydrocity/assets/tables/objects-registry.json
+zones/hydrocity/assets/tables/world-physics.json
+zones/hydrocity/assets/tables/world-presentation.json
 zones/hydrocity/assets/terrain/cell-0000.png
 zones/hydrocity/assets/terrain/cell-0001.png
 zones/hydrocity/assets/terrain/cell-0002.png
