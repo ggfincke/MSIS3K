@@ -250,7 +250,7 @@ The spin-dash catalog (`assets/advance-spindash.json`) records the original enco
 
 The private inputs come in numbered releases that never change, and [assets.lock.json](../assets.lock.json) pins the current one. To share edited art, sound, tables or catalogs with your other checkouts, turn the checkout you edited into the next release. That takes every group, so restore both `--zone compact` and `--zone regeneration` before you start editing. Use one folder outside the checkout as the release store.
 
-1. Edit the files and the catalog entries that name them. Build and play with [local asset edits](../README.md#local-asset-edits).
+1. Edit the files, then run `npm run assets:refresh` to bring the catalog entries that name them in line. Build and play with [local asset edits](../README.md#local-asset-edits).
 2. List what changed with `npm run assets:release -- plan`. New files are only listed. They join when you name them with `--add PATH`. The plan stops if a catalog names a file that isn't in the release or has another hash. If a file is gone on purpose, name it with `--remove PATH`.
 3. Commit your code changes on a branch. The release records that commit.
 4. Pack, with the same `--add` and `--remove` as in the plan:
