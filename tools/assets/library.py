@@ -2,6 +2,7 @@
 # restore reviewed game data from an offline archive store or an explicit rclone remote
 
 import argparse
+import contextlib
 import errno
 import functools
 import hashlib
@@ -543,6 +544,18 @@ def inspect(indexes, doc, previous=None):
     return issues, verified
 
 
+def _is_plain(path, dir_cache):
+    return _dir_is_safe(ROOT, path.parent, dir_cache) and stat.S_ISREG(os.lstat(path).st_mode)
+
+
+def _content_error(path):
+    try:
+        catalog.check_content(path)
+    except (OSError, ValueError, EOFError, zlib.error) as error:
+        return error
+    return None
+
+
 def accept_edits(issues, settled):
     """Relabel the owner's own changes, which a local build may use.
 
@@ -557,12 +570,21 @@ def accept_edits(issues, settled):
                 continue
             if why == 'missing':
                 errors[name] = 'removed'
-            elif why == 'corrupt' and _dir_is_safe(ROOT, path.parent, dir_cache) and stat.S_ISREG(os.lstat(path).st_mode):
-                try:
-                    catalog.check_content(path)
-                except (OSError, ValueError, EOFError, zlib.error) as error:
+            elif why == 'corrupt' and _is_plain(path, dir_cache):
+                if (error := _content_error(path)) is not None:
                     raise ValueError(f'Edited file is unusable: {name}: {error}') from error
                 errors[name] = 'edited'
+
+
+def _describe(name, why, settled, dir_cache):
+    # the words people read, by the rules accept_edits uses. the json report & the exit code keep the plain states
+    if why != 'corrupt':
+        return why
+    if not _is_plain(ROOT / name, dir_cache):
+        return 'linked or not a file'
+    if _content_error(ROOT / name) is not None:
+        return 'corrupt'
+    return 'edited' if name in settled else 'different'
 
 
 def _blocked(issues):
@@ -681,6 +703,45 @@ def _print_issue_summary(issues, verbose):
                 print(' ', why, name)
 
 
+def _accepts_edits(args):
+    # * a release or baseline asks for --full, which never accepts an edit
+    return args.action == 'preflight' and not args.full and os.environ.get(LOCAL_EDITS) == '1'
+
+
+def _print_unavailable(broken, everything):
+    zones = [key.removeprefix('zones/') for key in broken if key.startswith('zones/')]
+    if everything or set(broken) & set(catalog.BASE):
+        print('Available: npm test. Playable builds unavailable.')
+    elif zones:
+        print('Unavailable: builds of', ', '.join(zones), 'and both campaigns.')
+    else:
+        for key in broken:
+            what = 'the compact campaign' if key == 'scratch-edition' else 'the preparation tools'
+            print(f"Unavailable: {what}. Zone builds and the six-zone campaign don't need {key}.")
+
+
+def _print_next_steps(args, lock, shown, everything):
+    states = {why for errors in shown.values() for why in errors.values()}
+    broken = [key for key, errors in shown.items() if set(errors.values()) - EDITED]
+    _print_unavailable(broken, everything)
+    if 'edited' in states and not _accepts_edits(args):
+        print('A release or baseline takes only pinned files, so set your edits aside.' if args.full else
+              f'Builds refuse edited files unless {LOCAL_EDITS}=1 is set. A damaged file can count as edited, '
+              'so check the names.')
+    if 'different' in states and _accepts_edits(args):
+        print(f"Files that never matched {lock['version']} here don't count as edits. Restore it first.")
+    if broken and lock['manifest']:
+        if states & {'edited', 'corrupt', 'linked or not a file'}:
+            print("Move edited, corrupt or linked files aside first. A restore won't replace them.")
+        if 'different' in states:
+            print("A restore replaces a different file only if it's from an earlier release. Move any other aside first.")
+        zone = 'compact' if 'scratch-edition' in broken else args.zone
+        print('Restore from the private library: npm run assets:restore --' + (f' --zone {zone}' if zone else ''),
+              '--from DIRECTORY')
+    if not args.verbose:
+        print('Exact paths: npm run assets:status --' + (f' --zone {args.zone}' if args.zone else ''), '--verbose')
+
+
 def report(args, lock, issues, held, commands, dependencies, invalid_dependencies=None):
     invalid = invalid_dependencies or {}
     toolkit = Path(os.environ.get('SA3_TOOLKIT', Path.home() / 'Projects/Tools/agentic-scratch'))
@@ -706,13 +767,17 @@ def report(args, lock, issues, held, commands, dependencies, invalid_dependencie
         if args.verbose:
             for name, why in invalid.items():
                 print(' ', name + ':', why)
-    _print_issue_summary(issues, args.verbose)
-    if held or commands or dependencies or invalid or _blocked(issues):
-        print('Available: npm test. Playable builds unavailable. Add --verbose or --json for exact paths.')
-        if args.action == 'preflight' and not args.full and any('corrupt' in errors.values() for errors in issues.values()):
-            print(f'If you changed those files yourself, set {LOCAL_EDITS}=1 to build with them.'
-                  if os.environ.get(LOCAL_EDITS) != '1' else
-                  f"Files that never matched {lock['version']} here don't count as edits. Restore it first.")
+    owned, dir_cache = {}, {}
+    if any('corrupt' in errors.values() for errors in issues.values()):
+        # these are only words, so a broken receipt mustn't stop the report. restore still refuses it by name
+        with contextlib.suppress(ValueError):
+            owned = settled(CACHE, f"{lock['manifest']}.installed.json")
+    shown = {key: {name: _describe(name, why, owned, dir_cache) for name, why in errors.items()}
+             for key, errors in issues.items()}
+    _print_issue_summary(shown, args.verbose)
+    everything = bool(held or commands or dependencies or invalid)
+    if everything or _blocked(issues):
+        _print_next_steps(args, lock, shown, everything)
     elif any(issues.values()):
         print('Local edits accepted. Anything built from them is unreleased.')
 
@@ -754,9 +819,7 @@ def run(args):
         if args.action == 'preflight' and not args.full and receipt_name:
             previous = _read_receipt(CACHE, receipt_name)
     issues, verified = inspect(indexes, doc, previous)
-    # * a release or baseline asks for --full, which never accepts an edit
-    relaxed = args.action == 'preflight' and not args.full and os.environ.get(LOCAL_EDITS) == '1'
-    if doc is not None and relaxed:
+    if doc is not None and _accepts_edits(args):
         accept_edits(issues, settled(CACHE, receipt_name))
     ready = doc is not None and not _blocked(issues)
     if ready and args.action in ('restore', 'verify') and receipt_name:
