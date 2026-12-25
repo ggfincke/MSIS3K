@@ -235,7 +235,7 @@ class SourceScannerTests(unittest.TestCase):
 
     def test_hard_deny_blocks_private_and_media_even_when_allowlisted(self) -> None:
         blocked = (
-            'tools/assets/package.py',
+            'MSIS3.code-workspace',
             'assets/engine/tile.txt',
             'reference/s3k/readme.txt',
             'web/art/logo.txt',
@@ -257,9 +257,9 @@ class SourceScannerTests(unittest.TestCase):
                     check_source.check_path(path)
         repo = make_repo(self.base)
         files = base_files()
-        files['tools/assets/package.py'] = '# private packager\n'
+        files['MSIS3.code-workspace'] = '{}\n'
         write_tree(repo, files)
-        commit_all(repo, 'Attempt to allowlist package.py')
+        commit_all(repo, 'Attempt to allowlist a denied path')
         with self.assertRaisesRegex(ValueError, 'hard-denied'):
             check_source.verify_history(repo)
 

@@ -250,7 +250,7 @@ The spin-dash catalog (`assets/advance-spindash.json`) records the original enco
 
 The private inputs come in numbered releases that never change, and [assets.lock.json](../assets.lock.json) pins the current one. To share edited art, sound, tables or catalogs with your other checkouts, turn the checkout you edited into the next release. That takes every group, so restore both `--zone compact` and `--zone regeneration` before you start editing. Use one folder outside the checkout as the release store.
 
-1. Edit the files and the catalog entries that name them. Build and play with [local asset edits](../README.md#local-asset-edits).
+1. Edit the files, then run `npm run assets:refresh` to bring the catalog entries that name them in line. Build and play with [local asset edits](../README.md#local-asset-edits).
 2. List what changed with `npm run assets:release -- plan`. New files are only listed. They join when you name them with `--add PATH`. The plan stops if a catalog names a file that isn't in the release or has another hash. If a file is gone on purpose, name it with `--remove PATH`.
 3. Commit your code changes on a branch. The release records that commit.
 4. Pack, with the same `--add` and `--remove` as in the plan:
@@ -313,7 +313,7 @@ A combined comparison can excuse differences only inside bounded windows. Use `c
 
 ### The hosted gate
 
-`.github/workflows/gate.yml` runs the gate on GitHub's machines, one job per zone, for the owner's own pull requests and by hand from the Actions page. Pull requests get the fast tier. A run by hand takes any earlier commit as its base, a tier and a list of zones, and `all` names every zone. The same commit or a newer one is refused, since nothing would differ. `tools/verify/hosted.ts plan` picks the zones: a change to the engine, the build, replay or gate tools or the asset lock runs all seven, a change inside one zone runs that zone and the campaign, and a change to documentation runs none.
+`.github/workflows/gate.yml` runs the gate on GitHub's machines, one job per zone, for the owner's own pull requests and by hand from the Actions page. Pull requests get the fast tier. A run by hand takes any earlier commit as its base, a tier and a list of zones, and `all` names every zone. The same commit or a newer one is refused, since nothing would differ. `tools/verify/hosted.ts plan` picks the zones: a change to the engine, the build or replay tools or the asset lock runs all seven, a change inside one zone runs that zone and the campaign, a change to only the gate's own code or tests runs IceCap, and a change to documentation runs none.
 
 The last job, `Gate verdict`, passes only if every other one did, or if no zone needed a gate. **The owner has to make it a required check in GitHub's branch settings**, or a red gate doesn't stop a merge. GitHub counts a skipped job as passed, and this one is skipped when somebody else starts the run, so a pass there says nothing about a stranger's pull request. A pull request moved to `main` from another base gets no new verdict until it is closed and reopened, marked ready for review or pushed to.
 

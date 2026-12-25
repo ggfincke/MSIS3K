@@ -7,6 +7,7 @@ import {readFile,writeFile,mkdir} from 'node:fs/promises'
 import {readFileSync} from 'node:fs'
 import {resolve,join,dirname,relative} from 'node:path'
 import {createHash} from 'node:crypto'
+import {gunzipSync} from 'node:zlib'
 import {execFileSync} from 'node:child_process'
 import {availableParallelism} from 'node:os'
 import {root,ir,edit,authoring,media,sha,readIdentity,checkToolkitDistribution} from '../core/toolkit.mjs'
@@ -23,7 +24,7 @@ import {STORAGE_NAMESPACE,scratchExtensionProblems,turboWarpExtensionProblems,ex
 import {BUILD_LIMITS,COMPILE_LIMITS,ARCHIVE_LIMITS,RESOURCE_PROFILE,admissionLimitsOf} from '../core/limits.mjs'
 import {TIERS} from '../core/tiers.mjs'
 import {mergeZones,heldCostumes} from './multi-zone.mjs'
-import {loadProject,composePython,composeZoneSelect,assemble} from './zone-host.mjs'
+import {ENGINE_CATALOGS,loadProject,composePython,composeZoneSelect,assemble} from './zone-host.mjs'
 import {archiveId,receiptRoot as receiptRootOf,sourceRoot as sourceRootOf,writePointer} from '../core/archives.mjs'
 
 const FLAC_PINS = JSON.parse(readFileSync(join(root,'assets/flac-pins.json'),'utf8'))
@@ -113,7 +114,7 @@ const builds=archives.filter(({id})=>!args.archive.length||args.archive.includes
 if(!builds.length)throw new Error('No archive in zones/'+zoneName+'/manifest.json')
 
 // one source identity covers the zone's entire archive set
-const {sourceFiles,toolkit}=await buildInputs({zoneName,held,multi,engineCatalog}),mp3=shipsMp3(zone.manifest)
+const {sourceFiles,toolkit}=await buildInputs({zoneName,held,multi,engineCatalog}).catch(explainIntake),mp3=shipsMp3(zone.manifest)
 const baseRunId=runId({sourceFiles,toolkit,mp3}),unreleased=await unreleasedInputs(sourceFiles)
 if(unreleased.length)console.error('Unreleased build, '+unreleased.length+' inputs differ from the pinned assets: '+unreleased.slice(0,5).join(', ')+(unreleased.length>5?', ...':''))
 const buildRunId=replicate===1&&!native?baseRunId:sha(JSON.stringify({baseRunId,native,replicas:held.map(heldId)}))
@@ -184,6 +185,21 @@ function checkHatOrder(definitions,plan,project) {
   }
 }
 
+// the error for a picture or sound that isn't the one its catalog lists: which catalogs list it & how to refresh them
+async function intakeChanged(kind,path) {
+  const catalogs=new Set(['assets/minimal-hud.json',...ENGINE_CATALOGS,...held.flatMap(z=>z.zone.manifest.catalogs.map(name=>relative(root,resolve(z.zoneRoot,name))))]),listing=[]
+  for(const name of catalogs) {
+    const bytes=await readFile(join(root,name))
+    if((name.endsWith('.gz')?gunzipSync(bytes):bytes).includes(JSON.stringify(path)))listing.push(name)
+  }
+  return new Error(kind+' intake changed '+path+': '+(listing.join(' and ')||'its catalog')+' lists another hash. If you edited it, run npm run assets:refresh and build again with MSIS3_LOCAL_EDITS=1')
+}
+// the input closure checks the hud art & python the art it reads, so their errors get the same hint
+async function explainIntake(error) {
+  const path=/^(?:ValueError: Asset intake|Engine hud art) changed (.+)$/m.exec(error.message)?.[1]
+  throw path?await intakeChanged('Asset',path):error
+}
+
 // every frame this build run has prepared or read back from the frame cache (tools/build/build-cache.mjs frameCache), by its
 // key there, shared by every profile, so art several archives ship is read or prepared once (the pipeline is a pure
 // function of the bytes & pivot); frames is that cache, opened before the first build
@@ -205,7 +221,7 @@ async function queueAssignment(baseline,definitions,names,{targetName,entries,bi
     if(bitmapResolution!==undefined&&(entry.bitmapResolution??1)!==1)throw new Error(targetName+'/'+entry.name+' is drawn at resolution '+entry.bitmapResolution+', but an assignment\'s bitmapResolution takes resolution 1 art')
     if(read.status==='rejected')throw read.reason
     const source=read.value,sourceSha256=sha(source)
-    if(entry.sha256&&sourceSha256!==entry.sha256)throw new Error('Asset intake changed '+entry.path)
+    if(entry.sha256&&sourceSha256!==entry.sha256)throw await intakeChanged('Asset',entry.path)
     const pivot=entry.pivot,key=frames.key(sourceSha256,pivot)
     let frame=preparedFrames.get(key)
     // a frame that fails is reported in order below, never as an unhandled rejection
@@ -333,7 +349,7 @@ async function addSounds(baseline,imports,{audio,sounds,view,tier,sourceRoot}) {
   const lameVersion=()=>lame??=execFileSync('lame',['--version'],{encoding:'utf8'}).split('\n')[0],encoder=flac?flacVersion():null
   for(const assignment of audio.mediaAssignments) {
     const entry=sounds.find(s=>s.name===assignment.sourceId),source=await readFile(resolve(root,entry.path))
-    if(sha(source)!==entry.sha256)throw new Error('Sound intake changed '+entry.path)
+    if(sha(source)!==entry.sha256)throw await intakeChanged('Sound',entry.path)
     const plan=soundPlan(source,assignment.targetName===musicTarget,levers)
     const {bytes,codec}=await encodeSound(entry,plan,flac,sourceRoot)
     const dataFormat=codec==='flac'?'mp3':codec
@@ -383,7 +399,7 @@ async function composeZone(z,{profile,view,acts,tier,standalone},sourceRoot,uiRo
   const preserved=addPreservedTargets(baseline,content,view)
   // the zone's python entry composes in generated/<id>/compose/<zone>/ & may draw new art from a preserved donor costume,
   // numbered in the order addPreservedTargets adds them (tools/build/zone-host.mjs composePython)
-  const {objects,physics,game,presentation,audio,reads}=await composePython(z,{profile,acts,tier:TIERS[tier],uiRoot,multi:multiOpt,standalone},join(sourceRoot,'compose',heldId(z)))
+  const {objects,physics,game,presentation,audio,reads}=await composePython(z,{profile,acts,tier:TIERS[tier],uiRoot,multi:multiOpt,standalone},join(sourceRoot,'compose',heldId(z))).catch(explainIntake)
   checkReads(reads,'zones/'+z.name)
   for(const act of acts) {
     if(presentation.cloneBudget?.['act'+act]?.total===undefined)throw new Error(zone.manifest.name+'\'s presentation returned no clone budget for act '+act+' (cloneBudget.act'+act+'.total)')
