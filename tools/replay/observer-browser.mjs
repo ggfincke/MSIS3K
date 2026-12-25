@@ -283,7 +283,7 @@ const loadedExtensions = () => ({loaded: [...vm.extensionManager._loadedExtensio
 // reads it in the same task into one reused buffer the digest copies at once, so steps never wait on the hashing
 // * readPixels right after draw() reads the drawing buffer before compositing; the self-compare at scale 1 & 2 checks it
 const renderer = runtime.renderer
-const nativeDraw = renderer.draw.bind(renderer)
+const nativeDraw = renderer.draw.bind(renderer), nativePenStamp = renderer.penStamp.bind(renderer)
 let pixels = null
 // * the render camera beside each sample: hq nearest sampling ties when a stamp's edge lands on a pixel centre, which
 // happens at a camera half a pixel off; a display-rate archive draws at its blended camera (hfr_blend_camera_*)
@@ -374,9 +374,11 @@ function start (tape, {ignoreTargets = [], locals = [], sounds = [], snapshot: e
   picturesByTick.clear()
   stamps = []
   skipPictureLog = Boolean(ignorePicture)
-  // suppress webgl redraws when the run neither reads pixels nor compares render/picture rows
+  // a run that neither reads pixels nor compares render/picture rows draws nothing. stamps go too, since w/o the
+  // redraws they pile up in the gpu process: 5 GB in the campaign at 144 Hz
   const simulationOnly = Boolean(ignoreRender && ignorePicture && !every && dumpTick === null)
   renderer.draw = simulationOnly ? () => {} : nativeDraw
+  renderer.penStamp = simulationOnly ? () => {} : nativePenStamp
   const glSync = simulationOnly && activeRuntimeMeta.glBackend === 'swiftshader' &&
     (activeRuntimeMeta.glSync === 'flush' || activeRuntimeMeta.glSync === 'finish') ? activeRuntimeMeta.glSync : 'off'
   targetNames = rename.targets ?? {}
@@ -444,6 +446,7 @@ function finish () {
   const s = session
   const elapsedMs = s.began === null ? 0 : Math.round(performance.now() - s.began)
   renderer.draw = nativeDraw
+  renderer.penStamp = nativePenStamp
   listCopies = null
   if (renderer?.gl?.isContextLost?.()) throw new Error('Observer WebGL context lost')
   // * fail-closed check: verify every fixed stage list by id against load baseline
