@@ -48,6 +48,7 @@ MUSIC_ROM = REF / 'music-rom'
 PLAYER_REF = PROJECT / 'reference/player'
 SONIC_PALETTE = read_original('tools/media/s3k_assets.py', 'SONIC_PALETTE', str)
 SFX_ARCHIVE_SHA256 = read_original('tools/media/s3k_assets.py', 'SFX_ARCHIVE_SHA256', str)
+WITHOUT_CURATION = '--without-curation'
 # the zone being prepared (zones/<id>), set by tools/media/prepare-assets.py before it loads the zone's intake
 ZONE = None
 # the chunk-pass helper's counts, which the zone intakes print
@@ -979,24 +980,48 @@ def tool_versions():
     return {'ffmpeg': ffmpeg, 'python': sys.version, 'zlib': zlib.ZLIB_RUNTIME_VERSION}
 
 
-# verify the original sfx archive when available, otherwise record the extracted inputs actually used
-def sfx_provenance():
+# the pinned release's hash of each private file, or nothing in a checkout that never restored one
+def pinned_hashes():
+    digest = json.loads((PROJECT / 'assets.lock.json').read_bytes())['manifest']
+    path = PROJECT / f'cache/assets/{digest}.json'
+    if not digest or not path.is_file():
+        return {}
+    payload = path.read_bytes()
+    if sha(payload) != digest:
+        raise ValueError(f'{rel(path)} is damaged; move it aside and restore again')
+    return {name: record[1] for group in json.loads(payload)['entries'].values() for name, record in group.items()}
+
+
+# check the sonic 3 effects behind these sound records against the pinned release, then name the original archive or,
+# without it, the extracted files
+def sfx_provenance(sounds):
+    rips = sorted({PROJECT / sound['sourcePath'] for sound in sounds if (PROJECT / sound['sourcePath']).is_relative_to(SFX)})
+    if not rips:
+        raise ValueError('no Sonic 3 effect among the sounds to record')
+    pinned, extracted = pinned_hashes(), []
+    for path in rips:
+        payload = path.read_bytes()
+        if pinned.get(rel(path), sha(payload)) != sha(payload):
+            raise ValueError(f'{rel(path)} differs from the pinned release. Set your own edit aside before preparing media')
+        extracted.append({'path': rel(path), 'sha256': sha(payload), 'bytes': len(payload)})
     archive = REF / 'sonic3-sfx-mr-lange-396157.zip'
     credits = REF / 'sonic3-sfx/Sonic Sounds Complete Readme.txt'
     record = {'page': 'https://sounds.spriters-resource.com/sega_genesis/sonicth3/asset/396157/page-1/', 'ripper': 'Mr Lange', 'originalArchive': rel(archive)}
     if archive.is_file():
         return record | {'sha256': sha(archive.read_bytes()), 'embeddedCredits': rel(credits)}
     # the original container's recorded digest is historical; only the extracted inputs below are reverified
-    expected = SFX_ARCHIVE_SHA256
-    originals = {credits}
-    for group in [CATALOG, CATALOG.get('act2', {})]:
-        for sound in group.get('sounds', []):
-            original = PROJECT / sound['sourcePath']
-            if original.is_relative_to(SFX):
-                assert sha(original.read_bytes()) == sound['sourceSha256'], sound['name']
-                originals.add(original)
-    extracted = [{'path': rel(path), 'sha256': sha(path.read_bytes()), 'bytes': path.stat().st_size} for path in sorted(originals)]
-    return record | {'embeddedCredits': rel(credits), 'archiveAvailable': False, 'expectedArchiveSha256': expected, 'archiveVerification': 'unavailable; historical archive digest not reverified', 'extractedSources': extracted, 'extractedSourcesVerified': True}
+    return record | {'embeddedCredits': rel(credits), 'embeddedCreditsSha256': sha(credits.read_bytes()), 'archiveAvailable': False, 'expectedArchiveSha256': SFX_ARCHIVE_SHA256, 'archiveVerification': 'unavailable; historical archive digest not reverified', 'extractedSources': extracted, 'extractedSourcesVerified': all(entry['path'] in pinned for entry in extracted)}
+
+
+# whether a private sprite curation file still holds the bytes a tool's crop boxes came from. None, unchecked, takes the
+# flag: the curation sits beside the main checkout, & other machines lack it
+def curation_matches(path, digest):
+    if path.is_file():
+        return sha(path.read_bytes()) == digest
+    if WITHOUT_CURATION not in sys.argv:
+        raise SystemExit(f"{path} is missing, so the crop boxes can't be checked. Pass {WITHOUT_CURATION} to go on anyway")
+    print('Curation not checked:', path)
+    return None
 
 
 # the zone's media catalog file: media-catalog.json, or media-catalog.json.gz once the zone keeps it gzipped (angel
@@ -1016,7 +1041,7 @@ def read_catalog():
 # & owners lists the further files its passes live in (recorded only when given, so a one-file intake's record holds)
 def provenance(stage, transformations, owners=()):
     owner, catalog = ZONE / 'intake/intake.py', catalog_file()
-    doc = {'schemaVersion': 1, 'game': 'Sonic the Hedgehog 3 (Sega Genesis, 1994)', 'stage': stage, 'repository': 'https://github.com/sonicretro/skdisasm', 'commit': COMMIT, 'copyright': 'Original game artwork and audio: SEGA / Sonic Team / Sega Technical Institute.', 'disassemblyAttribution': 'Sonic Retro skdisasm contributors; source repository README retained.', 'transformations': transformations, 'sources': list(SOURCES.values()), 'audio': {'sfx': sfx_provenance(), 'music': json.loads((REF / 'music-downloads.json').read_text()), 'musicRom': rom_music_provenance(), 'note': 'VGM GD3 per-track composer fields are preserved as source metadata and are not asserted as verified authorship.'}, 'catalog': {'path': rel(catalog), 'sha256': sha(catalog.read_bytes())}, 'sourceOwner': {'path': rel(owner), 'sha256': sha(owner.read_bytes())}, **({'sourceOwnerModules': owner_records(owners)} if owners else {}), 'outputCount': output_count(CATALOG), 'act2OutputCount': output_count(CATALOG['act2']), 'toolVersions': tool_versions()}
+    doc = {'schemaVersion': 1, 'game': 'Sonic the Hedgehog 3 (Sega Genesis, 1994)', 'stage': stage, 'repository': 'https://github.com/sonicretro/skdisasm', 'commit': COMMIT, 'copyright': 'Original game artwork and audio: SEGA / Sonic Team / Sega Technical Institute.', 'disassemblyAttribution': 'Sonic Retro skdisasm contributors; source repository README retained.', 'transformations': transformations, 'sources': list(SOURCES.values()), 'audio': {'sfx': sfx_provenance([*CATALOG['sounds'], *CATALOG['act2']['sounds']]), 'music': json.loads((REF / 'music-downloads.json').read_text()), 'musicRom': rom_music_provenance(), 'note': 'VGM GD3 per-track composer fields are preserved as source metadata and are not asserted as verified authorship.'}, 'catalog': {'path': rel(catalog), 'sha256': sha(catalog.read_bytes())}, 'sourceOwner': {'path': rel(owner), 'sha256': sha(owner.read_bytes())}, **({'sourceOwnerModules': owner_records(owners)} if owners else {}), 'outputCount': output_count(CATALOG), 'act2OutputCount': output_count(CATALOG['act2']), 'toolVersions': tool_versions()}
     (ZONE / 'PROVENANCE.json').write_text(json.dumps(doc, indent=2) + '\n')
 
 
@@ -1142,6 +1167,8 @@ def validate_catalog(audit=None, owners=()):
     for record in records:
         payload = (PROJECT / record['path']).read_bytes()
         assert sha(payload) == record['sha256'] and len(payload) == record['bytes'], record['name']
+    for shot in CATALOG.get('menuShots', []):
+        assert sha((PROJECT / shot['path']).read_bytes()) == shot['sha256'], shot['path']
     for record in sounds:
         with wave.open(str(PROJECT / record['path']), 'rb') as audio:
             assert (audio.getframerate(), audio.getnframes(), audio.getnchannels()) == (record['sampleRate'], record['sampleCount'], record['channels']), record['name']

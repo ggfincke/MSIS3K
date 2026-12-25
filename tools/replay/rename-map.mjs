@@ -51,7 +51,9 @@ const git = (...argv) => execFileSync('git', ['-C', root, ...argv], {maxBuffer: 
 // prototypes, w/ the zones whose archives declare it
 const KINDS = ['variables', 'lists', 'broadcasts', 'targets', 'procedures']
 const declared = Object.fromEntries(KINDS.map(kind => [kind, new Map()]))
-for (const file of readdirSync(resolve(args.archives)).filter(name => name.endsWith('.sb3')).sort()) {
+const archives = readdirSync(resolve(args.archives)).filter(name => name.endsWith('.sb3')).sort()
+if (!archives.length) throw new Error(args.archives + ' holds no .sb3 archives')
+for (const file of archives) {
   const zone = rules.zones.find(name => file.startsWith(name + '-'))
   if (!zone) throw new Error(file + ' starts w/ none of the rules\' zones')
   const project = JSON.parse(execFileSync('unzip', ['-p', join(resolve(args.archives), file), 'project.json'], {maxBuffer: 1 << 30}))

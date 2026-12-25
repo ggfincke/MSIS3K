@@ -37,7 +37,7 @@ It holds both the Sonic 3 and the Sonic & Knuckles data. `sonic3k.asm` is the re
 
 `prepare-assets.py` stops if the checkout is at another commit. A full run also stops if the checkout has local changes. The shared preparation code compares every disassembly file it reads with the pinned commit, so an edited file never gets through unnoticed.
 
-`decode-level.py` is less strict and takes any copy through `--source`. It records links to the public repository only when the copy is at the pinned commit and every file matches. Otherwise it marks the source as modified or unversioned.
+`decode-level.py` is less strict and takes any copy through `--source`. It records links to the public repository only when the copy is at the pinned commit, no file is missing and every file matches. Otherwise it marks the source as modified or unversioned.
 
 ## Decode a level
 
@@ -99,7 +99,7 @@ Every tool here needs the `regeneration` bundle, which holds the crop boxes, fra
 
 Three zones need more for `prepare-assets.py`:
 
-- Angel Island reads the Advance 3 Sonic, Super Sonic, Tails and Knuckles sheets.
+- Angel Island reads the Advance 3 Sonic, Super Sonic, Tails and Knuckles sheets, and a full run needs the source inventories. The bundles leave those out, so decode both acts first.
 - IceCap reads the Advance 3 Sonic sheet and the Sonic Advance special stage sheet for the snowboard.
 - Launch Base reads the Advance 3 Sonic sheet, the column twirl, the ramp pose sheet and the finished `assets/characters-catalog.json`. Run the Tails and Knuckles tools first.
 
@@ -114,6 +114,8 @@ Each `zones/<zone>/intake/prepare-polish-assets.py` cuts the zone's extra poses:
 | Launch Base | The disassembly and the four files its `prepare-assets.py` reads. It only redoes the poses for riding the zone's objects |
 
 IceCap has no polish script. `prepare-assets.py` writes its snowboard poses. Hydrocity's script also opens `rush-user-sheet.png`, a second Rush image it only compares with the downloaded sheet. No art comes from it.
+
+The crop boxes for Tails, Knuckles, Hydrocity and Marble Garden came from a private sprite catalog, and those four scripts check them against it. Without the catalog they stop. Pass `--without-curation` to go on without that check.
 
 `prepare-assets.py --refresh-records` checks the finished files against their sources and rewrites the records without making media again. It still needs the pinned disassembly commit. With or without that flag, the tool copies `music-downloads.json`, the file list of the older music rip, into the zone's record.
 
@@ -138,11 +140,11 @@ IceCap and Launch Base keep their act music in their own `reference/<zone>/music
 
 ## How the sounds were made
 
-- **Sonic 3 effects:** byte copies of the ripped WAVs, picked by their id in the `sfx_*` list of `sonic3k.constants.asm`. If the original zip is missing, the record says so and hashes the extracted files and the rip's own readme instead.
+- **Sonic 3 effects:** byte copies of the ripped WAVs, picked by their id in the `sfx_*` list of `sonic3k.constants.asm`. A WAV that differs from the pinned asset release stops the run. If the original zip is missing, the record says so and lists the extracted files instead. It only calls them verified when the checkout has that release's file list.
 - **Unleashed move sounds:** trimmed and turned down 4 dB so they sit with the Sonic 3 effects. The boost sounds keep their level. The boost loop is only the looping part of the rip.
 - **Unleashed voices:** turned up 5 dB with a limiter. The rip only numbers its clips, so a local Whisper `base.en` transcript identifies each line.
 
-The Unleashed WAVs only come out byte for byte the same on the machine that first cut them, because FFmpeg's filters use floating point. To change art on another machine, run `prepare-player-assets.py --art-only`, which keeps the existing sounds.
+The Unleashed WAVs only come out byte for byte the same on the machine that first cut them, because FFmpeg's filters use floating point. To change art on another machine, run `prepare-player-assets.py --art-only`, which checks the existing sounds and keeps them.
 
 ## What a restore brings back
 

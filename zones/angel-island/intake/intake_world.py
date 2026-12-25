@@ -167,12 +167,11 @@ def state_specs(act):
     ]
 
 
+# level.json lists the kinds each art set replaces; the rest, & first-tree, take the act's normal art
 def decoded_art(act, state, kind):
-    directory = DECODED / f'act{act}'
-    path = directory / f'art/{state["art"]}/{kind}/combined.bin'
-    if state['art'] and path.is_file():
-        return path.read_bytes()
-    return (directory / f'{kind}/combined.bin').read_bytes()
+    replaced = level(act)['artSets'].get(state['art'], {}).get('art', {})
+    own = f'art/{state["art"]}/' if kind in replaced else ''
+    return (DECODED / f'act{act}/{own}{kind}/combined.bin').read_bytes()
 
 
 # only first-tree bypasses the ordinary aniplc banks, with the source's exact $230-word dma

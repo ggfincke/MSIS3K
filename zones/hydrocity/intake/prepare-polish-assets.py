@@ -167,7 +167,13 @@ def contact_sheet():
     MANIFEST['preview']['idleSha256'] = sha(idle_path.read_bytes())
 
 
+def curation_checks():
+    return {'reactionCurationHashVerified': lib.curation_matches(PLAYER.REACTION_CATALOG, PLAYER.REACTION_CATALOG_SHA256),
+            'knucklesCurationHashVerified': lib.curation_matches(lib.PROJECT / KNUCKLES_CATALOG, KNUCKLES_CATALOG_SHA256)}
+
+
 def main():
+    curation = curation_checks()
     PLAYER.sheet_sources(MANIFEST)
     attachment = REF / 'rush-user-sheet.png'
     MANIFEST['sources'].append({'id': 'user-rush-attachment', 'path': lib.rel(attachment), 'sha256': sha(attachment.read_bytes()), 'relation': 'user visual reference; separate from downloaded source; pixel comparison recorded below'})
@@ -185,7 +191,7 @@ def main():
     path = REF / 'advance3-knuckles.png'
     MANIFEST['sources'].append({'id': 'advance3-knuckles', 'path': lib.rel(path), 'sha256': sha(path.read_bytes()), 'url': 'https://www.sonicgalaxy.net/sprites-gba-sa-3/', 'mediaUrl': 'https://www.sonicgalaxy.net/wp-content/img/sprites/gba/sa3/knuckles.png', 'catalogOriginalPath': CURATION_ROOT + '/assets/originals/knuckles-sa3.png', 'catalogSourceInventory': CURATION_ROOT + '/review/source-inventory.json', 'credit': 'SEGA / Sonic Team; Ren "Foxx" Ramos: ripper'})
     contact_sheet()
-    finish_manifest()
+    finish_manifest(curation)
 
 
 # keep the approved hand-edited turn separate from the genuine tunnel poses
@@ -213,25 +219,26 @@ LIMITATIONS = lib.read_original('zones/hydrocity/intake/prepare-polish-assets.py
 
 
 # source metadata can be refreshed without rewriting matching native pngs
-def finish_manifest():
+def finish_manifest(curation):
     column_twirl()
     owner, helper, player = Path(__file__).resolve(), Path(lib.__file__).resolve(), Path(PLAYER.__file__).resolve()
     MANIFEST['transformations'] = {'nativeScale': True, 'dependencies': 'existing ffmpeg for PNG decode; Python standard library; read-only helpers from tools/media/s3k_assets.py and tools/media/prepare-player-assets.py', 'sourceOwnerPath': lib.rel(owner), 'sourceOwnerSha256': sha(owner.read_bytes()), 'baseHelperPath': lib.rel(helper), 'baseHelperSha256': sha(helper.read_bytes()), 'playerHelperPath': lib.rel(player), 'playerHelperSha256': sha(player.read_bytes())}
     MANIFEST['limitations'] = LIMITATIONS
     records = [entry for section in ['sonic', 'water', 'knuckles'] for entry in MANIFEST.get(section, [])]
     source_records = [record for entry in MANIFEST['sources'] for record in entry.get('records', [entry]) if 'path' in record and 'sha256' in record]
-    MANIFEST['validation'] = {'assetCount': len(records), 'assetBytes': sum(x['bytes'] for x in records), 'decodedRgbaBytes': sum(x['width'] * x['height'] * 4 for x in records), 'allNamesUnique': len({x['name'] for x in records}) == len(records), 'allHashesVerified': all(sha((lib.PROJECT / x['path']).read_bytes()) == x['sha256'] for x in records), 'sourceHashesVerified': all(sha((lib.PROJECT / x['path']).read_bytes()) == x['sha256'] for x in source_records), 'reactionCurationHashVerified': sha(Path(PLAYER.REACTION_CATALOG).read_bytes()) == PLAYER.REACTION_CATALOG_SHA256 if Path(PLAYER.REACTION_CATALOG).is_file() else None, 'knucklesCurationHashVerified': sha((lib.PROJECT / KNUCKLES_CATALOG).read_bytes()) == KNUCKLES_CATALOG_SHA256 if (lib.PROJECT / KNUCKLES_CATALOG).is_file() else None, 'animationsResolved': all(name in {x['name'] for x in records} for group in MANIFEST['animations'].values() for field in ['right', 'left', 'frames', 'timelineTicks'] for name in group.get(field, []))}
-    # a check that fails (False) stops the run; a curation catalog missing from this machine reads None
+    MANIFEST['validation'] = {'assetCount': len(records), 'assetBytes': sum(x['bytes'] for x in records), 'decodedRgbaBytes': sum(x['width'] * x['height'] * 4 for x in records), 'allNamesUnique': len({x['name'] for x in records}) == len(records), 'allHashesVerified': all(sha((lib.PROJECT / x['path']).read_bytes()) == x['sha256'] for x in records), 'sourceHashesVerified': all(sha((lib.PROJECT / x['path']).read_bytes()) == x['sha256'] for x in source_records), **curation, 'animationsResolved': all(name in {x['name'] for x in records} for group in MANIFEST['animations'].values() for field in ['right', 'left', 'frames', 'timelineTicks'] for name in group.get(field, []))}
+    # a check that fails (False) stops the run; a curation catalog the run went without reads None
     assert all(value is not False for value in MANIFEST['validation'].values())
     lib.write_atomic(ROOT / 'polish-assets.json', (json.dumps(MANIFEST, indent=2) + '\n').encode())
     print(json.dumps(MANIFEST['validation']))
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] == ['--refresh-records']:
+    arguments = [value for value in sys.argv[1:] if value != lib.WITHOUT_CURATION]
+    if arguments == ['--refresh-records']:
         MANIFEST = json.loads((ROOT / 'polish-assets.json').read_text())
-        finish_manifest()
-    elif sys.argv[1:]:
-        raise SystemExit('usage: prepare-polish-assets.py [--refresh-records]')
+        finish_manifest(curation_checks())
+    elif arguments:
+        raise SystemExit(f'usage: prepare-polish-assets.py [--refresh-records] [{lib.WITHOUT_CURATION}]')
     else:
         main()

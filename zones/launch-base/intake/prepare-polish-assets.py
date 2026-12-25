@@ -15,7 +15,9 @@ def main():
     lib.ZONE = ROOT
     riders = lib.load_module(HERE / 'intake_riders.py')
     path = ROOT / 'polish-assets.json'
-    existing = json.loads(path.read_bytes()) if path.exists() else {}
+    if not path.is_file():
+        raise SystemExit(f'{lib.rel(path)} is missing; run tools/media/prepare-assets.py --zone launch-base first')
+    existing = json.loads(path.read_bytes())
     riders.prepare(lib.palettes('Levels/LBZ/Palettes/1.bin', 'Levels/LBZ/Palettes/Act 2 Water.bin'))
     merged = riders.replace_riders(existing)
     lib.write_atomic(path, (json.dumps(merged, indent=2) + '\n').encode())

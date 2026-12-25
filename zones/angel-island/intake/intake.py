@@ -91,6 +91,10 @@ def preflight():
     dirty = subprocess.run(['git', '-C', str(lib.SOURCE), 'status', '--porcelain'], check=True, capture_output=True, text=True).stdout
     if revision != lib.COMMIT or dirty:
         raise ValueError('Angel Island intake requires the clean pinned skdisasm checkout at ' + lib.COMMIT)
+    inventories = [lib.PROJECT / f'reference/angel-island/source-inventory-act{act}.json' for act in (1, 2)]
+    missing = [lib.rel(path) for path in inventories if not path.is_file()]
+    if missing:
+        raise ValueError(f'{", ".join(missing)} missing; run tools/media/decode-level.py --zone angel-island for both acts')
     world = lib.load_module(OWNERS[0]).measure_world()
     objects = lib.load_module(OWNERS[2]).measure_objects()
     if owners_before != lib.owner_records([Path(__file__), *OWNERS]):
@@ -101,10 +105,7 @@ def preflight():
         'gameplayAcceptance': False, 'commit': lib.COMMIT,
         'budgetStatus': report['status'], 'sources': list(lib.SOURCES.values()),
         'owners': owners_before,
-        'decodedInventories': [
-            {'path': lib.rel(path), 'sha256': lib.sha(path.read_bytes())}
-            for path in sorted((lib.PROJECT / 'reference/angel-island').glob('source-inventory-act*.json'))
-        ],
+        'decodedInventories': [{'path': lib.rel(path), 'sha256': lib.sha(path.read_bytes())} for path in inventories],
         'note': 'No prepared media catalog or gameplay acceptance is implied. Original audio verification is in audio-validation.json.',
     }
     lib.write_atomic(lib.ZONE / 'source-intake.json', (json.dumps(receipt, indent=2) + '\n').encode())
