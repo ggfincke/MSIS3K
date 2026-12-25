@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "description": "act 2 by request, then a rolling drop over Obj_CNZWaterLevelCorkFloor at ($1A60, $498) at 140 breaks it at 146 (cnz_water_cork 1, s3k_water_target -2392), a walk into star post 372 ($2220, $228) at 214 saves the rising water (-2636), and a drop below the act's bottom at 300 kills Sonic; the respawn at 431 restores the flagged cork floor with s3k_water_target -2704 ($A90) and cnz_water_cork 0 holding at 433 and 519 (where before the fix the still-broken floor re-raised them at 432), and a second rolling drop onto the same floor at 520 breaks it again at 526 to raise s3k_water_target back to -2392 through 659",
+  "ticks": 660,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 140, "set": {"player_x": 6752, "player_y": -1176, "previous_x": 6752, "previous_y": -1176, "camera_x": 6752, "camera_y": -1145, "camera_native_x": 6752, "camera_native_y": -1192, "vx": 0, "vy": -3, "ground_speed": 0, "grounded": 0, "kill_y": -100000, "s3k_cam_min_y": -100000, "rolling": 1}},
+    {"tick": 200, "set": {"player_x": 8704, "player_y": -544, "previous_x": 8704, "previous_y": -544, "camera_x": 8704, "camera_y": -513, "camera_native_x": 8704, "camera_native_y": -560, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "kill_y": -100000, "s3k_cam_min_y": -100000, "rolling": 0}},
+    {"key": "right", "from": 210, "to": 250},
+    {"tick": 300, "set": {"player_y": -3400, "previous_y": -3400, "vy": 0, "kill_y": -3328}},
+    {"tick": 520, "set": {"player_x": 6752, "player_y": -1176, "previous_x": 6752, "previous_y": -1176, "camera_x": 6752, "camera_y": -1145, "camera_native_x": 6752, "camera_native_y": -1192, "vx": 0, "vy": -3, "ground_speed": 0, "grounded": 0, "kill_y": -100000, "s3k_cam_min_y": -100000, "rolling": 1}}
+  ],
+  "expect": {
+    "147": {"cnz_water_cork": "1", "s3k_water_target": -2392},
+    "215": {"checkpoint_x": 8736, "cnz_water_cork": "1", "s3k_saved_water": -2636, "s3k_water_target": -2392},
+    "301": {"deaths": 1, "s3k_dead": "1"},
+    "371": {"s3k_dead": "2"},
+    "431": {"cnz_water_cork": "0", "s3k_dead": "0", "s3k_water_target": -2704, "s3k_water_y": -2636},
+    "433": {"cnz_water_cork": "0", "player_x": 8736, "s3k_water_target": -2704},
+    "519": {"cnz_water_cork": "0", "grounded": "1", "player_x": 8736, "player_y": -565, "s3k_water_target": -2704},
+    "527": {"cnz_water_cork": "1", "s3k_water_target": -2392},
+    "659": {"cnz_water_cork": "1", "deaths": 1, "grounded": "1", "mode": "play", "player_x": 6752, "player_y": -1461, "s3k_water_target": -2392}
+  }
+}

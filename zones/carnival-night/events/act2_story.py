@@ -2,6 +2,7 @@
 # act 2's story objects as an object family: water level objects, buttons, knuckles' rows & the balloons' bubbles
 
 from engine.core.tables import read_table
+from engine.core.acts import for_act
 from engine.core.blocks import V, call, list_, procedure, when
 from engine.objects.bubbler import balloon_bubbles, bubble_pool_rows, bubble_pool_spawn, bubble_spawn, bubble_tick
 from engine.player.characters import characters_live
@@ -33,6 +34,11 @@ def _act2(c):
 
 def _rows(c):
     return story_rows(c['rows']) if _act2(c) else {}
+
+
+# the flagged cork floors' row numbers (Obj_CNZWaterLevelCorkFloor)
+def _water_corks(c):
+    return [n for n, row in enumerate(c['rows'], 1) if row['kind'] == 'cork-floor' and row['range'] == STORY]
 
 
 # Obj_CutsceneButton & Obj_CNZWaterLevelButton (ObjDat_CutsceneButton) sit 4 px under their placement (addq.w #4);
@@ -106,6 +112,8 @@ def _respawn_tail(c):
         *home, *([put('active', 1, n), put('vx', 0, n), put('vy', 0, n)] for n in knux),
         *(put('active', 0, n) for n in added),
         *([put('frame', 0, n) for key in ('button2a', 'button2b') if key in rows for n in [rows[key]]]),
+        # * the flagged floors stand again w/ their flag clear, else cork_water would raise the target on the next tick
+        *([V.obj_i.set(n), call('s3k_object_home')] for n in _water_corks(c)),
         water_target(0xA90), *story_reset(),
     ]
 
@@ -125,8 +133,7 @@ def _machinery_contact(c):
 def _after_contacts(c):
     if not _act2(c):
         return []
-    corks = [n for n, row in enumerate(c['rows'], 1) if row['kind'] == 'cork-floor' and row['range'] == STORY]
-    return cork_water(corks)
+    return for_act(c['acts'], 2, cork_water(_water_corks(c)))
 
 
 # both cutscenes (s3k_cutscene_tick & _respawn) & their buttons, which story.py's play tail calls, w/ a playable

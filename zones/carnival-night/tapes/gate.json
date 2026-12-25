@@ -7,5 +7,9 @@
     {"id": "turbowarp", "tape": "smoke"}
   ],
   "ignorePattern": ["cnz", "cnz2"],
+  "intended": [
+    {"why": "The flagged cork floors stand again after a respawn, so the water waits for one to break.", "tapes": ["act2-cork-restart"], "from": 431},
+    {"why": "Act 1 no longer reads act 2's cork flag, so its water stays away.", "tapes": ["act2-cork-quit-act1"], "from": 184, "names": ["cnz_water_cork", "s3k_water_target"]}
+  ],
   "hfrBlended": ["cnz_tails_[xy]$", "cnz_bg_offset$"]
 }

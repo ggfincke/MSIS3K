@@ -473,6 +473,8 @@ zones/carnival-night/tapes/act1-wheel.json
 zones/carnival-night/tapes/act2-balloon-bubbles.json
 zones/carnival-night/tapes/act2-boss-shield.json
 zones/carnival-night/tapes/act2-boss.json
+zones/carnival-night/tapes/act2-cork-quit-act1.json
+zones/carnival-night/tapes/act2-cork-restart.json
 zones/carnival-night/tapes/act2-cork-water.json
 zones/carnival-night/tapes/act2-drain.json
 zones/carnival-night/tapes/act2-flood-restart.json
