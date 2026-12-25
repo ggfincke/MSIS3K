@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -17,6 +18,9 @@ else:
 
 # the branch other checkouts restore from
 MAIN = 'origin/main'
+# names the one google robot account hosted CI restores with. its address stays out of the public source
+READER = 'MSIS3_DRIVE_READER'
+ROBOT = '.gserviceaccount.com'
 
 
 def rclone(*args, absent=None):
@@ -36,6 +40,12 @@ def folder(target):
     return target.rstrip('/')
 
 
+def robot(entry):
+    expected, address = os.environ.get(READER, '').lower(), (entry.get('emailAddress') or '').lower()
+    kind = entry.get('type'), entry.get('role')
+    return kind == ('user', 'reader') and address.endswith(ROBOT) and address == expected
+
+
 def listing(target):
     """Read name, size and SHA-256 of every file in the folder, refusing twins and files others can open."""
     text = rclone('lsjson', '-R', '--files-only', '--hash', '--hash-type', 'sha256', '--metadata',
@@ -49,8 +59,11 @@ def listing(target):
         access = json.loads((row.get('Metadata') or {}).get('permissions', '[]'))
         if not access and not target.startswith('/'):
             raise ValueError('No access list for ' + name)
-        if any(entry.get('role') != 'owner' for entry in access):
-            raise ValueError('A remote file is shared: ' + name)
+        others = [entry for entry in access if entry.get('role') != 'owner']
+        if access and len(access) - len(others) != 1:
+            raise ValueError('No single owner in the access list for ' + name)
+        if len(others) > 1 or not all(robot(entry) for entry in others):
+            raise ValueError(f'A remote file is shared with someone {READER} does not name: {name}')
         found[name] = [row['Size'], (row.get('Hashes') or {}).get('sha256')]
     return found
 
@@ -150,7 +163,7 @@ def verify(target, wanted, older):
     left = compare(found, wanted, older)
     if left:
         raise ValueError(f'The remote release is incomplete, {len(left)} files are missing: {left[0]}')
-    private = '' if target.startswith('/') else ', each open to the owner only'
+    private = '' if target.startswith('/') else f', each open to the owner & at most the reader {READER} names'
     print(f'VERIFIED {len(wanted)} files by size & SHA-256{private}')
     return found
 
@@ -206,7 +219,7 @@ def main(argv=None):
             prune(args, target, wanted, older)
         else:
             send(args, target, store, wanted, older)
-    except (OSError, ValueError, TypeError, KeyError) as error:
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
         print(f'Cannot {args.action} the release:', error, file=sys.stderr)
         return 2
     return 0

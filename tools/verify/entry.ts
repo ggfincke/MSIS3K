@@ -131,13 +131,11 @@ function guard(tool: string) {
     : value('--zone') ?? (input.includes(tool) ? 'hydrocity' : undefined)
   checkAvailable(selected)
   const gpu = tool === 'replay/web-parity.ts' ? value('--gl') === 'gl-egl'
-    : tool === 'gate/gate.mjs' ? (!args.includes('--freeze') && process.env.OBSERVE_GL_BACKEND === 'gl-egl') ||
-      (!args.includes('--build-focused') && (!zones || zones.split(',').includes('icecap')) &&
-        (args.includes('--freeze') || !value('--lanes') || value('--lanes')!.split(',').includes('8')))
+    : tool === 'gate/gate.mjs' ? !args.includes('--freeze') && process.env.OBSERVE_GL_BACKEND === 'gl-egl'
     : tool === 'capacity/capacity.ts' ? ['measure','hfr'].includes(args[0]) && !args.includes('--swiftshader')
     : tool.startsWith('replay/observe') ? process.env.OBSERVE_GL_BACKEND === 'gl-egl'
     : (tool === 'replay/site-time.mjs' || ['verify/player.ts','verify/scratch.ts'].includes(tool) && value('--gl') !== 'swiftshader') ||
-      tool === 'capacity/web-load.ts' && args.includes('--headed') || args.includes('--continuation')
+      tool === 'capacity/web-load.ts' && args.includes('--headed')
   admit(gpu)
   // * a release & a frozen baseline come from the pinned assets alone, whatever MSIS3_LOCAL_EDITS says
   const pinned = tool === 'release/release-hydrocity.ts' || tool === 'gate/gate.mjs' && value('--freeze') !== undefined

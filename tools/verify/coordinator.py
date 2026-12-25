@@ -414,10 +414,6 @@ def infer_gpu(command):
     names = [Path(arg).name for arg in command]
     if 'gate.mjs' in names:
         return not has_flag(command, '--freeze')
-    if 'certify.mjs' in names:
-        return has_flag(command, '--continuation')
-    if has_flag(command, '--continuation'):
-        return True
     return any(name in GPU_SCRIPTS for name in names)
 
 
