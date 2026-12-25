@@ -16,6 +16,7 @@ export const POLICY_DEFAULTS = {
   traceLocals: [],
   ownTapes: false,
   designed: {},
+  intended: [],
 }
 export const POLICY_KEYS = [...Object.keys(POLICY_DEFAULTS), 'water', 'vanillaPair']
 export const DESIGNED_KINDS = ['variable', 'list', 'render', 'picture', 'snapshot', 'expect', 'storage']
@@ -170,6 +171,20 @@ export class PolicyCheck {
     }
   }
 
+  intended (policy) {
+    if (!('intended' in policy)) return
+    if (!Array.isArray(policy.intended)) { this.problems.push('intended must be a list'); return }
+    for (const entry of policy.intended) {
+      if (!this.shaped('an intended entry', entry, ['why', 'tapes', 'from', 'names'], ['why', 'tapes', 'from'])) continue
+      if (!isNonEmptyString(entry.why)) this.problems.push('an intended entry needs a why')
+      if (isStrings(entry.tapes) && entry.tapes.length) entry.tapes.forEach(name => this.checkTape('intended', name))
+      else this.problems.push('intended tapes must be a list of tape names')
+      if (!Number.isInteger(entry.from) || entry.from < 0) this.problems.push('intended from must be a tick')
+      if ('names' in entry && !(isStrings(entry.names) && entry.names.length && entry.names.every(Boolean))) this.problems.push('intended names must be a list of names')
+      if (entry.from === 0 && !entry.names) this.problems.push('an intended entry from tick 0 needs names')
+    }
+  }
+
   runAll (policy) {
     this.tapeLists(policy)
     this.stringLists(policy)
@@ -178,6 +193,7 @@ export class PolicyCheck {
     this.vanillaPair(policy)
     this.water(policy)
     this.designed(policy)
+    this.intended(policy)
     return this.problems
   }
 }
@@ -346,6 +362,37 @@ export function designedListRefusal (d, entries) {
     if (refusal) return refusal
   }
   return null
+}
+
+// * an entry the base already holds came w/ an earlier change, so it excuses nothing in this one
+export function intendedByTape (entries, before = []) {
+  const byTape = {}
+  for (const entry of entries.filter(entry => !before.some(old => isDeepStrictEqual(old, entry)))) {
+    for (const tape of entry.tapes) {
+      if (Object.hasOwn(byTape, tape)) throw new Error('two new intended entries name ' + tape)
+      byTape[tape] = entry
+    }
+  }
+  return byTape
+}
+
+// a summary w/o the expected values only the old build misses once the intended difference has started
+export function withoutOldMisses (summary, {from}) {
+  if (!summary.expect?.mismatches) return summary
+  return {...summary, expect: {...summary.expect, mismatches: summary.expect.mismatches.filter(x => x.run !== 'b' || x.tick < from)}}
+}
+
+// why a new build's difference from the old one isn't the intended one, or null when it is
+export function intendedRefusal (d, {from, names}) {
+  const found = untiedDifferences(d)
+  if (!found.length || !d.differingTicks) return 'no record of what differs'
+  // recorded in tick order, so the cap can't hide an early one
+  const early = found.find(x => !(x.tick >= from))
+  if (early) return 'a ' + early.kind + ' difference at tick ' + early.tick + ', before ' + from
+  const other = found.find(x => !['variable', 'list', 'render', 'picture', 'snapshot', 'expect'].includes(x.kind))
+  if (other) return 'a ' + other.kind + ' difference'
+  const stray = names && Object.keys(d.differingTicks).find(name => name !== 'snapshot-tie' && !names.includes(name))
+  return stray ? 'a difference in ' + stray : null
 }
 
 const COMPARE_RENAME_KINDS = ['targets', 'variables', 'lists', 'broadcasts', 'procedures']

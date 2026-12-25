@@ -82,8 +82,8 @@ export function publicLine(line: string) {
   const [, name, rest] = check, parts = rest.split(' | ')
   const failed = parts.filter(part => /^(assertions failed|EXTERNAL|\d+ names differ)/.test(part)).map(scrub)
   // these carry values, so only their first words are shown. an expected difference passes
-  failed.push(...parts.flatMap(part => /^(designed refused|water32 refused|TIE CAP|STORAGE DIFFERS)/.exec(part)?.[0]
-    ?? (part.startsWith('designed: ') ? 'expected' : [])))
+  failed.push(...parts.flatMap(part => /^(designed refused|intended refused|water32 refused|TIE CAP|STORAGE DIFFERS)/.exec(part)?.[0]
+    ?? (/^(designed|intended): /.test(part) ? 'expected' : [])))
   const differs = /^DIFFERS at tick \d+ \S+ .+?(?= \S+ -> )/.exec(rest) ?? /^DIFFERS .+? from tick \d+/.exec(rest)
   // a render row names its sprite first, then where & what it draws
   const verdict = differs?.[0].replace(/^(DIFFERS at tick \d+ (?:render|picture) .*?) "([^"|]*)\|.*/,'$1 $2').replace(/ ["[{].*/,'')
@@ -281,7 +281,9 @@ async function gate(shard: Shard, base: string, out: string, tier: Tier, flags: 
   // the campaign's held recordings compare with each zone's own archive of this same build
   const controls = zone === 'multi' && tier !== 'fast' && (!lanes || lanes.some(lane => HELD.includes(lane)))
   if (controls) for (const held of ALL) if (held !== zone) build('branch',root,out,held,'turbowarp')
-  const args = ['tools/gate/gate.mjs','--pre',pre,'--zones',zone,...flags], tally: Tally = {played:new Set(),skipped:0}
+  // a frozen baseline holds no policy, so no difference from it can be an intended one
+  const since = pre === base ? [] : ['--intended-since',base]
+  const args = ['tools/gate/gate.mjs','--pre',pre,'--zones',zone,...since,...flags], tally: Tally = {played:new Set(),skipped:0}
   const required = lanes?.filter(lane => lane !== CERTIFY) ?? [1,3]
   let passed = rounds({id,label:'round',lanes:required,certifies:!lanes || lanes.includes(CERTIFY),items:tier === 'acceptance' ? itemsOf(shard) : undefined,
     args:[...args,'--tier',tier,...(lanes ? ['--lanes',lanes.join(',')] : []),...(tapes ? ['--tapes',tapes.join(',')] : [])]},out,tally)
