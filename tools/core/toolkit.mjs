@@ -12,7 +12,7 @@ import {toolkit,pythonEnv} from './toolkit-root.mjs'
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)),'..','..')
 export {toolkit}
-// main's squash of #11 shares the exact source tree w/ the pre-squash branch head, so a checkout at or past either loads
+// main's squash shares the exact source tree w/ the pre-squash branch head, so a checkout at or past either loads
 const pin = JSON.parse(readFileSync(resolve(root,'tools','core','toolkit-pin.json'),'utf8'))
 const supportedBase = [pin.commit,pin.equivalentCommit].some(commit => {
   try {

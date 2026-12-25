@@ -32,7 +32,8 @@ commit="$(node -p "require('./tools/core/toolkit-pin.json').commit")"
 tree="$(node -p "require('./tools/core/toolkit-pin.json').baseTree")"
 export SA3_TOOLKIT="$tools/toolkit"
 git init --quiet "$SA3_TOOLKIT"
-git -C "$SA3_TOOLKIT" fetch --quiet --depth=1 --no-tags https://github.com/ggfincke/agentic-scratch.git "$commit"
+# the whole history, since a pull request that moves the pin still builds its base, which looks for the older commit
+git -C "$SA3_TOOLKIT" fetch --quiet --no-tags https://github.com/ggfincke/agentic-scratch.git "$commit"
 git -C "$SA3_TOOLKIT" checkout --quiet --detach FETCH_HEAD
 test "$(git -C "$SA3_TOOLKIT" rev-parse 'HEAD^{tree}')" = "$tree"
 (cd "$SA3_TOOLKIT" && npm ci --silent --no-audit --no-fund && uv sync --quiet --locked --python 3.14 \

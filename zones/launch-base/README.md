@@ -23,7 +23,7 @@ Launch Base is the sixth and final zone in the combined project. IceCap’s last
 
 ## Rebuild
 
-Set `SA3_TOOLKIT` to a built agentic-scratch checkout matching `tools/core/toolkit-pin.json` (merged `main` pin `917c579` / equivalent `1081562`) that supports 150,000 items per list in both edit admission and runtime observation. Launch Base stores 138,845 foreground water color runs in one list. Build and certify with the same toolkit checkout.
+Set `SA3_TOOLKIT` to a built agentic-scratch checkout matching `tools/core/toolkit-pin.json` that supports 150,000 items per list in both edit admission and runtime observation. Launch Base stores 138,845 foreground water color runs in one list. Build and certify with the same toolkit checkout.
 
 The six-zone project has 4,397 Stage declarations and uses about 610 MiB of static PNG samples. Its toolkit must honor the project's configured declaration budget and its 2 GiB decoded-image budget for static PNGs.
 
