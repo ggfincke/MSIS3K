@@ -14,6 +14,8 @@ const root = resolve(import.meta.dirname,'../..')
 const USAGE = 'Use plan BASE_COMMIT [ZONES|all] [TIER], or gate ZONE|JOB --base CHECKOUT|BASELINE --out DIR [--tier fast|acceptance] [--no-skip-identical]'
 // every zone's archive depends on these. docs, the web player & the compact campaign don't reach one
 const SHARED = /^(engine\/|tools\/(assets|build|certify|core|gate|replay|verify)\/|\.github\/workflows\/gate\.yml$|(assets\.lock|package)\.json$|\.(nvmrc|python-version)$)/
+// the gate & its tests never reach an archive. entry.ts does, since every build loads it
+const CHECKS = /^tools\/(gate|verify)\/(?!entry\.ts$)|^\.github\/workflows\/gate\.yml$|\.test\.ts$|\/test_\w+\.py$/
 const ROUNDS = 10
 const DEADLINE_EXIT = 124
 // the queue stopped the round itself, mostly for low memory. the next one starts w/ a fresh browser
@@ -47,10 +49,13 @@ function plan(base: string) {
   const git = spawnSync('git',['diff','--name-only','--no-renames',base+'...HEAD'],{cwd:root,encoding:'utf8'})
   if (git.status !== 0) throw Error('Unable to compare with '+base)
   const code = git.stdout.split('\n').filter(path => path && !path.endsWith('.md'))
-  if (code.some(path => SHARED.test(path))) return ALL
-  const changed = new Set(code.map(path => /^zones\/([^/]+)\//.exec(path)?.[1]).filter(zone => zone !== undefined))
+  const reaching = code.filter(path => !CHECKS.test(path))
+  if (reaching.some(path => SHARED.test(path))) return ALL
+  const changed = new Set(reaching.map(path => /^zones\/([^/]+)\//.exec(path)?.[1]).filter(zone => zone !== undefined))
   // the campaign holds every zone
   if (changed.size) changed.add('multi')
+  // one small zone shows that a changed gate still runs
+  else if (code.some(path => CHECKS.test(path))) changed.add('icecap')
   return ALL.filter(zone => changed.has(zone))
 }
 

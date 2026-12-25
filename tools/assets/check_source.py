@@ -109,6 +109,7 @@ SENSITIVE_EXACT = frozenset({
     'tools/verify/hosted.ts',
     'tools/verify/hosted-restore.sh',
     'tools/verify/hosted-setup.sh',
+    'tools/verify/shards.ts',
     LOCK_PATH,
     '.gitignore',
     '.nvmrc',
