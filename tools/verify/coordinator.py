@@ -27,6 +27,8 @@ UNIT = 'msis3-heavy.scope'
 GIB = 1024 ** 3
 DEFAULT_BUDGET_SECONDS = 600
 MAX_BUDGET_SECONDS = 1800
+# time in line has its own limit, so a busy queue never eats into a job's budget
+MAX_WAIT_SECONDS = 7200
 CPU_QUOTA_CORES = 4
 MEMORY_HIGH_GIB = 24
 MEMORY_MAX_GIB = 32
@@ -82,7 +84,7 @@ STOP = 0
 
 @dataclass(frozen=True)
 class BudgetWindow:
-    # monotonic deadline & wall epoch deadline ms for one queued or running request
+    # monotonic deadline & wall epoch deadline ms for one request's wait or its run
     seconds: int
     deadline_mono: float
     deadline_ms: int
@@ -404,6 +406,15 @@ def parse_budget_seconds():
     if seconds <= 0 or seconds > MAX_BUDGET_SECONDS:
         raise ValueError(f'MSIS3_BUDGET_SECONDS must be between 1 and {MAX_BUDGET_SECONDS}')
     return seconds
+
+
+def start_window(seconds):
+    # counts from now. a deadline set by the caller is absolute, so it still covers the wait & the run together
+    remaining = float(seconds)
+    if 'MSIS3_DEADLINE_MS' in os.environ:
+        remaining = min(remaining, int(os.environ['MSIS3_DEADLINE_MS']) / 1000 - time.time())
+    return BudgetWindow(seconds=seconds, deadline_mono=time.monotonic() + remaining,
+                        deadline_ms=int((time.time() + remaining) * 1000))
 
 
 def has_flag(args, flag):
@@ -1055,11 +1066,11 @@ def hold(path, job, reason, note, said):
     kind = reason.split()[0]
     if kind not in said:
         said.add(kind)
-        limit = time.strftime('%H:%M:%S', time.localtime(job['deadline_ms'] / 1000))
+        limit = time.strftime('%H:%M:%S', time.localtime(job['wait_until_ms'] / 1000))
         print(f'{note}. It continues by itself, or gives up at {limit}.', file=sys.stderr)
 
 
-def attempt(lock_fd, job, path, gpu, window, said):
+def attempt(lock_fd, job, path, gpu, wait, said):
     try:
         fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
@@ -1073,13 +1084,14 @@ def attempt(lock_fd, job, path, gpu, window, said):
         recover_orphaned_scope()
         if STOP:
             return 128 + STOP, 'cancelled'
-        if time.monotonic() >= window.deadline_mono:
+        if time.monotonic() >= wait.deadline_mono:
             return 124, 'deadline'
         reason, note = busy(gpu)
         if reason:
             hold(path, job, reason, note, said)
             return None
-        job.update(state='running', started=time.time(), waiting='')
+        window = start_window(job['budget_seconds'])
+        job.update(state='running', started=time.time(), waiting='', deadline_ms=window.deadline_ms)
         save(path, job)
         return launch(job['command'], path, job, window)
     finally:
@@ -1124,12 +1136,12 @@ def _find_joinable(live, path, job):
     return None
 
 
-def admit(path, job, gpu, window):
+def admit(path, job, gpu, wait):
     joined = None
     said = set()
     lock_fd = open_lock_file()
     try:
-        while not STOP and time.monotonic() < window.deadline_mono:
+        while not STOP and time.monotonic() < wait.deadline_mono:
             if joined is not None:
                 done, joined = _poll_joined(joined, path, job)
                 if done is not None:
@@ -1140,7 +1152,7 @@ def admit(path, job, gpu, window):
                     return 75, 'ticket_missing'
                 first_path, first = live[0]
                 if first_path == path:
-                    result = attempt(lock_fd, job, path, gpu, window, said)
+                    result = attempt(lock_fd, job, path, gpu, wait, said)
                     if result is not None:
                         return result
                 else:
@@ -1154,7 +1166,7 @@ def admit(path, job, gpu, window):
                         more = f', {ahead} jobs ahead in all' if ahead > 1 else ''
                         hold(path, job, f'queued behind {first_path.stem}',
                              f'Waiting behind {describe_job(first)}{more}', said)
-            sleep_for = min(0.5, max(0.0, window.deadline_mono - time.monotonic()))
+            sleep_for = min(0.5, max(0.0, wait.deadline_mono - time.monotonic()))
             if sleep_for > 0 and not STOP:
                 time.sleep(sleep_for)
     finally:
@@ -1172,19 +1184,21 @@ def _checkout_revision(cwd):
 
 
 def _deadline_note(job, code):
-    budget = duration(job['deadline_ms'] / 1000 - job['submitted'])
     if job.get('joined'):
         note = f'The identical job this one waited for ran out of time, exit {code}.'
     elif 'started' in job:
-        note = f'This job used up its time budget of {budget}, exit {code}. Time spent waiting counts.'
+        budget = duration(job['deadline_ms'] / 1000 - job['started'])
+        note = f'This job used up its time budget of {budget}, exit {code}.'
     else:
         kinds = {'queued': 'another job', 'joined': 'another job', 'memory': 'memory', 'GPU': 'the GPU',
                  'unmanaged': 'a job outside the queue'}
         cause = kinds.get(job['waiting'].split(' ')[0], 'its turn')
-        note = f'This job never started. Its time budget of {budget} ran out while it waited for {cause}, exit {code}.'
+        waited = duration(time.time() - job['submitted'])
+        return (f'This job never started. It waited {waited} for {cause}, exit {code}.',
+                'Run it again when the machine is quieter.')
     if job['budget_seconds'] < MAX_BUDGET_SECONDS:
         return note, f'Run it again with MSIS3_BUDGET_SECONDS={MAX_BUDGET_SECONDS} to allow more time.'
-    return note, f'{MAX_BUDGET_SECONDS} seconds is the longest budget, so run it again when the machine is quieter.'
+    return note, f'{MAX_BUDGET_SECONDS} seconds is the longest budget, so split the work into smaller jobs.'
 
 
 def stop_note(path, job, code, reason):
@@ -1198,7 +1212,7 @@ def stop_note(path, job, code, reason):
                 f'Close other programs and run it again. One job can use at most {MEMORY_MAX_GIB} GiB.')
     # the launcher's own stop at the deadline can reach the supervisor first, which then reports a cancellation
     # a job can also end w/ 124 on its own, w/ time left
-    late = time.time() * 1000 >= job['deadline_ms']
+    late = time.time() * 1000 >= job.get('deadline_ms', job['wait_until_ms'])
     if reason == 'deadline' or late and (code == 124 or reason == 'cancelled' and not STOP):
         return _deadline_note(job, code)
     if reason == 'pressure':
@@ -1215,29 +1229,24 @@ def stop_note(path, job, code, reason):
 def queue(command):
     if not command:
         raise ValueError('expected a command to run')
-    queued_mono = time.monotonic()
     submitted = time.time()
     seconds = parse_budget_seconds()
     gpu = resolve_gpu(command)
     check_enforceable(gpu)
     ensure_queue_dir(create=True)
     os.environ['MSIS3_GPU'] = '1' if gpu else '0'
-    deadline_ms = int((submitted + seconds) * 1000)
-    if 'MSIS3_DEADLINE_MS' in os.environ:
-        deadline_ms = min(deadline_ms, int(os.environ['MSIS3_DEADLINE_MS']))
-    remaining = deadline_ms / 1000 - submitted
-    if remaining <= 0:
+    wait = start_window(MAX_WAIT_SECONDS)
+    if wait.deadline_mono <= time.monotonic():
         print('This job never started. The time budget of the command that started it had already run out, exit 124.',
               'Run that command again with more time.', file=sys.stderr)
         return 124
-    window = BudgetWindow(seconds=seconds, deadline_mono=queued_mono + remaining, deadline_ms=deadline_ms)
     pid = os.getpid()
     cwd = str(Path.cwd())
     path = QUEUE / f'{time.time_ns()}-{uuid.uuid4().hex}.json'
     job = {
         'pid': pid, 'start': proc_start(pid), 'owner': os.getppid(), 'cwd': cwd,
         'command': command, 'revision': _checkout_revision(cwd), 'submitted': submitted,
-        'budget_seconds': seconds, 'deadline_ms': window.deadline_ms,
+        'budget_seconds': seconds, 'wait_until_ms': wait.deadline_ms,
         'gpu': gpu, 'workload': 'gpu' if gpu else 'cpu', 'state': 'queued', 'waiting': '',
     }
     if batch_id := os.environ.get('MSIS3_BATCH_ID'):
@@ -1248,7 +1257,7 @@ def queue(command):
     save(path, job)
     code, reason = 1, 'failed'
     try:
-        code, reason = admit(path, job, gpu, window)
+        code, reason = admit(path, job, gpu, wait)
         return code
     finally:
         if code == 0:
@@ -1287,8 +1296,9 @@ def status_report():
             progress = load_json(Path(item['progress_path'])) or {}
             if progress.get('started', 0) >= 1000 * item['submitted']:
                 entry.update(step=progress.get('step'), remaining_items=len(progress.get('remaining', [])))
-        if 'deadline_ms' in item:
-            entry['remaining'] = max(0.0, round((item['deadline_ms'] / 1000.0) - now, 1))
+        # what is left of the run, or of the wait while the job is still in line
+        if limit_ms := item.get('deadline_ms') or item.get('wait_until_ms'):
+            entry['remaining'] = max(0.0, round(limit_ms / 1000 - now, 1))
         (active if item['state'] == 'running' else queued).append(entry)
     scope_dir = scope_cgroup_path()
     pids = scope_pids(scope_dir)

@@ -7,7 +7,7 @@ It works on a separate copy, so your normal builds stay untouched.
 ## Before you start
 
 - `--help` works on any checkout. Every other command needs the restored private files. Without them it lists what is missing and stops.
-- Commands run on Linux inside the shared verification allocation. A command gets ten minutes, queue time included. Set `MSIS3_BUDGET_SECONDS` for more, up to 1800. `hfr` and `measure` also reserve the GPU unless you pass `--swiftshader`. See [Authorized local development](../../README.md#authorized-local-development).
+- Commands run on Linux inside the shared verification allocation. A command gets ten minutes once it starts, after waiting up to two hours for its turn. Set `MSIS3_BUDGET_SECONDS` for more, up to 1800. `hfr` and `measure` also reserve the GPU unless you pass `--swiftshader`. See [Authorized local development](../../README.md#authorized-local-development).
 - Use the pinned Node version and set `SA3_TOOLKIT` ([prerequisites](../../README.md#prerequisites)).
 - Run timings on an otherwise idle machine.
 
