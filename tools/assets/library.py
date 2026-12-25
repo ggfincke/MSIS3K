@@ -399,7 +399,11 @@ def earlier_releases(pinned):
     for receipt in sorted(CACHE.glob('*.installed.json')):
         digest = receipt.name.removesuffix('.installed.json')
         path = CACHE / (digest + '.json')
-        if digest == pinned or not path.is_file() or not _verify_cached_entry(path, None, digest):
+        if digest == pinned:
+            continue
+        if not path.is_file() or not _verify_cached_entry(path, None, digest):
+            print("Can't tell what an earlier release installed, so its files stay in place. Missing or damaged:",
+                  path.relative_to(ROOT), file=sys.stderr)
             continue
         owned = _read_receipt(CACHE, receipt.name) or {}
         for key, group in catalog.read(path)['entries'].items():
@@ -799,7 +803,7 @@ def run(args):
     lock, indexes = _load_descriptor(keys, args.zone)
     held = catalog.withheld(ROOT, args.zone)
     commands = _read_quarantined(ROOT) if 'scratch-edition' in keys else []
-    dependencies, invalid = check_extensions(ROOT) if args.action in ('status', 'preflight') else ([], {})
+    dependencies, invalid = check_extensions(ROOT) if args.action != 'restore' else ([], {})
     doc, previous, gone = None, None, ()
     _safe_dir(CACHE, 'Linked asset cache')
     receipt_name = f"{lock['manifest']}.installed.json" if lock['manifest'] else None

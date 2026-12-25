@@ -273,7 +273,7 @@ def sounds():
     return records
 
 
-def sources():
+def sources(effects):
     clips = [CLIP + clip for clip, *_ in [*POSES.values(), TAIL, TAIL_COMPOSITE]]
     return [
         {'id': 'advance3-tails', 'path': lib.rel(SHEET), 'sha256': sha(SHEET.read_bytes()),
@@ -287,22 +287,22 @@ def sources():
                          'extracted from our pinned copy'},
         {'id': 'skdisasm', 'repository': 'https://github.com/sonicretro/skdisasm', 'commit': lib.COMMIT,
          'credit': 'SEGA / Sonic Team; preserved by the Sonic Retro disassembly contributors'},
-        {'id': 'sonic3-sfx', **lib.sfx_provenance(), 'credit': 'SEGA / Sonic Team; ripped by Mr Lange'},
+        {'id': 'sonic3-sfx', **lib.sfx_provenance(effects), 'credit': 'SEGA / Sonic Team; ripped by Mr Lange'},
     ]
 
 
-# the curation's clips must list each rect's frame id, when its checkout sits beside this repository
+# the curation's clips must list each rect's frame id
 def curation_verified():
     path = lib.PROJECT / CURATION
-    if not path.is_file():
-        return None
-    assert sha(path.read_bytes()) == CURATION_SHA256 and sha((lib.PROJECT / PARTS).read_bytes()) == PARTS_SHA256
+    matches = [lib.curation_matches(path, CURATION_SHA256), lib.curation_matches(lib.PROJECT / PARTS, PARTS_SHA256)]
+    if not all(matches):
+        return False if False in matches else None
     clips = {clip['id']: [frame['frameId'] for frame in clip['frames']] for clip in json.loads(path.read_text())['clips']}
     return all(frame_id(rect) in clips[CLIP + clip] for clip, rects, *_ in [*POSES.values(), TAIL, TAIL_COMPOSITE]
                for rect in rects)
 
 
-def validation(section):
+def validation(section, curation):
     records = [*section['costumes'], section['lifeIcon']]
     names = {record['name'] for record in section['costumes']}
     return {
@@ -310,7 +310,7 @@ def validation(section):
         'allNamesUnique': len(names) == len(section['costumes']),
         'allHashesVerified': all(sha((lib.PROJECT / record['path']).read_bytes()) == record['sha256']
                                  for record in [*records, *section['sounds']]),
-        'curationVerified': curation_verified(),
+        'curationVerified': curation,
         'animationsResolved': all(name in names for group in section['animations'].values()
                                   for field in ['left', 'right'] for name in group[field]),
     }
@@ -318,11 +318,12 @@ def validation(section):
 
 def main():
     assert sha(SHEET.read_bytes()) == SHEET_SHA256
+    curation = curation_verified()
     OUT.mkdir(parents=True, exist_ok=True)
-    costumes = Costumes()
+    costumes, effects = Costumes(), sounds()
     section = {'costumes': costumes.manifest['costumes'], 'animations': animations(costumes, read_png(SHEET)),
-               'lifeIcon': life_icon(), 'sounds': sounds(), 'sources': sources()}
-    section['validation'] = validation(section)
+               'lifeIcon': life_icon(), 'sounds': effects, 'sources': sources(effects)}
+    section['validation'] = validation(section, curation)
     assert all(value is not False for value in section['validation'].values()), section['validation']
     # the run owns assets/player/tails, so a png it no longer writes is stale
     written = {lib.PROJECT / record['path'] for record in [*section['costumes'], section['lifeIcon']]}

@@ -70,5 +70,5 @@ def validate_audio(lib):
         record, rip = records[name], lib.SFX / f'S3K_{sound_id}.wav'
         assert record['path'] == record['sourcePath'] == lib.rel(rip) and record['sourceSymbol'] == symbol, name
         assert record['sha256'] == record['sourceSha256'] == lib.sha(rip.read_bytes()), name
-    receipt = {'status': 'pass', 'gameplayAcceptance': False, 'sourceOwnerSha256': lib.sha(Path(__file__).read_bytes()), 'musicAndEffects': sounds, 'sfxProvenance': lib.sfx_provenance()}
+    receipt = {'status': 'pass', 'gameplayAcceptance': False, 'sourceOwnerSha256': lib.sha(Path(__file__).read_bytes()), 'musicAndEffects': sounds, 'sfxProvenance': lib.sfx_provenance(sounds)}
     lib.write_atomic(lib.ZONE / 'audio-validation.json', (json.dumps(receipt, indent=2) + '\n').encode())

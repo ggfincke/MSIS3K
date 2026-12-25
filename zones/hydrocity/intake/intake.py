@@ -377,10 +377,9 @@ def prepare_animation_metadata():
     for meta in lib.CATALOG['animations']['objects'].values():
         lib.source(meta['source'])
     extra = lib.ZONE / 'object-animations.json'
-    if extra.exists():
-        behavior = json.loads(extra.read_text())
-        lib.CATALOG['animations']['objects'].update(behavior['animations'])
-        lib.CATALOG['animations']['behaviorSource'] = {'path': lib.rel(extra), 'sha256': lib.sha(extra.read_bytes()), 'source': behavior['source'], 'clock': behavior['clock']}
+    behavior = json.loads(extra.read_text())
+    lib.CATALOG['animations']['objects'].update(behavior['animations'])
+    lib.CATALOG['animations']['behaviorSource'] = {'path': lib.rel(extra), 'sha256': lib.sha(extra.read_bytes()), 'source': behavior['source'], 'clock': behavior['clock']}
 
 
 # AniPLC_HCZ2 holds each of the four water frames for global duration 3 + 1 ticks; w/ the 48-tick pulse the act repeats every 48 ticks

@@ -369,7 +369,7 @@ it rewrites only the `tails` key, so the knuckles section stays its own hunk.
 
 - Art: Advance 3 Tails (the private `reference/marble-garden/polish/tails-advance-3.png`, pinned) at native scale. The
   crop rects come from a separate private sprite curation & live in the private regeneration JSON (`read_original`);
-  `curationVerified` checks every rect when the curation is present. Every clip but the `hang` grip faces left; the
+  `curationVerified` checks every rect (`null` w/ `--without-curation`). Every clip but the `hang` grip faces left; the
   other facing's frames are mirrors. Ticks: the curation's 83.3 ms per pose at 60 Hz (`TICKS`).
 - Pivots are the characters sprite's foot point (engine/presentation/stage.py `_characters_context` pose stamps a costume
   FOOT_DROP below the player centre), so a standing pose's feet meet the ground as sonic's do. Rules: `face` 9 px
@@ -398,9 +398,9 @@ it rewrites only the `tails` key, so the knuckles section stays its own hunk.
 and the pivot contract `engine/presentation/knuckles_render.py` draws against.
 
 - Every pose is a genuine Advance 3 frame from the private `reference/hydrocity/polish/advance3-knuckles.png` (sha
-  pinned), cut by rects from a separate private sprite curation (sha pinned & reverified when present) that live in the
-  private regeneration JSON (`read_original`), native facing left; `right` is the horizontal mirror w/ the pivot
-  mirrored. Costume names are `knuckles-<pose>-<facing>-<i>`.
+  pinned), cut by rects from a separate private sprite curation (sha pinned & checked unless `--without-curation`)
+  that live in the private regeneration JSON (`read_original`), native facing left; `right` is the horizontal mirror
+  w/ the pivot mirrored. Costume names are `knuckles-<pose>-<facing>-<i>`.
 - Pivots are in source px, stamped at the player's feet (engine/presentation/stage.py `pose`: FOOT_DROP 11 below the centre,
   `SONIC_SCALE` 1.0625):
   - foot: the clip's shared sheet floor (its lowest opaque row) under the frame's opaque x-centroid (pixel centres),

@@ -100,6 +100,8 @@ def tails_clips(source):
 
 
 def main():
+    curation = {'sonicCurationHashVerified': lib.curation_matches(lib.PROJECT / SONIC_CATALOG, SONIC_CATALOG_SHA256),
+                'tailsCurationHashVerified': lib.curation_matches(lib.PROJECT / TAILS_CATALOG, TAILS_CATALOG_SHA256)}
     sonic_poses(read_png(SONIC_SHEET))
     twirl_poses()
     tails_clips(read_png(TAILS_SHEET))
@@ -116,7 +118,7 @@ def main():
     MANIFEST['limitations'] = ['The hang and carry cut the same Advance 3 two-hand overhead hold w/ different pivots; Advance 3 has no carried pose, and the carry is composed from this hold under the separate Tails flight clip.', 'The top ride reuses the standing breath; S3K draws its normal standing animation on the top.', 'The twirl is hydrocity\'s approved v16 pixel edit, not original frames.', 'Advance 3 Tails clips are genuine ripped frames at the catalog\'s estimated five ticks per pose; the hover turns toward the front, so its mirrored right frames turn the other way.']
     records = MANIFEST['sonic'] + MANIFEST['tails']
     names = {record['name'] for record in records}
-    MANIFEST['validation'] = {'assetCount': len(records), 'assetBytes': sum(x['bytes'] for x in records), 'decodedRgbaBytes': sum(x['width'] * x['height'] * 4 for x in records), 'allNamesUnique': len(names) == len(records), 'allHashesVerified': all(sha((lib.PROJECT / x['path']).read_bytes()) == x['sha256'] for x in records), 'sourceHashesVerified': all(sha((lib.PROJECT / x['path']).read_bytes()) == x['sha256'] for x in MANIFEST['sources'] if 'path' in x), 'sonicCurationHashVerified': sha((lib.PROJECT / SONIC_CATALOG).read_bytes()) == SONIC_CATALOG_SHA256 if (lib.PROJECT / SONIC_CATALOG).is_file() else None, 'tailsCurationHashVerified': sha((lib.PROJECT / TAILS_CATALOG).read_bytes()) == TAILS_CATALOG_SHA256 if (lib.PROJECT / TAILS_CATALOG).is_file() else None, 'animationsResolved': all(name in names for group in MANIFEST['animations'].values() for field in ['right', 'left'] for name in group.get(field, []))}
+    MANIFEST['validation'] = {'assetCount': len(records), 'assetBytes': sum(x['bytes'] for x in records), 'decodedRgbaBytes': sum(x['width'] * x['height'] * 4 for x in records), 'allNamesUnique': len(names) == len(records), 'allHashesVerified': all(sha((lib.PROJECT / x['path']).read_bytes()) == x['sha256'] for x in records), 'sourceHashesVerified': all(sha((lib.PROJECT / x['path']).read_bytes()) == x['sha256'] for x in MANIFEST['sources'] if 'path' in x), **curation, 'animationsResolved': all(name in names for group in MANIFEST['animations'].values() for field in ['right', 'left'] for name in group.get(field, []))}
     assert all(value is not False for value in MANIFEST['validation'].values())
     lib.write_atomic(ROOT / 'polish-assets.json', (json.dumps(MANIFEST, indent=2) + '\n').encode())
     print(json.dumps(MANIFEST['validation']))
