@@ -1,6 +1,6 @@
 # MSIS3&K
 
-Modern Sonic in Sonic 3 & Knuckles (`ggfincke/MSIS3K`) is a public CI preview of the project's source tree for six Sonic 3 zones and twelve acts. The future & Knuckles campaign is not available.
+Modern Sonic in Sonic 3 & Knuckles (`ggfincke/MSIS3K`) is the source tree for six Sonic 3 zones and twelve acts. The future & Knuckles campaign is not available.
 
 ## Scope and licensing
 
@@ -8,15 +8,15 @@ Modern Sonic in Sonic 3 & Knuckles (`ggfincke/MSIS3K`) is a public CI preview of
 - The [MIT license](LICENSE) covers eligible original code only. See [NOTICE.md](NOTICE.md) for exclusions and third-party terms, and [CREDITS.md](CREDITS.md) for provenance and attribution.
 - The Python generators for the TurboWarp and HFR campaigns, the compact campaign and the asset preparation tools are included, but they read private tables, art and audio, so a public checkout cannot build the game.
 - Playable builds remain private and separate. No public asset mirror is available until release.
-- This preview cannot build from a ROM. Scratch publication is a separate decision.
+- This repository cannot build from a ROM. Scratch publication is a separate decision.
 - Optional HFR remastered music support uses a player-supplied local remaster package; no soundtrack is included or distributed here.
-- There is no outside contribution workflow for this preview. Hosted CI in [.github/workflows/public.yml](.github/workflows/public.yml) runs on the owner's own pushes and pull requests using synthetic fixtures without private assets. [The gate](.github/workflows/gate.yml) restores the private assets on the owner's own branches to build and compare the game. It publishes no builds, files or caches.
+- There is no outside contribution workflow. Hosted CI in [.github/workflows/public.yml](.github/workflows/public.yml) runs on the owner's own pushes and pull requests using synthetic fixtures without private assets. [The gate](.github/workflows/gate.yml) restores the private assets on the owner's own branches to build and compare the game. It publishes no builds, files or caches.
 
 ## Prerequisites
 
 Use these versions for the public checks.
 
-- **Node `24.24.0`** from [.nvmrc](.nvmrc).
+- **Node** at the exact version in [.nvmrc](.nvmrc).
 - **`uv` with Python `3.14`** from [.python-version](.python-version).
 - **Agentic Scratch toolkit** cloned from [ggfincke/agentic-scratch](https://github.com/ggfincke/agentic-scratch) at the exact commit SHA pinned in [tools/core/toolkit-pin.json](tools/core/toolkit-pin.json) (`a5a491dd90867f39446be533831c40829bbdb918`):
 
@@ -59,7 +59,7 @@ npm run verify:scratch -- --list
 
 Public CI checks a proposed merge with the base branch's policy. For changes to the workflows, the hosted gate scripts, legal documents, anything under `tools/assets/`, the asset lock, dependency pins or the main check scripts, the owner reviews the complete diff, then adds `Reviewed policy COMMIT` to the PR description on a line by itself. Replace `COMMIT` with the full head SHA. Editing the description triggers a new check. Review the staged files and Git history locally before pushing to a public remote.
 
-`MSIS3K required` passes only when both jobs succeed. Open `Source checks` for policy, documentation and Python failures. Open `Tooling checks` for toolkit setup, TypeScript, Node tests and missing-input diagnostics. The `MSIS3K gate` workflow then builds each zone the PR reaches, replays its recordings on both builds and compares them with the base. `MSIS3K required` doesn't wait for it, so check both before merging. [The hosted gate](tools/README.md#the-hosted-gate) says what it covers and what still needs a local run.
+`MSIS3K required` passes only when both jobs succeed. Open `Source checks` for policy, documentation and Python failures. Open `Tooling checks` for toolkit setup, TypeScript, Node tests and missing-input diagnostics. The `MSIS3K gate` workflow then builds each zone the PR reaches, replays its recordings on both builds and compares them with the base. A merge into `main` needs both `MSIS3K required` and `Gate verdict`. [The hosted gate](tools/README.md#the-hosted-gate) says what it covers and what still needs a local run.
 
 ## Authorized local development
 
@@ -73,11 +73,11 @@ npm run assets:restore -- --zone hydrocity --remote NAME:PATH
 npm run assets:verify -- --zone hydrocity
 ```
 
-Omit both source flags to restore from a verified local cache with `MSIS3_ASSETS` unset. The default selection and `--zone multi` cover the nine runtime groups. Each standalone zone needs shared, character and audio data plus its own zone bundle. `--zone compact` adds the compact campaign to those nine, and `--zone regeneration` restores only the values the preparation tools read. After pulling a newer asset lock, run the same restore again. It replaces files that still match an earlier release and removes ones the new release dropped. A file you edited yourself blocks the restore and stays untouched. Preserve your changes before retrying. Compilation never fetches inputs. Install the seven separately pinned TurboWarp dependency files from a verified local directory with `uv run --no-project python tools/assets/extensions.py install --from DIRECTORY`.
+Omit both source flags to restore from a verified local cache with `MSIS3_ASSETS` unset. The default selection and `--zone multi` cover the nine runtime groups. Each standalone zone needs shared, character and audio data plus its own zone bundle. `--zone compact` adds the compact campaign to those nine, and `--zone regeneration` restores only the values the preparation tools read. After pulling a newer asset lock, run the same restore again. It replaces files that still match an earlier release and removes ones the new release dropped. A file you edited yourself blocks the restore and stays untouched. Preserve your changes before retrying. Compilation never fetches inputs. Builds need `flac` 1.5.0 on your PATH. Replays and browser checks need Chromium, which you install by running `npx playwright install chromium` in the toolkit folder. Install the seven separately pinned TurboWarp dependency files from a verified local directory with `uv run --no-project python tools/assets/extensions.py install --from DIRECTORY`.
 
 Only run private checks on reviewed, fully restored source. Never run outside PR code with private inputs. The full `npm run test:private` suite also needs the compact records. It also depends on local Hydrocity and IceCap certifications. The public default stays asset-free.
 
-Local verification shares one Linux systemd allocation. A direct `npm run build:multi` defaults to fifteen minutes. A nested job keeps the earlier deadline. The ten-minute focused budget and the thirty-minute maximum for explicit batches count from the moment a job starts. Waiting has its own limit of two hours. Use `npm run verify:status` to inspect the queue and `npm run verify:cancel -- PID` to cancel your job. A timeout leaves the batch incomplete. Resume it explicitly by repeating the same command with `--resume`. Completed steps are rechecked before reuse.
+Local verification shares one Linux systemd allocation. A direct `npm run build:multi` defaults to fifteen minutes. A nested job keeps the earlier deadline. The ten-minute focused budget and the thirty-minute maximum for explicit batches count from the moment a job starts. Waiting has its own limit of two hours. Use `npm run verify:status` to inspect the queue and `npm run verify:cancel -- PID` to cancel your job. Exit 75 means the queue stopped the job, usually because memory ran low, so run it again. Exit 124 means it ran out of time. For a single build or replay, set `MSIS3_BUDGET_SECONDS` to allow more, up to 1800. A timeout leaves the batch incomplete. Resume it explicitly by repeating the same command with `--resume`. Completed steps are rechecked before reuse.
 
 On an authorized checkout, use an immutable baseline directory containing `working-inputs.json`, `shas.txt` and the matching archives. Preview the scope with `npm run verify:plan -- --tier release`. For one zone use `npm run verify:focused -- --zones hydrocity --pre DIR --batch hydrocity`. Integrated repair comparisons use `npm run verify:integrated -- --repairs --pre DIR --batch repairs --minutes 30`. For acceptance use `npm run verify:release -- --pre DIR --batch acceptance --minutes 30`. Expand to soak with `--soak --resume` after reviewing acceptance. Real browser scenarios and played saves require separate local runs.
 
@@ -98,7 +98,7 @@ The check then lists how many files you edited or removed and accepts them. Link
 
 ## Players
 
-This source preview contains input sequences and expected replay results. Playable releases are separate. The HFR player can import a player-supplied remaster package and otherwise uses the original score. Genuine remaster compatibility still needs verification.
+This repository contains input sequences and expected replay results. Playable releases are separate. The HFR player can import a player-supplied remaster package and otherwise uses the original score. Genuine remaster compatibility still needs verification.
 
 ## Architecture
 
