@@ -25,7 +25,7 @@ Launch Base is the sixth and final zone in the combined project. IceCap’s last
 
 Set `SA3_TOOLKIT` to a built agentic-scratch checkout matching `tools/core/toolkit-pin.json` that supports 150,000 items per list in both edit admission and runtime observation. Launch Base stores 138,845 foreground water color runs in one list. Build and certify with the same toolkit checkout.
 
-The six-zone project has 4,397 Stage declarations and uses about 610 MiB of static PNG samples. Its toolkit must honor the project's configured declaration budget and its 2 GiB decoded-image budget for static PNGs.
+The six-zone project has more than 4,000 Stage declarations and hundreds of MiB of static PNG samples. Its toolkit must honor the project's configured declaration budget and its 2 GiB decoded-image budget for static PNGs.
 
 Install the [build prerequisites](../../README.md#prerequisites) and restore the prepared zone catalogs and tables, which are [private inputs](../../README.md#authorized-local-development). From the project root, build Launch Base on its own or build the combined project.
 
@@ -38,7 +38,7 @@ Run `node tools/play/play.mjs --zone launch-base` to serve the standalone projec
 
 ### Regenerate zone media
 
-The disassembly checkout and the other inputs are listed in the [repository credits](../../CREDITS.md#sonic-the-hedgehog-3-zones-six-zone-preview). The tools also read their original tables from private files under `reference/regeneration/`. To check the imported maps and regenerate the art and sound catalogs, run the following commands before building.
+The disassembly checkout and the other inputs are listed in [Original files](../../tools/media/ORIGINALS.md). The tools also read their original tables from private files under `reference/regeneration/`. To check the imported maps and regenerate the art and sound catalogs, run the following commands before building.
 
 ```sh
 uv run tools/media/decode-level.py --zone launch-base --act 1 --check
