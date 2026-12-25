@@ -4,7 +4,7 @@
 import {test} from 'node:test'
 import {coversScope, limitBudget, scratchScope} from './entry.ts'
 import assert from 'node:assert/strict'
-import {mkdtemp, mkdir, rm, writeFile} from 'node:fs/promises'
+import {mkdtemp, mkdir, realpath, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {all, matrix, repairMatrix} from './plan.ts'
@@ -36,7 +36,7 @@ test('campaign coverage includes held controls and preserves acceptance when soa
 })
 
 test('a batch must opt in to resume and baseline evidence must cover every requested profile',async t=>{
-  const root = await mkdtemp(join(tmpdir(),'verification-'))
+  const root = await realpath(await mkdtemp(join(tmpdir(),'verification-')))
   t.after(()=>rm(root,{recursive:true,force:true}))
   const dir = batchDir(root,'private',false)
   assert.throws(()=>batchDir(root,'private',false),/Existing batch/)
@@ -57,7 +57,7 @@ test('a batch must opt in to resume and baseline evidence must cover every reque
 })
 
 test('browser resume rejects changed files, stale inputs and incomplete case reports',async t=>{
-  const dir = await mkdtemp(join(tmpdir(),'case-proof-'))
+  const dir = await realpath(await mkdtemp(join(tmpdir(),'case-proof-')))
   t.after(()=>rm(dir,{recursive:true,force:true}))
   const id = 'demo', attempt = 'ad1c0199-e258-4f93-9afc-a51cce03c774'
   const folder = join(dir,attempt,id)

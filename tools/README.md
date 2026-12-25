@@ -29,7 +29,7 @@ node tools/build/build.mjs
 node tools/play/play.mjs
 ```
 
-Heavy commands (builds, certification, the gate, replays, probes, exports and the release and compact tools) share one local workload. `tools/verify/entry.ts` hands each to `tools/verify/coordinator.py`, which runs one job at a time in a Linux systemd scope with CPU, memory and time limits. Direct runs of `engine/compose.py` and `tools/build/multi_zone.py` join the same queue. `npm run verify:status` shows the queue and `npm run verify:cancel -- PID` cancels a job.
+Heavy commands (builds, certification, the gate, replays, probes, exports and the release and compact tools) share one local workload. `tools/verify/entry.ts` hands each to `tools/verify/coordinator.py`, which runs one job at a time in a Linux systemd scope with CPU, memory and time limits. On macOS it runs one job at a time with only the time limit. Direct runs of `engine/compose.py` and `tools/build/multi_zone.py` join the same queue. `npm run verify:status` shows the queue and `npm run verify:cancel -- PID` cancels a job.
 
 Open the local URL printed by the player, click **Start game**, then pick a row on the title menu with **Up** / **Down** and confirm with **Z** or **Space**: Start plays Act 1, Enter Code opens the code screen (see [Game-wide systems](../engine/README.md#game-wide-systems)), Act Select picks either act, and Options and Controls open their screens. The server uses `evidence/release.json` when present, otherwise `evidence/latest-build.json`, and the selector above the stage switches to any archive the last build wrote. To inspect a particular editable archive:
 

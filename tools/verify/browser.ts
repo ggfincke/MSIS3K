@@ -9,6 +9,7 @@ type Options = {args?: string[], [key: string]: unknown}
 
 export function reserveBrowser(options: Options) {
   if (!allocated()) throw Error('Browser launch outside MSIS3 allocation')
+  if (process.platform === 'darwin') throw Error('Replays and browser checks need Linux. Run them in the hosted gate')
   const path = '/run/user/' + process.getuid!() + '/msis3/browser.lock'
   const fd = openSync(path, constants.O_NOFOLLOW | constants.O_CREAT | constants.O_RDWR, 0o600)
   try {
