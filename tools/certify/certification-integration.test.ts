@@ -210,6 +210,16 @@ test('real icecap continuation evidence verifies, reuses & refuses changed copie
   await t.test('the real evidence is unchanged',async()=>assert.deepEqual(await originals(ICECAP!,ids),before))
 })
 
+// the public source & hydrocity's private inputs, by the lists the asset check reads: a release checks them all & hashes
+// the build's inputs before it reads the certification
+// * copies, never links: the asset check refuses a link & a linked script would release the real checkout
+async function copyCheckout(tmp:string) {
+  const {manifest}=JSON.parse(await readFile(join(root,'assets.lock.json'),'utf8'))
+  const lists=['source-allowlist','dependencies',...['shared','characters','audio','zones-hydrocity'].map(key=>'paths/'+key)]
+  const names=await Promise.all(lists.map(async name=>(await readFile(join(root,'tools/assets',name+'.txt'),'utf8')).trim().split('\n')))
+  await Promise.all([...names.flat(),'cache/assets/'+manifest+'.json'].map(path=>cp(join(root,path),join(tmp,path))))
+}
+
 // run the checkout's release script from a disposable root holding the hydrocity copy, into a fresh output folder
 async function release({tmp}:Zone,label:string) {
   const out=join(tmp,'release-'+label)
@@ -253,7 +263,7 @@ test('real hydrocity secondary manifests & the release refuse changed evidence',
   // the release script reads zones/hydrocity under its root, so the copy must keep that name
   assert.equal(basename(resolve(HYDROCITY!)),'hydrocity')
   const ids=[SITE,STANDALONE],before=await originals(HYDROCITY!,ids),copy=await copyZone(await disposable(t),HYDROCITY!,ids)
-  for(const path of ['tools','engine/constants.json','package.json','assets/release/hydrocity','CREDITS.md'])await cp(join(root,path),join(copy.tmp,path),{recursive:true})
+  await copyCheckout(copy.tmp)
   await t.test('F02 every copied secondary manifest is the one its compile hashed',async()=>{
     for(const id of ids) {
       const {pointer}=await readPointer(copy.zone,id),plan=JSON.parse((await readOwnedReceipt(copy.zone,pointer,'compile.json')).toString('utf8')).plan

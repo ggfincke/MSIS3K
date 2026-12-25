@@ -10,7 +10,7 @@ Modern Sonic in Sonic 3 & Knuckles (`ggfincke/MSIS3K`) is a public CI preview of
 - Playable builds remain private and separate. No public asset mirror is available until release.
 - This preview cannot build from a ROM. Scratch publication is a separate decision.
 - Optional HFR remastered music support uses a player-supplied local remaster package; no soundtrack is included or distributed here.
-- There is no outside contribution workflow for this preview. Hosted CI in [.github/workflows/public.yml](.github/workflows/public.yml) runs on the owner's own pushes and pull requests using synthetic fixtures without private assets.
+- There is no outside contribution workflow for this preview. Hosted CI in [.github/workflows/public.yml](.github/workflows/public.yml) runs on the owner's own pushes and pull requests using synthetic fixtures without private assets. [The gate](.github/workflows/gate.yml) restores the private assets on the owner's own branches to build and compare the game. It publishes no builds, files or caches.
 
 ## Prerequisites
 
@@ -57,9 +57,9 @@ npm run verify:scratch -- --list
 
 ## Reviewed changes
 
-Public CI checks a proposed merge with the base branch's policy. For changes to the workflow, legal documents, anything under `tools/assets/`, the asset lock, dependency pins or the main check scripts, the owner reviews the complete diff, then adds `Reviewed policy COMMIT` to the PR description on a line by itself. Replace `COMMIT` with the full head SHA. Editing the description triggers a new check. Review the staged files and Git history locally before pushing to a public remote.
+Public CI checks a proposed merge with the base branch's policy. For changes to the workflows, the hosted gate scripts, legal documents, anything under `tools/assets/`, the asset lock, dependency pins or the main check scripts, the owner reviews the complete diff, then adds `Reviewed policy COMMIT` to the PR description on a line by itself. Replace `COMMIT` with the full head SHA. Editing the description triggers a new check. Review the staged files and Git history locally before pushing to a public remote.
 
-`MSIS3K required` passes only when both jobs succeed. Open `Source checks` for policy, documentation and Python failures. Open `Tooling checks` for toolkit setup, TypeScript, Node tests and missing-input diagnostics. A passing PR still needs separate local verification for any gameplay changes.
+`MSIS3K required` passes only when both jobs succeed. Open `Source checks` for policy, documentation and Python failures. Open `Tooling checks` for toolkit setup, TypeScript, Node tests and missing-input diagnostics. The `MSIS3K gate` workflow then builds each zone the PR reaches, replays its recordings on both builds and compares them with the base. `MSIS3K required` doesn't wait for it, so check both before merging. [The hosted gate](tools/README.md#the-hosted-gate) says what it covers and what still needs a local run.
 
 ## Authorized local development
 
@@ -77,7 +77,7 @@ Omit both source flags to restore from a verified local cache with `MSIS3_ASSETS
 
 Only run private checks on reviewed, fully restored source. Never run outside PR code with private inputs. The full `npm run test:private` suite also needs the compact records. It also depends on local Hydrocity and IceCap certifications. The public default stays asset-free.
 
-Local verification shares one Linux systemd allocation. A direct `npm run build:multi` defaults to fifteen minutes. A nested job keeps the earlier deadline. The ten-minute focused budget and the thirty-minute maximum for explicit batches include queue time. Use `npm run verify:status` to inspect the queue and `npm run verify:cancel -- PID` to cancel your job. A timeout leaves the batch incomplete. Resume it explicitly by repeating the same command with `--resume`. Completed steps are rechecked before reuse.
+Local verification shares one Linux systemd allocation. A direct `npm run build:multi` defaults to fifteen minutes. A nested job keeps the earlier deadline. The ten-minute focused budget and the thirty-minute maximum for explicit batches count from the moment a job starts. Waiting has its own limit of two hours. Use `npm run verify:status` to inspect the queue and `npm run verify:cancel -- PID` to cancel your job. A timeout leaves the batch incomplete. Resume it explicitly by repeating the same command with `--resume`. Completed steps are rechecked before reuse.
 
 On an authorized checkout, use an immutable baseline directory containing `working-inputs.json`, `shas.txt` and the matching archives. Preview the scope with `npm run verify:plan -- --tier release`. For one zone use `npm run verify:focused -- --zones hydrocity --pre DIR --batch hydrocity`. Integrated repair comparisons use `npm run verify:integrated -- --repairs --pre DIR --batch repairs --minutes 30`. For acceptance use `npm run verify:release -- --pre DIR --batch acceptance --minutes 30`. Expand to soak with `--soak --resume` after reviewing acceptance. Real browser scenarios and played saves require separate local runs.
 

@@ -27,6 +27,8 @@ UNIT = 'msis3-heavy.scope'
 GIB = 1024 ** 3
 DEFAULT_BUDGET_SECONDS = 600
 MAX_BUDGET_SECONDS = 1800
+# time in line has its own limit, so a busy queue never eats into a job's budget
+MAX_WAIT_SECONDS = 7200
 CPU_QUOTA_CORES = 4
 MEMORY_HIGH_GIB = 24
 MEMORY_MAX_GIB = 32
@@ -74,6 +76,7 @@ DEDUP_ENV_PREFIXES = (
 DEDUP_IGNORED_ENV = frozenset({
     'MSIS3_BUDGET_SECONDS', 'MSIS3_BATCH_ID', 'MSIS3_DEADLINE_MS',
 })
+OOM_DETAIL = 'killed for memory'
 SCOPE_ACTIVE_STATES = frozenset({'active', 'activating', 'deactivating', 'reloading', 'failed'})
 
 STOP = 0
@@ -81,7 +84,7 @@ STOP = 0
 
 @dataclass(frozen=True)
 class BudgetWindow:
-    # monotonic deadline & wall epoch deadline ms for one queued or running request
+    # monotonic deadline & wall epoch deadline ms for one request's wait or its run
     seconds: int
     deadline_mono: float
     deadline_ms: int
@@ -405,6 +408,15 @@ def parse_budget_seconds():
     return seconds
 
 
+def start_window(seconds):
+    # counts from now. a deadline set by the caller is absolute, so it still covers the wait & the run together
+    remaining = float(seconds)
+    if 'MSIS3_DEADLINE_MS' in os.environ:
+        remaining = min(remaining, int(os.environ['MSIS3_DEADLINE_MS']) / 1000 - time.time())
+    return BudgetWindow(seconds=seconds, deadline_mono=time.monotonic() + remaining,
+                        deadline_ms=int((time.time() + remaining) * 1000))
+
+
 def has_flag(args, flag):
     prefix = flag + '='
     return any(arg == flag or arg.startswith(prefix) for arg in args)
@@ -414,10 +426,6 @@ def infer_gpu(command):
     names = [Path(arg).name for arg in command]
     if 'gate.mjs' in names:
         return not has_flag(command, '--freeze')
-    if 'certify.mjs' in names:
-        return has_flag(command, '--continuation')
-    if has_flag(command, '--continuation'):
-        return True
     return any(name in GPU_SCRIPTS for name in names)
 
 
@@ -516,19 +524,36 @@ def find_unmanaged_jobs():
     return found
 
 
+def shown_gib(mib):
+    # rounded down, so a reading just under a limit never looks like it meets it
+    return f'{int(mib / 1024 * 10) / 10:.1f} GiB'
+
+
+def memory_note(mem, floor_kib, stall_limit):
+    available = shown_gib(mem['MemAvailable'] / 1024)
+    if mem['MemAvailable'] < floor_kib:
+        return f'{available} of memory is available and the minimum is {floor_kib / 1024 ** 2:.0f} GiB'
+    return (f"programs were stuck waiting for memory {mem['stall']:g}% of the last 10 seconds "
+            f'and the limit is {stall_limit:.0f}% ({available} available)')
+
+
 def busy(gpu):
+    # the ticket's waiting reason & the line a person reads, both empty when the job can start
     mem = pressure()
     if mem['MemAvailable'] < MIN_ADMIT_MEM_KIB or mem['stall'] > MAX_ADMIT_STALL:
-        return 'memory pressure'
+        return 'memory pressure', 'Waiting for memory: ' + memory_note(mem, MIN_ADMIT_MEM_KIB, MAX_ADMIT_STALL)
     if gpu:
         free_mib = gpu_free()
         if free_mib is None or free_mib < MIN_ADMIT_GPU_MIB:
-            return 'GPU has less than 6 GiB free or telemetry is unavailable'
+            free = 'nvidia-smi gives no reading' if free_mib is None else f'{shown_gib(free_mib)} is free'
+            return ('GPU has less than 6 GiB free or telemetry is unavailable',
+                    f'Waiting for the GPU: {free} and the minimum is 6 GiB')
     unmanaged = find_unmanaged_jobs()
     if unmanaged:
         first = unmanaged[0]
-        return f"unmanaged job {first['pid']} ({first['tool']})"
-    return ''
+        return (f"unmanaged job {first['pid']} ({first['tool']})",
+                f"Waiting for a job started outside the queue: {first['tool']} (PID {first['pid']})")
+    return '', ''
 
 
 def browser_rss(group):
@@ -657,6 +682,15 @@ def _write_outcome(path, reason, exit_code, detail=''):
     return exit_code
 
 
+def oom_detail(group):
+    # systemd answers a kernel kill by stopping the scope, which otherwise looks like a cancelled or failed job
+    try:
+        events = dict(line.split() for line in (group / 'memory.events').read_text().splitlines())
+        return OOM_DETAIL if int(events.get('oom_kill', 0)) else ''
+    except (OSError, ValueError):
+        return ''
+
+
 def supervised(command, path):
     group = limits()
     os.environ.pop('MSIS3_VERIFIED_ROOT', None)
@@ -704,15 +738,15 @@ def _monitor_child(ctx, child, child_start):
         rc = child.poll()
         if rc is not None:
             exit_code = rc if rc >= 0 else 128 - rc
-            return _write_outcome(ctx.path, 'completed', exit_code)
+            return _write_outcome(ctx.path, 'completed', exit_code, oom_detail(ctx.group) if exit_code else '')
         mem, peak = collect_stats(ctx.group, ctx.gpu, peak)
         save(ctx.path.with_suffix('.stats'), mem)
         stop_check = _check_stop_conditions(ctx, mem)
         if stop_check is not None:
             reason, exit_code, detail = stop_check
-            print(f'Stopped MSIS3 job ({reason}{": " + detail if detail else ""})', mem, file=sys.stderr)
+            print(f'Stopped MSIS3 job ({reason}{": " + detail if detail else ""})', file=sys.stderr)
             stop_owned_processes(ctx.group, child, child_start)
-            return _write_outcome(ctx.path, reason, exit_code, detail)
+            return _write_outcome(ctx.path, reason, exit_code, detail or oom_detail(ctx.group))
         wait_for = min(MONITOR_INTERVAL_SECONDS, max(0.05, ctx.deadline_mono - time.monotonic()))
         try:
             child.wait(timeout=wait_for)
@@ -1007,26 +1041,57 @@ def request_key(job, gpu):
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode('utf-8')).hexdigest()
 
 
-def attempt(lock_fd, job, path, gpu, window):
+def duration(seconds):
+    if seconds < 120:
+        count = max(0, round(seconds))
+        return f"{count} second{'' if count == 1 else 's'}"
+    return f'{round(seconds / 60)} minutes'
+
+
+def describe_job(item):
+    command = item.get('command') or ['unknown job']
+    script = next((arg for arg in command[1:] if not arg.startswith('-')), command[0])
+    if item['state'] == 'running':
+        doing = 'running for ' + duration(time.time() - item.get('started', time.time()))
+    else:
+        doing = 'also waiting'
+    return f"{Path(script).name[:40]} in {Path(item.get('cwd', '')).name} (PID {item['pid']}, {doing})"
+
+
+def hold(path, job, reason, note, said):
+    # record each change for status, but tell the person about each kind of wait only once
+    if job.get('waiting') != reason:
+        job.update(waiting=reason)
+        save(path, job)
+    kind = reason.split()[0]
+    if kind not in said:
+        said.add(kind)
+        limit = time.strftime('%H:%M:%S', time.localtime(job['wait_until_ms'] / 1000))
+        print(f'{note}. It continues by itself, or gives up at {limit}.', file=sys.stderr)
+
+
+def attempt(lock_fd, job, path, gpu, wait, said):
     try:
         fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
+        # a job that was still saving its ticket can sort ahead of the one already running
+        for other_path, other in tickets():
+            if other_path != path and other['state'] == 'running':
+                hold(path, job, f'queued behind {other_path.stem}', 'Waiting behind ' + describe_job(other), said)
         return None
     try:
         reap_dead_tickets()
         recover_orphaned_scope()
         if STOP:
             return 128 + STOP, 'cancelled'
-        if time.monotonic() >= window.deadline_mono:
+        if time.monotonic() >= wait.deadline_mono:
             return 124, 'deadline'
-        reason = busy(gpu)
+        reason, note = busy(gpu)
         if reason:
-            if job.get('waiting') != reason:
-                print('Waiting for', reason, file=sys.stderr)
-                job.update(waiting=reason)
-                save(path, job)
+            hold(path, job, reason, note, said)
             return None
-        job.update(state='running', started=time.time(), waiting='')
+        window = start_window(job['budget_seconds'])
+        job.update(state='running', started=time.time(), waiting='', deadline_ms=window.deadline_ms)
         save(path, job)
         return launch(job['command'], path, job, window)
     finally:
@@ -1071,11 +1136,12 @@ def _find_joinable(live, path, job):
     return None
 
 
-def admit(path, job, gpu, window):
+def admit(path, job, gpu, wait):
     joined = None
+    said = set()
     lock_fd = open_lock_file()
     try:
-        while not STOP and time.monotonic() < window.deadline_mono:
+        while not STOP and time.monotonic() < wait.deadline_mono:
             if joined is not None:
                 done, joined = _poll_joined(joined, path, job)
                 if done is not None:
@@ -1084,23 +1150,23 @@ def admit(path, job, gpu, window):
                 live, _ = scan_tickets()
                 if not live:
                     return 75, 'ticket_missing'
-                first_path, _ = live[0]
+                first_path, first = live[0]
                 if first_path == path:
-                    result = attempt(lock_fd, job, path, gpu, window)
+                    result = attempt(lock_fd, job, path, gpu, wait, said)
                     if result is not None:
                         return result
                 else:
                     match = _find_joinable(live, path, job)
                     if match is not None:
                         joined = match
-                        job.update(waiting='joined ' + match.stem)
-                        save(path, job)
+                        hold(path, job, 'joined ' + match.stem,
+                             'Waiting to share the result of the same job, ' + describe_job(dict(live)[match]), said)
                     else:
-                        wait_msg = f'queued behind {first_path.stem}'
-                        if job.get('waiting') != wait_msg:
-                            job.update(waiting=wait_msg)
-                            save(path, job)
-            sleep_for = min(0.5, max(0.0, window.deadline_mono - time.monotonic()))
+                        ahead = sum(other < path for other, _ in live)
+                        more = f', {ahead} jobs ahead in all' if ahead > 1 else ''
+                        hold(path, job, f'queued behind {first_path.stem}',
+                             f'Waiting behind {describe_job(first)}{more}', said)
+            sleep_for = min(0.5, max(0.0, wait.deadline_mono - time.monotonic()))
             if sleep_for > 0 and not STOP:
                 time.sleep(sleep_for)
     finally:
@@ -1117,31 +1183,70 @@ def _checkout_revision(cwd):
     return 'unknown'
 
 
+def _deadline_note(job, code):
+    if job.get('joined'):
+        note = f'The identical job this one waited for ran out of time, exit {code}.'
+    elif 'started' in job:
+        budget = duration(job['deadline_ms'] / 1000 - job['started'])
+        note = f'This job used up its time budget of {budget}, exit {code}.'
+    else:
+        kinds = {'queued': 'another job', 'joined': 'another job', 'memory': 'memory', 'GPU': 'the GPU',
+                 'unmanaged': 'a job outside the queue'}
+        cause = kinds.get(job['waiting'].split(' ')[0], 'its turn')
+        waited = duration(time.time() - job['submitted'])
+        return (f'This job never started. It waited {waited} for {cause}, exit {code}.',
+                'Run it again when the machine is quieter.')
+    if job['budget_seconds'] < MAX_BUDGET_SECONDS:
+        return note, f'Run it again with MSIS3_BUDGET_SECONDS={MAX_BUDGET_SECONDS} to allow more time.'
+    return note, f'{MAX_BUDGET_SECONDS} seconds is the longest budget, so split the work into smaller jobs.'
+
+
+def stop_note(path, job, code, reason):
+    # what ended the job & what to do next, or nothing when its own output already says
+    if job.get('joined'):
+        # the evidence sits beside the job that really ran
+        path = QUEUE / job['joined']
+    detail = (load_json(path.with_suffix('.outcome')) or {}).get('detail', '')
+    if reason == 'oom' or detail == OOM_DETAIL:
+        return (f'The system killed part of this job because memory ran out, exit {code}.',
+                f'Close other programs and run it again. One job can use at most {MEMORY_MAX_GIB} GiB.')
+    # the launcher's own stop at the deadline can reach the supervisor first, which then reports a cancellation
+    # a job can also end w/ 124 on its own, w/ time left
+    late = time.time() * 1000 >= job.get('deadline_ms', job['wait_until_ms'])
+    if reason == 'deadline' or late and (code == 124 or reason == 'cancelled' and not STOP):
+        return _deadline_note(job, code)
+    if reason == 'pressure':
+        stats = load_json(path.with_suffix('.stats'))
+        if stats and 'GPU' not in detail:
+            detail = memory_note(stats, MIN_DANGER_MEM_KIB, MAX_DANGER_STALL)
+        return (f'The queue stopped this job to protect the machine{": " + detail if detail else ""}, exit {code}.',
+                'Run it again. It waits until the machine recovers.')
+    if reason == 'cancelled':
+        return f'This job was cancelled, exit {code}.', 'Run it again when you want the result.'
+    return '', ''
+
+
 def queue(command):
     if not command:
         raise ValueError('expected a command to run')
-    queued_mono = time.monotonic()
     submitted = time.time()
     seconds = parse_budget_seconds()
     gpu = resolve_gpu(command)
     check_enforceable(gpu)
     ensure_queue_dir(create=True)
     os.environ['MSIS3_GPU'] = '1' if gpu else '0'
-    deadline_ms = int((submitted + seconds) * 1000)
-    if 'MSIS3_DEADLINE_MS' in os.environ:
-        deadline_ms = min(deadline_ms, int(os.environ['MSIS3_DEADLINE_MS']))
-    remaining = deadline_ms / 1000 - submitted
-    if remaining <= 0:
-        print('Incomplete request. The parent deadline has expired.', file=sys.stderr)
+    wait = start_window(MAX_WAIT_SECONDS)
+    if wait.deadline_mono <= time.monotonic():
+        print('This job never started. The time budget of the command that started it had already run out, exit 124.',
+              'Run that command again with more time.', file=sys.stderr)
         return 124
-    window = BudgetWindow(seconds=seconds, deadline_mono=queued_mono + remaining, deadline_ms=deadline_ms)
     pid = os.getpid()
     cwd = str(Path.cwd())
     path = QUEUE / f'{time.time_ns()}-{uuid.uuid4().hex}.json'
     job = {
         'pid': pid, 'start': proc_start(pid), 'owner': os.getppid(), 'cwd': cwd,
         'command': command, 'revision': _checkout_revision(cwd), 'submitted': submitted,
-        'budget_seconds': seconds, 'deadline_ms': window.deadline_ms,
+        'budget_seconds': seconds, 'wait_until_ms': wait.deadline_ms,
         'gpu': gpu, 'workload': 'gpu' if gpu else 'cpu', 'state': 'queued', 'waiting': '',
     }
     if batch_id := os.environ.get('MSIS3_BATCH_ID'):
@@ -1152,7 +1257,7 @@ def queue(command):
     save(path, job)
     code, reason = 1, 'failed'
     try:
-        code, reason = admit(path, job, gpu, window)
+        code, reason = admit(path, job, gpu, wait)
         return code
     finally:
         if code == 0:
@@ -1163,12 +1268,18 @@ def queue(command):
             state = 'failed'
         save(path, dict(job, state=state, finished=time.time(), exit=code, reason=reason, waiting=''))
         if code:
-            if state == 'incomplete':
-                if job.get('progress_path'):
-                    print('Incomplete batch. Use --batch', job['batch_id'], '--resume with the same inputs.',
-                          'Progress:', job['progress_path'], file=sys.stderr)
-                else:
-                    print('Incomplete request. Check retained evidence before retrying.', file=sys.stderr)
+            note, advice = stop_note(path, job, code, reason)
+            # a batch that never started has no folder, & --resume refuses it
+            batch = state == 'incomplete' and 'progress_path' in job and Path(job['progress_path']).parent.is_dir()
+            if note and 'progress_path' in job and not batch:
+                advice = 'Run the same command again.'
+            if note:
+                print(note if batch else f'{note} {advice}', file=sys.stderr)
+            if batch:
+                print('Incomplete batch. Use --batch', job['batch_id'], '--resume with the same inputs.',
+                      'Progress:', job['progress_path'], file=sys.stderr)
+            elif state == 'incomplete' and not note:
+                print('Incomplete request. Check retained evidence before retrying.', file=sys.stderr)
             print(f'MSIS3 {state} ({reason}), exit {code}. Request: {path}', file=sys.stderr)
 
 
@@ -1185,8 +1296,9 @@ def status_report():
             progress = load_json(Path(item['progress_path'])) or {}
             if progress.get('started', 0) >= 1000 * item['submitted']:
                 entry.update(step=progress.get('step'), remaining_items=len(progress.get('remaining', [])))
-        if 'deadline_ms' in item:
-            entry['remaining'] = max(0.0, round((item['deadline_ms'] / 1000.0) - now, 1))
+        # what is left of the run, or of the wait while the job is still in line
+        if limit_ms := item.get('deadline_ms') or item.get('wait_until_ms'):
+            entry['remaining'] = max(0.0, round(limit_ms / 1000 - now, 1))
         (active if item['state'] == 'running' else queued).append(entry)
     scope_dir = scope_cgroup_path()
     pids = scope_pids(scope_dir)

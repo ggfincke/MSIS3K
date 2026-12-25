@@ -270,7 +270,7 @@ The private inputs come in numbered releases that never change, and [assets.lock
 6. Pin it with `npm run assets:release -- pin --store DIR --version vN`. Commit the lock and `tools/assets/paths` together, then open the pull request. It changes the asset policy files, so its description needs the `Reviewed policy COMMIT` line.
 7. After the merge, pull `main` and run `npm run assets:send -- prune NAME:PATH --store DIR --version vN` to list the files only older releases used. Run it again with `--approve PLAN` to move them to Drive's trash. A checkout that still pins an older release can't download it after that.
 
-Pack reuses the bundle of every unchanged group. If the store doesn't have one, pack says it expects it on the remote, and sending stops if it isn't there. To make a store complete, copy `cache/assets/*.tar.zst` into `DIR/blobs` before packing. Sending only lists, creates and reads back. It stops if a file there differs, appears twice, belongs to no known release or is shared with anyone but the owner. These tools print private file names and hashes, so don't paste their output into a public place.
+Pack reuses the bundle of every unchanged group. If the store doesn't have one, pack says it expects it on the remote, and sending stops if it isn't there. To make a store complete, copy `cache/assets/*.tar.zst` into `DIR/blobs` before packing. Sending only lists, creates and reads back. It stops if a file there differs, appears twice, belongs to no known release or is shared with anyone but the owner and the one read-only service account that hosted CI uses. Set `MSIS3_DRIVE_READER` to that account's address first. These tools print private file names and hashes, so don't paste their output into a public place.
 
 ## Branches and worktrees
 
@@ -310,6 +310,34 @@ A combined comparison can excuse differences only inside bounded windows. Use `c
 **Rename maps.** `node tools/replay/rename-map.mjs --archives DIR --source REV --rules FILE --out FILE` writes a rename map (`{variables, lists, targets, broadcasts, procedures}`, old name to new) from every `.sb3` in DIR, the engine and zone modules at the source revision REV (their `.py` authoring files, or `.mjs` ones in older revisions) and a rules file holding the rename grammar, and prints the counts per class and every name its provenance rule could not place.
 
 **Reach.** `node tools/replay/reach-check.mjs --zone NAME --traces DIR [--cell 32]` reads the new archive's trace (`traces[0]`) of every matching `<zone>-*.json` and `multi-*.json` observe output in DIR (`version: 3` only), requires every matching file to carry a complete trace reaching the tape end with finite camera and water scalars on active ticks, and exits 1 when any trace is missing or incomplete, any drawn cell picks a pruned slot, or no active viewport cells were examined; its `--zone` defaults to hydrocity, it reads the water table and each act's chunk layout through `uv run --locked --project "$SA3_TOOLKIT" python engine/compose.py --water ZONE` (the entry's `water` and `collision_data(act)`), and it takes the camera snap from the engine (`BLEND_SNAP`, `engine/game.py`, through `tools/core/engine.mjs`) and the arena fill chunks from the act's water table (`fill`).
+
+### The hosted gate
+
+`.github/workflows/gate.yml` runs the gate on GitHub's machines, one job per zone, for the owner's own pull requests and by hand from the Actions page. Pull requests get the fast tier. A run by hand takes any earlier commit as its base, a tier and a list of zones, and `all` names every zone. The same commit or a newer one is refused, since nothing would differ. `tools/verify/hosted.ts plan` picks the zones: a change to the engine, the build, replay or gate tools or the asset lock runs all seven, a change inside one zone runs that zone and the campaign, and a change to documentation runs none.
+
+The last job, `Gate verdict`, passes only if every other one did, or if no zone needed a gate. **The owner has to make it a required check in GitHub's branch settings**, or a red gate doesn't stop a merge. GitHub counts a skipped job as passed, and this one is skipped when somebody else starts the run, so a pass there says nothing about a stranger's pull request. A pull request moved to `main` from another base gets no new verdict until it is closed and reopened, marked ready for review or pushed to.
+
+The fast tier plays a zone's smoke recordings and the campaign's own ones, in lanes 1 and 3. On top of that, a zone's job plays each of its recordings that the branch changed or added in lane 1 under the acceptance rules. The campaign's job doesn't play a zone's changed recording inside the campaign, since that needs six more builds, nor its own soak recording. Only the acceptance tier covers other recordings and lanes, such as Scratch, 50 and 75 Hz and the comparison of the campaign with each zone. The only soak recordings a hosted run plays are a zone's changed ones in the fast tier.
+
+A job fails unless each lane it needs played something and nothing planned was left out. A difference found in one round still fails the job if a later round doesn't see it. After a round that is cut off by its time limit or by low memory, the log says how many comparisons are saved, which are new and which one was cut off. A round that saved nothing new ends the job, since another one would only repeat it. Its last lines give the tier, how many of the zone's recordings played, how many comparisons were skipped because both archives are identical, and the recordings the branch removed, which don't fail it. To replay identical archives too, tick `replay_identical` on a run by hand, or pass `--no-skip-identical` to `hosted.ts gate`. A zone that the base doesn't have is built and certified, and its job says that nothing was compared.
+
+Each job checks out the branch and its base side by side and restores both from Drive with a service account that can only read the two asset folders. The repository secret `MSIS3_DRIVE_KEY` holds its key. Only the restore step gets it in its environment, but the runner holds it for the whole job, so the pinned toolkit and actions that run there have to be trusted. The job then builds both sides and gates one against the other. Anyone can read the log, so `tools/verify/hosted.ts` prints only the names of checks and recordings, how many there were, verdicts, the first difference's tick and name, and a failed tool's error without folders, digests, sizes or replay values. Everything else, including the full summary, goes away with the machine. To look into a failure, run the same comparison locally:
+
+```sh
+node tools/verify/hosted.ts gate icecap --base CHECKOUT --out DIR --tier fast
+```
+
+For the full gate, run the workflow by hand from `main` with the `acceptance` tier and `all` zones. Each zone gets one job. The campaign takes too long for one, so [verify/shards.ts](verify/shards.ts) splits it into four, named like `multi/zones`. A list of zones with `multi` in it gets the same four. `node tools/verify/shards.ts` prints what each job holds and exits 1 if a planned comparison is missing or in two jobs. The workflow checks this before it starts any job, and each job compares the gate's own journal with its share. Lane 6 only reads the recordings of its own job, so every job that replays Hydrocity or the campaign runs it.
+
+A failing line names the lane, zone, archive and tape. The job's last line is the command that repeats the whole job, for example `gate multi/zones`. Once it has built both sides in `DIR`, one line of it can be repeated alone. This is `L1 icecap/turbowarp/act2-boss`:
+
+```sh
+node tools/gate/gate.mjs --pre DIR/pre --out DIR --label again --zones icecap --lanes 1 --tapes act2-boss --tier acceptance
+```
+
+The base can also be a frozen baseline instead of a commit. `frozen/NAME` reads the folder `dependencies/gate-baselines/NAME` on Drive, which holds what `--freeze` wrote, `shas.txt` and `archives/`. Locally, pass that folder as `--base`, or as `--pre` to repeat one line. It has no recordings, so a run against it can't tell which ones changed or were removed.
+
+Freezing a baseline, `verify:release` and the compact campaign stay local.
 
 ## Tests
 

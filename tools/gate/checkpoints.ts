@@ -85,7 +85,8 @@ export type GateEnvironmentIdentity = {
 export type CheckpointReceipt = {
   version: typeof CHECKPOINT_VERSION
   kind: CheckpointKind
-  status: 'passed'
+  // a failed one is only read back by a run that keeps failures
+  status: 'passed' | 'failed'
   keyHash: string
   createdAt: string
   label: string
@@ -638,6 +639,7 @@ export function createCheckpointStore (options: {
   resume: boolean
   label: string
   env: GateEnvironmentIdentity
+  keepFailures?: boolean
 }) {
   if (!options.dir || !isAbsolute(options.dir)) {
     throw new Error('MSIS3_CHECKPOINT_DIR must be an absolute path, got ' + JSON.stringify(options.dir))
@@ -670,6 +672,7 @@ export function createCheckpointStore (options: {
     tracesMode: TracesMode | null
     meta: CheckpointMeta
     payload: unknown
+    failed?: boolean
   }): Promise<CheckpointReceipt> {
     if (params.kind === 'observe') {
       if (!params.tracesMode || !observePayloadValid(params.payload, [params.meta.aSha256, params.meta.bSha256 ?? ''], params.tracesMode, env.browser)) {
@@ -704,7 +707,7 @@ export function createCheckpointStore (options: {
     const receipt: CheckpointReceipt = {
       version: CHECKPOINT_VERSION,
       kind: params.kind,
-      status: 'passed',
+      status: params.failed ? 'failed' : 'passed',
       keyHash: params.keyHash,
       createdAt: new Date().toISOString(),
       label,
@@ -744,7 +747,8 @@ export function createCheckpointStore (options: {
   }): Promise<{receipt: CheckpointReceipt; payload: any} | null> {
     let receipt: CheckpointReceipt
     try { receipt = JSON.parse(await readFile(receiptPath(expected.keyHash), 'utf8')) } catch { return null }
-    if (receipt?.version !== CHECKPOINT_VERSION || receipt.kind !== expected.kind || receipt.status !== 'passed') return null
+    if (receipt?.version !== CHECKPOINT_VERSION || receipt.kind !== expected.kind) return null
+    if (receipt.status !== 'passed' && !(options.keepFailures && receipt.status === 'failed')) return null
     if (receipt.keyHash !== expected.keyHash || receipt.tracesMode !== expected.tracesMode) return null
     if (receipt.archives?.aSha256 !== expected.aSha256 || receipt.archives?.bSha256 !== expected.bSha256) return null
     if (canonicalJson(receipt.key) !== canonicalJson(expected.key)) return null
@@ -809,9 +813,10 @@ export function createCheckpointStore (options: {
     tracesMode: TracesMode
     meta: CheckpointMeta
     payload: any
+    failed?: boolean
   }): Promise<CheckpointReceipt> {
     const {key, keyHash} = observeKeyForTraces(params.baseKey, params.tracesMode)
-    return save({kind: 'observe', key, keyHash, tracesMode: params.tracesMode, meta: params.meta, payload: params.payload})
+    return save({kind: 'observe', key, keyHash, tracesMode: params.tracesMode, meta: params.meta, payload: params.payload, failed: params.failed})
   }
 
   async function loadL5Count (params: {

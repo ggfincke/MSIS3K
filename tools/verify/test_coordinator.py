@@ -204,7 +204,7 @@ class CpuGpuClassificationTests(CoordinatorTestBase):
             self.assertFalse(coordinator.resolve_gpu(['node', 'tools/gate/gate.mjs', '--freeze', '/tmp/b']))
             self.assertTrue(coordinator.resolve_gpu(['node', 'tools/gate/gate.mjs', '--label', 'run1']))
             self.assertFalse(coordinator.resolve_gpu(['node', 'tools/certify/certify.mjs', '--zone', 'hydrocity']))
-            self.assertTrue(coordinator.resolve_gpu(['node', 'tools/certify/certify.mjs', '--continuation']))
+            self.assertFalse(coordinator.resolve_gpu(['node', 'tools/certify/certify.mjs', '--continuation']))
             self.assertTrue(coordinator.resolve_gpu(['node', 'tools/replay/observe.mjs', '--tape', 't.json']))
             self.assertTrue(coordinator.resolve_gpu(['node', 'tools/capacity/web-load.ts']))
             self.assertFalse(coordinator.resolve_gpu(['node', 'tools/release/verify-hydrocity-save.ts', 'dir']))
