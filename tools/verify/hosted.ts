@@ -232,6 +232,9 @@ function rounds(job: Job, out: string, tally: Tally) {
     const verdict = lines.findLast(line => /^gate \S+: (PASS|FAIL|STOPPED)\b/.test(line)) ?? ''
     // a gate that stops itself at the limit exits 1 if anything failed by then
     if (status === DEADLINE_EXIT || status === QUEUE_EXIT || verdict.includes('stopped at deadline')) {
+      // the queue's own line holds only its rule & a memory reading
+      const why = linesOf(log).flatMap(line => /^The (queue|system) .*?, exit \d+\./.exec(line)?.[0] ?? []).at(-1)
+      if (why) console.log('  '+why)
       const now = saved(proof,lines,done), further = reportSaved(round,done,now,dir,job.certifies)
       if (further) { done = now; continue }
       console.log('Stopped: round '+round+' was cut off & saved nothing new, so another one would repeat it')
