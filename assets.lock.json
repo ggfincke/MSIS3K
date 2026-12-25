@@ -1,13 +1,13 @@
 {
   "format": 3,
-  "version": "v2",
-  "manifest": "e317aa07f5db0f5a8ea4ee429b9e3092ee814ee142d252eb6ae0697984e782b7",
+  "version": "v3",
+  "manifest": "d074cf723f32011bf33124b55cd55b107b743b576bd012fa928f86f8abfcbbd2",
   "groups": {
     "shared": 376,
     "characters": 744,
     "audio": 342,
     "zones/angel-island": 74522,
-    "zones/carnival-night": 65950,
+    "zones/carnival-night": 65958,
     "zones/hydrocity": 4944,
     "zones/icecap": 15261,
     "zones/launch-base": 9056,

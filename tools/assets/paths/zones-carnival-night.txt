@@ -13633,6 +13633,14 @@ zones/carnival-night/assets/objects/rising-platform-2-bright.png
 zones/carnival-night/assets/objects/rising-platform-2-dark.png
 zones/carnival-night/assets/objects/rising-platform-2-wet.png
 zones/carnival-night/assets/objects/rising-platform-2.png
+zones/carnival-night/assets/objects/signpost-0.png
+zones/carnival-night/assets/objects/signpost-1.png
+zones/carnival-night/assets/objects/signpost-2.png
+zones/carnival-night/assets/objects/signpost-3.png
+zones/carnival-night/assets/objects/signpost-4.png
+zones/carnival-night/assets/objects/signpost-5.png
+zones/carnival-night/assets/objects/signpost-6.png
+zones/carnival-night/assets/objects/signpost-stub-0.png
 zones/carnival-night/assets/objects/sparkle-0-wet.png
 zones/carnival-night/assets/objects/sparkle-0.png
 zones/carnival-night/assets/objects/sparkle-1-wet.png
