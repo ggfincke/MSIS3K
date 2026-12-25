@@ -22,7 +22,7 @@ npm run observe -- --zone carnival-night --tape zones/carnival-night/tapes/act2-
 
 Carnival Night is the fourth zone in the combined game. This file is the port's contract and lists where the port differs. Both acts live in one TurboWarp archive (and its display-rate twin); there is no Scratch archive.
 
-**Port status.** Both acts have their terrain, backgrounds, palette cycles, gimmicks and badniks. Act 1 includes the Sonic-alone carry-in, the arena miniboss, the sign logic and the switch to Act 2. Act 2 includes Knuckles’ story events, the lights and water, the end boss, capsule and cannon outro. Act 1’s end sign still lacks visible art, and the hidden monitors’ ground-slide cue is silent.
+**Port status.** Both acts have their terrain, backgrounds, palette cycles, gimmicks and badniks. Act 1 includes the Sonic-alone carry-in, the arena miniboss, the end sign and the switch to Act 2. Act 2 includes Knuckles’ story events, the lights and water, the end boss, capsule and cannon outro.
 
 **Engine and tools.** The zone contract and the engine opt-ins are in [engine/README.md](../../engine/README.md); building, observing and gating are in [tools/README.md](../../tools/README.md). The decoded data and the extracted tables that `engine/core/tables.py` reads are private inputs, not part of this repository.
 
@@ -162,7 +162,7 @@ Background (`prepare_background`, `world/world.py` `_background`): `CNZ1_Deform`
 
 ## Audio
 
-`world/audio.py`: the engine's effects; the act tracks `carnival-night-act1` and `carnival-night-act2` are the ROM render's loop pieces (no intro); `BOSS_MUSIC` gives act 1's miniboss and act 2's end boss their shared tracks; act 2 also carries the ROM render's `knuckles-intro` and `knuckles` (`mus_Knuckles`, as Hydrocity's). The bosses' and events' cues are mapped here too: `sfx_boss_hit`, `sfx_boss_explosion` (`sfx_Explode`), act 1's `sfx_signpost` and `sfx_flying`, and act 2's `sfx_geyser`, `sfx_floor_thump`, `sfx_gravity_machine`, `sfx_break` and `sfx_air_bubble`.
+`world/audio.py`: the engine's effects; the act tracks `carnival-night-act1` and `carnival-night-act2` are the ROM render's loop pieces (no intro); `BOSS_MUSIC` gives act 1's miniboss and act 2's end boss their shared tracks; act 2 also carries the ROM render's `knuckles-intro` and `knuckles` (`mus_Knuckles`, as Hydrocity's). The bosses' and events' cues are mapped here too: `sfx_boss_hit`, `sfx_boss_explosion` (`sfx_Explode`), act 1's `sfx_signpost`, `sfx_ground_slide` (the hidden monitors going inert) and `sfx_flying`, and act 2's `sfx_geyser`, `sfx_floor_thump`, `sfx_gravity_machine`, `sfx_break` and `sfx_air_bubble`.
 
 ## End boss and outro
 
@@ -206,7 +206,6 @@ A playable Knuckles gets neither Act 2 cutscene, as `CutsceneKnux_CNZ2A` and `_C
 - **Arena view**: from the lock the drawn view eases 2 px a tick to the arena's centre `$32C0` and holds it until a restart or the act switch; every check the miniboss makes reads the native camera's 320 px box.
 - **Miniboss light script** (S3AIR): the palette scripts run only from the first `Obj_CNZMinibossCloseGo`, the body's colour `$A` holding its base before; the source runs whatever script `Palette_rotation_data` last held.
 - **Miniboss draw**: a spark's empty frame (`$11`) hides its row but keeps its last shown frame, since the draw admits a row by the visible flag its window pass read the tick before; the sparks' touch boxes stay on through it, as the source's.
-- **Sign art and cues** (pending): the catalog has no `Map_EndSigns` art yet, so act 1's end sign falls, lands and turns unseen, and the hidden monitors' `sfx_GroundSlide` is a silent message until `world/audio.py` maps it.
 - **End boss flash** (`sub_6EC9E`): the boss art's flash twins are plain frames (frame + 16) the contacts step on the body's 32-tick cooldown, as the object descriptor's `flashRows` belongs to `objects/registry.py`.
 - **End boss arena** (S3AIR): left-anchored wide views, Sonic boxed in the native 320 px arena; the outro cannon is a retained row; the fade waits until Sonic is $20 above the view's top (the ROM's camera y + $20 fires with him inside a 360 px view), and the launched Sonic's right bound gains $100.
 - **End boss start**: the body starts just right of a wider view when its placement would be inside it (MGZ's off-screen rule).

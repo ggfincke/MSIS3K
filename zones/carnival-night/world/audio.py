@@ -14,8 +14,10 @@ ZONE_EFFECTS = {
     'sfx_bumper': 'bumper', 'sfx_small_bumpers': 'small-bumpers', 'sfx_balloon': 'balloon',
     'sfx_balloon_platform': 'balloon-platform', 'sfx_trap_door': 'trap-door', 'sfx_hoverpad': 'hoverpad',
     'sfx_tunnel_booster': 'tunnel-booster', 'sfx_transporter': 'transporter',
-    # both bosses' sfx_BossHit & Obj_BossExplosion1's sfx_Explode ($B4); act 1's sign & tails' flap (sfx_Flying)
-    'sfx_boss_hit': 'boss-hit', 'sfx_boss_explosion': 'explode', 'sfx_signpost': 'signpost', 'sfx_flying': 'flying',
+    # both bosses' sfx_BossHit & Obj_BossExplosion1's sfx_Explode ($B4); act 1's sign, its hidden monitors' inert cue
+    # (sfx_GroundSlide) & tails' flap (sfx_Flying)
+    'sfx_boss_hit': 'boss-hit', 'sfx_boss_explosion': 'explode', 'sfx_signpost': 'signpost',
+    'sfx_ground_slide': 'knuckles-ground-slide', 'sfx_flying': 'flying',
     # the scenery actor reuses the jump asset without sending the player's voice event
     'sfx_cnz_tails_jump': 'unleashed-jump',
     # act 2's water buttons (sfx_Geyser), end boss (sfx_FloorThump, sfx_GravityMachine), capsule (sfx_Break) & a
@@ -23,9 +25,9 @@ ZONE_EFFECTS = {
     'sfx_geyser': 'geyser', 'sfx_floor_thump': 'floor-thump', 'sfx_gravity_machine': 'gravity-machine',
     'sfx_break': 'break', 'sfx_air_bubble': 'bubble',
 }
-# the cues only one act sends: act 1's trap doors, sign & tails, act 2's story, end boss & capsule
+# the cues only one act sends: act 1's trap doors, sign, hidden monitors & tails, act 2's story, end boss & capsule
 ACT_EFFECTS = {
-    1: ['sfx_trap_door', 'sfx_signpost', 'sfx_flying', 'sfx_cnz_tails_jump'],
+    1: ['sfx_trap_door', 'sfx_signpost', 'sfx_ground_slide', 'sfx_flying', 'sfx_cnz_tails_jump'],
     2: ['sfx_geyser', 'sfx_floor_thump', 'sfx_gravity_machine', 'sfx_break', 'sfx_air_bubble'],
 }
 

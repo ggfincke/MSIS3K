@@ -1,4 +1,9 @@
 {
+  "intended": [
+    {"why": "The shared draw table makes room for Carnival Night's end sign.", "tapes": ["aiz2-fall-into-hcz1", "code-into-hcz", "code-into-icz", "code-into-mgz", "enter-code-after-icecap", "hcz2-clear-into-mgz1", "icz2-exit-into-lbz1", "zone-select", "zone-select-into-aiz1", "zone-select-into-icz1", "zone-select-into-icz2", "zone-select-into-lbz1", "zone-select-into-lbz2"], "from": 0, "names": ["obj_sheet_twin (list)"]},
+    {"why": "Carnival Night loads longer draw tables, w/ the end sign's art.", "tapes": ["code-into-cnz", "icecap-carnival-reentry", "mgz2-clear-into-cnz1"], "from": 0, "names": ["obj_draw_table (list)", "obj_sheet_base (list)", "obj_sheet_by_state (list)", "obj_sheet_cycle (list)", "obj_sheet_first (list)", "obj_sheet_flash (list)", "obj_sheet_max (list)", "obj_sheet_twin (list)", "s3k_zone_i"]},
+    {"why": "As above, & its effects no longer rewrite a visible flag that is already 1, so it stays a number instead of text.", "tapes": ["cnz2-cannon-into-icz1"], "from": 0, "names": ["obj_draw_table (list)", "obj_sheet_base (list)", "obj_sheet_by_state (list)", "obj_sheet_cycle (list)", "obj_sheet_first (list)", "obj_sheet_flash (list)", "obj_sheet_max (list)", "obj_sheet_twin (list)", "obj_visible (list)", "s3k_zone_i"]}
+  ],
   "stepTapes": [],
   "soakTapes": ["cnz2-title-through-icecap-to-code"],
   "ownTapes": true,

@@ -324,8 +324,9 @@ the source's order:
   target put the top bound back at `$580` at camera time for as long as an ease ran: through CNZ2A's exit (about 306
   ticks of the view scrolling away from sonic) and after the switch for a sonic already past `$940`.
 - effect states 10 and 11 are the end sign's and its stub's; act 2's balloon bubbles sit past the animals' (15-17,
-  `events/act2_story.py` `BUBBLE_STATES`), and events/triggers.py keeps the engine's sign spawn tail (every state past 9) to
-  10 and 11, so a combined build's bubbles and sign never share a state's head, tail or art.
+  `events/act2_story.py` `BUBBLE_STATES`) and spawn through their own `s3k_spawn_bubble`. events/triggers.py keeps the
+  engine's sign spawn tail (every state past 9) to 10 and 11, so a combined build's bubbles and sign never share a
+  state's head, tail or art.
 - the kill line: game.py leaves `killFromBound` off, so a fall through a hole before Wait2 drops to the fg floor at $580
   (row 11) rather than dying at the bottom bound + $E0.
 
