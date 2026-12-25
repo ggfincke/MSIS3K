@@ -18,12 +18,12 @@ Use these versions for the public checks.
 
 - **Node `24.24.0`** from [.nvmrc](.nvmrc).
 - **`uv` with Python `3.14`** from [.python-version](.python-version).
-- **Agentic Scratch toolkit** cloned from [ggfincke/agentic-scratch](https://github.com/ggfincke/agentic-scratch) at the exact commit SHA pinned in [tools/core/toolkit-pin.json](tools/core/toolkit-pin.json) (`917c579bf00659eb3b6b6854263ced88c62d12d0`):
+- **Agentic Scratch toolkit** cloned from [ggfincke/agentic-scratch](https://github.com/ggfincke/agentic-scratch) at the exact commit SHA pinned in [tools/core/toolkit-pin.json](tools/core/toolkit-pin.json) (`a5a491dd90867f39446be533831c40829bbdb918`):
 
 ```sh
 git clone https://github.com/ggfincke/agentic-scratch.git ../agentic-scratch
 cd ../agentic-scratch
-git checkout 917c579bf00659eb3b6b6854263ced88c62d12d0
+git checkout a5a491dd90867f39446be533831c40829bbdb918
 npm ci
 uv sync --locked --python 3.14
 npm run build:authoritative
@@ -83,11 +83,16 @@ On an authorized checkout, use an immutable baseline directory containing `worki
 
 ### Local asset edits
 
-Every build first compares the restored inputs with the pinned release and refuses if one differs. To build with your own art, sound, table or catalog changes, set `MSIS3_LOCAL_EDITS=1`:
+Every build first compares the restored inputs with the pinned release and refuses if one differs. To build with your own changes, set `MSIS3_LOCAL_EDITS=1`. After changing a picture or sound, run `npm run assets:refresh` first, because the build also checks each one against the hash in its catalog:
 
 ```sh
+npm run assets:refresh
 MSIS3_LOCAL_EDITS=1 npm run build -- --zone icecap
 ```
+
+The refresh finds the edited files itself and updates every catalog that lists them: a zone's `media-catalog.json` (or `.json.gz`) and `polish-assets.json`, or the shared catalogs in `assets/`. Run it again after each further edit. To undo an edit, put the original file back and run it once more. A sound edit also rewrites `assets/flac-pins.json`, which needs all six zones restored and may wait in the job queue.
+
+If a listed file is missing, damaged or in another format, the refresh names it and changes nothing. Save pictures as 8-bit RGBA or indexed PNG and sounds as 16-bit WAV. If a picture's size changed, it says which fields of the catalog entry to set first. HUD art, menu pictures and pose sheets have no size in their entry and nothing checks it, so keep theirs. Many Angel Island terrain pictures are copies the game never draws. The refresh refuses those and names the one to edit. A new file needs its own entry, so copy a similar one and change its name and path. The donor frames in `reference/sa3/prepared/` can't be edited this way.
 
 The check then lists how many files you edited or removed and accepts them. Links, inputs that were never restored and files that fail a basic format check still stop the build. Any other changed file counts as your edit, a damaged one included, so check the names with `npm run assets:status -- --verbose`. The build record lists what differs from the release in `unreleasedInputs`. An edited frame or sound shows up there as the catalog that names it. Freezing a baseline, `verify:release` and Hydrocity's Scratch release ignore the setting and accept pinned assets only. A file only counts as edited if it matched the pinned release here before. After pulling a newer lock, set your edits aside, restore, then put them back. [Asset releases](tools/README.md#asset-releases) explains how to turn your edits into the next release.
 

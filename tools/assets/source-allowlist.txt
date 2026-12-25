@@ -158,6 +158,7 @@ tools/assets/paths/zones-icecap.txt
 tools/assets/paths/zones-launch-base.txt
 tools/assets/paths/zones-marble-garden.txt
 tools/assets/quarantined.txt
+tools/assets/refresh.py
 tools/assets/release.py
 tools/assets/send.py
 tools/assets/source-allowlist.txt

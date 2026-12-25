@@ -24,6 +24,7 @@
     "assets:status": "uv run --no-project --offline --python 3.14 python -B tools/assets/library.py status",
     "assets:verify": "uv run --no-project --offline --python 3.14 python -B tools/assets/library.py verify",
     "assets:restore": "uv run --no-project --offline --python 3.14 python -B tools/assets/library.py restore",
+    "assets:refresh": "uv run --locked --offline --project \"${SA3_TOOLKIT:-$HOME/Projects/Tools/agentic-scratch}\" python -B tools/assets/refresh.py",
     "assets:release": "uv run --no-project --offline --python 3.14 python -B tools/assets/release.py",
     "assets:send": "uv run --no-project --offline --python 3.14 python -B tools/assets/send.py",
     "verify:plan": "node tools/verify/run.ts plan",

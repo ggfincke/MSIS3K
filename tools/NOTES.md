@@ -244,9 +244,9 @@ up or waiting inside a tick (an act load's awaited broadcasts); the stepper name
 
 `tools/core/toolkit.mjs`.
 
-* tools/core/toolkit-pin.json pins the supported merged main commit 917c579bf00659eb3b6b6854263ced88c62d12d0 (917c579),
-  equivalent pre-squash commit 10815626b352801d1bdde9324bff97fb86908173 (1081562) and base tree
-  24eb923a1395833af8a885a1a2459a410532bcbe; changing HEAD invalidates the distribution stamp and certification/compact
+* tools/core/toolkit-pin.json pins the supported merged main commit a5a491dd90867f39446be533831c40829bbdb918 (a5a491d),
+  equivalent pre-squash commit 7d22590903a89d5b3ae310379332d60a188c8d10 (7d22590) and base tree
+  148ee10e8d8c99529b8521ef984d7db7f3904411; changing HEAD invalidates the distribution stamp and certification/compact
   receipts even when two commits share a tree.
 * sdkSha256 covers the local Python package and dependency locks. The doctor checks the distribution stamp.
 * dirtyDigest hashes the binary diff against HEAD, then each untracked file's path & bytes; distSha256 hashes the .js

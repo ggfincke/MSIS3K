@@ -1,6 +1,6 @@
 {
-  "commit": "917c579bf00659eb3b6b6854263ced88c62d12d0",
-  "equivalentCommit": "10815626b352801d1bdde9324bff97fb86908173",
-  "baseTree": "24eb923a1395833af8a885a1a2459a410532bcbe",
-  "why": "Agentic Scratch main from #11 (its squash commit) or the pre-squash branch head, one source tree that keeps compacted ids clear of the editor toolbox. The distribution stamp, Python client and capability checks also have to match the installed sources."
+  "commit": "a5a491dd90867f39446be533831c40829bbdb918",
+  "equivalentCommit": "7d22590903a89d5b3ae310379332d60a188c8d10",
+  "baseTree": "148ee10e8d8c99529b8521ef984d7db7f3904411",
+  "why": "Agentic Scratch main from #13 (its squash commit) or the pre-squash branch head, one source tree that compiles large projects without re-sorting every block id. The distribution stamp, Python client and capability checks also have to match the installed sources."
 }

@@ -78,8 +78,6 @@ DENIED_PREFIXES = (
 
 DENIED_SEGMENTS = frozenset({'__pycache__', '.git', 'node_modules'})
 DENIED_EXACT_PATHS = frozenset({
-    'tools/assets/package.py',
-    'tools/dev/mkwt.sh',
     'MSIS3.code-workspace',
 })
 DENIED_BASENAMES = frozenset({
@@ -111,6 +109,7 @@ SENSITIVE_EXACT = frozenset({
     'tools/verify/hosted.ts',
     'tools/verify/hosted-restore.sh',
     'tools/verify/hosted-setup.sh',
+    'tools/verify/shards.ts',
     LOCK_PATH,
     '.gitignore',
     '.nvmrc',
