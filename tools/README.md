@@ -341,7 +341,7 @@ Freezing a baseline, `verify:release` and the compact campaign stay local.
 
 ## Tests
 
-Run `npm test` for the public suite. It uses synthetic fixtures, needs no private inputs and covers the build, gate, replay, capacity, HFR controls, soundtrack and hosting tests. Install Node 24.22.1, uv and the pinned toolkit first ([prerequisites](../README.md#prerequisites)).
+Run `npm test` for the public suite. It uses synthetic fixtures, needs no private inputs and covers the build, gate, replay, capacity, HFR controls, soundtrack and hosting tests. Install Node 24.24.0, uv and the pinned toolkit first ([prerequisites](../README.md#prerequisites)).
 
 `npm run test:private` adds the checks on real data: the private compact records, and copies of fresh IceCap and Hydrocity builds. IceCap needs the continuation receipt and its browser smoke result. After building both zones, run the commands below. `MSIS3_REAL_ICECAP` and `MSIS3_REAL_HYDROCITY` name other zone folders when set.
 

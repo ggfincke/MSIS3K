@@ -16,7 +16,7 @@ Modern Sonic in Sonic 3 & Knuckles (`ggfincke/MSIS3K`) is a public CI preview of
 
 Use these versions for the public checks.
 
-- **Node `24.22.1`** from [.nvmrc](.nvmrc).
+- **Node `24.24.0`** from [.nvmrc](.nvmrc).
 - **`uv` with Python `3.14`** from [.python-version](.python-version).
 - **Agentic Scratch toolkit** cloned from [ggfincke/agentic-scratch](https://github.com/ggfincke/agentic-scratch) at the exact commit SHA pinned in [tools/core/toolkit-pin.json](tools/core/toolkit-pin.json) (`917c579bf00659eb3b6b6854263ced88c62d12d0`):
 
