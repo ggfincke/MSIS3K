@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import NotRequired, Required, TypedDict
 
 from s3k_assets import read_original
-from skdisasm_source import COMMIT, REPOSITORY, matches_blob, revision
+from skdisasm_source import COMMIT, REPOSITORY, blobs, matches_blob, revision
 
 ROOT = Path(__file__).resolve().parents[2]
 # not resolved: the worktrees symlink skdisasm, and inventory paths stay relative to the zone's reference dir
@@ -566,7 +566,9 @@ class ActDecode:
             paths.update(path.relative_to(self.source).as_posix() for path in (self.source / prefix).rglob('*') if path.is_file())
         ordered = sorted(paths, key=Path)
         commit = revision(self.source)
-        matches = commit is not None
+        # a file the commit has & this copy lost makes it a modified one
+        matches = commit is not None and all(name in paths for name in blobs(self.source, commit)
+                                             if name.startswith(tuple(prefix + '/' for prefix in prefixes)))
         records = []
         for relative in ordered:
             path = self.source / relative

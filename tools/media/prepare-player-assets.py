@@ -398,6 +398,9 @@ def unleashed_sounds(manifest):
 # so an art change regenerated elsewhere passes --art-only
 def main(art_only=False):
     previous = json.loads(CATALOG.read_text()) if art_only else None
+    for record in previous['sounds'] if art_only else []:
+        if lib.sha((lib.PROJECT / record['path']).read_bytes()) != record['sha256']:
+            raise ValueError(f"{record['path']} differs from its catalog record, so --art-only can't keep it")
     manifest = {'schemaVersion': 1, 'sonic': [], 'boost': [], 'sounds': [], 'animations': {}, 'sources': []}
     sheet_sources(manifest)
     sheet = read_png(POLISH / 'advance3.png')

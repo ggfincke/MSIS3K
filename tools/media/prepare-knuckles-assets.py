@@ -173,14 +173,13 @@ def sources():
 # the catalog's knuckles section rewritten in place, so the other characters' sections keep their bytes
 def main():
     assert lib.sha(SHEET.read_bytes()) == SHEET_SHA256
+    # checked but never recorded, so a run without the curation writes the same catalog
+    assert lib.curation_matches(lib.PROJECT / CURATION, CURATION_SHA256) is not False
     source = PLAYER.read_png(SHEET)
     section = {'costumes': []}
     section['animations'] = animations(section, source)
     section['lifeIcon'] = life_icon()
     section['sources'] = sources()
-    # the curation sits beside the main checkout (a worktree lacks it): checked when present, never recorded
-    curation = lib.PROJECT / CURATION
-    assert not curation.is_file() or lib.sha(curation.read_bytes()) == CURATION_SHA256
     names = [entry['name'] for entry in section['costumes']]
     assert len(set(names)) == len(names)
     assert all(name in names for animation in section['animations'].values() for name in animation['left'] + animation['right'])

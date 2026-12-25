@@ -89,11 +89,14 @@ def sfx_record(sound_id, name):
 
 def main():
     catalog = {'schemaVersion': 1, 'hud': [], 'air': [], 'sounds': [], 'sources': []}
+    # checked before a rip is copied into the game's assets
+    effects = {**SFX, **CHARACTER_SFX}
+    rips = lib.sfx_provenance([{'sourcePath': lib.rel(lib.SFX / f'S3K_{sound_id}.wav')} for sound_id in effects])
     life_icon(catalog)
     air_countdown(catalog)
     catalog['sounds'] = [lib.rom_music_record(name, SOUNDS / (name + '.wav')) for name in MUSIC]
-    catalog['sounds'] += [sfx_record(sound_id, name) for sound_id, name in {**SFX, **CHARACTER_SFX}.items()]
-    catalog['sources'] = [{'id': 'skdisasm', 'repository': 'https://github.com/sonicretro/skdisasm', 'commit': lib.COMMIT, 'credit': 'SEGA / Sonic Team; preserved by the Sonic Retro disassembly contributors', 'records': list(lib.SOURCES.values())}, {'id': 'rom-music', **lib.rom_music_provenance(), 'credit': 'SEGA / Sonic Team / Sega Technical Institute; rendered from the lock-on ROM'}, {'id': 'sonic3-sfx', **lib.sfx_provenance(), 'credit': 'SEGA / Sonic Team; ripped by Mr Lange'}]
+    catalog['sounds'] += [sfx_record(sound_id, name) for sound_id, name in effects.items()]
+    catalog['sources'] = [{'id': 'skdisasm', 'repository': 'https://github.com/sonicretro/skdisasm', 'commit': lib.COMMIT, 'credit': 'SEGA / Sonic Team; preserved by the Sonic Retro disassembly contributors', 'records': list(lib.SOURCES.values())}, {'id': 'rom-music', **lib.rom_music_provenance(), 'credit': 'SEGA / Sonic Team / Sega Technical Institute; rendered from the lock-on ROM'}, {'id': 'sonic3-sfx', **rips, 'credit': 'SEGA / Sonic Team; ripped by Mr Lange'}]
     names = [record['name'] for record in catalog['hud'] + catalog['air'] + catalog['sounds']]
     assert len(set(names)) == len(names)
     catalog['toolVersions'] = lib.tool_versions()
