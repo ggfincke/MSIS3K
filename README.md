@@ -18,12 +18,12 @@ Use these versions for the public checks.
 
 - **Node `24.24.0`** from [.nvmrc](.nvmrc).
 - **`uv` with Python `3.14`** from [.python-version](.python-version).
-- **Agentic Scratch toolkit** cloned from [ggfincke/agentic-scratch](https://github.com/ggfincke/agentic-scratch) at the exact commit SHA pinned in [tools/core/toolkit-pin.json](tools/core/toolkit-pin.json) (`917c579bf00659eb3b6b6854263ced88c62d12d0`):
+- **Agentic Scratch toolkit** cloned from [ggfincke/agentic-scratch](https://github.com/ggfincke/agentic-scratch) at the exact commit SHA pinned in [tools/core/toolkit-pin.json](tools/core/toolkit-pin.json) (`a5a491dd90867f39446be533831c40829bbdb918`):
 
 ```sh
 git clone https://github.com/ggfincke/agentic-scratch.git ../agentic-scratch
 cd ../agentic-scratch
-git checkout 917c579bf00659eb3b6b6854263ced88c62d12d0
+git checkout a5a491dd90867f39446be533831c40829bbdb918
 npm ci
 uv sync --locked --python 3.14
 npm run build:authoritative
