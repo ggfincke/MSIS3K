@@ -111,6 +111,7 @@ usage:
     [--tier fast|acceptance|soak] [--no-skip-identical] [--ignore-kind K]
     [--ignore-target T] [--rename-map F] [--trace-sounds a,b] [--tie-neighbours 4|8] [--tie-match M]
     [--tie-tolerance T] [--tie-share S] [--tie-run N] [--jitter SEED] [--trace-cache on|off] [--run-timeout MIN]
+    [--intended-since CHECKOUT]
     runs the lanes, one comparison at a time (--jobs is capped at 1), against the baseline DIR (a --freeze folder;
     default OUT/pre/g0) into OUT/gate/NAME/ (OUT defaults
     to the folder two above --pre, so WORK/pre/g0 writes WORK/gate/NAME/)

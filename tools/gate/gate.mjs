@@ -18,16 +18,16 @@ import {archiveId, ownedPath, pointerName, readPointer, receiptRoot} from '../co
 import {OBSERVE_OUT_VERSION, OBSERVE_CRASH_EXIT, OBSERVE_SLOT_WAIT, OBSERVE_SLOT_TAKEN, OBSERVE_MISMATCH} from '../replay/tape.mjs'
 import {mixedWebglRecoveryPlan, OBSERVE_CRASH_PREFIX, parseObserveCrashInfo} from '../replay/observe-core.mjs'
 import {countOutcome, emptyOutcome, isSmokeTape, observedDigestProblem, structuralRequired, lateProblem, structuralVerdict, copyVerified, runTaskPool} from './gate-verification.ts'
-import {bindZonesReceipt, bindCompareMap, MAX_DIFFERENCES, POLICY_DEFAULTS, POLICY_KEYS, PolicyCheck, comparisonLimit, hasDesignedChecks, applyCombinedExpectations, assertionProblem, waterPolicyRefusal, designedRefusal, designedListRefusal, zipEntries, isSonicOnlyTape, projectSonicOnlyTape} from './gate-policy.mjs'
+import {bindZonesReceipt, bindCompareMap, MAX_DIFFERENCES, POLICY_DEFAULTS, POLICY_KEYS, PolicyCheck, comparisonLimit, hasDesignedChecks, applyCombinedExpectations, assertionProblem, waterPolicyRefusal, designedRefusal, designedListRefusal, intendedByTape, intendedRefusal, withoutOldMisses, zipEntries, isSonicOnlyTape, projectSonicOnlyTape} from './gate-policy.mjs'
 
 // usage: --freeze DIR builds & certifies every archive of each zone from its working inputs into a baseline; --label NAME runs the lanes
 // against one into OUT/gate/NAME/. flags, exit rules & the watchdog: tools/NOTES.md#USAGE
 // ! every child run has a --run-timeout watchdog (default 30 min) that kills its process group; a run that timed out
 //   or crashed runs once more & the retry is reported; every mismatch its first try found must show up again
 // * a tape's expect block claims only the 60 fps gate archive: L1 checks it, L2, L3 & L4 pass observe --expect off
-const USAGE = 'Use --freeze DIR [--zones a,b], or --label NAME with optional --pre, --out, --new, --zones, --tapes, --lanes, --tier, --jobs, --class, --ignore-pattern, --ignore-kind, --ignore-target, --rename-map, --trace-sounds, --tie-neighbours, --tie-match, --tie-tolerance, --tie-share, --tie-run, --jitter, --trace-cache and --run-timeout pairs and the --final, --tier-check, --allow-stale and --no-skip-identical switches'
+const USAGE = 'Use --freeze DIR [--zones a,b], or --label NAME with optional --pre, --out, --new, --zones, --tapes, --lanes, --tier, --jobs, --class, --ignore-pattern, --ignore-kind, --ignore-target, --rename-map, --trace-sounds, --tie-neighbours, --tie-match, --tie-tolerance, --tie-share, --tie-run, --jitter, --trace-cache, --run-timeout and --intended-since pairs and the --final, --tier-check, --allow-stale and --no-skip-identical switches'
 const args = {}
-const allowed = new Set(['freeze', 'label', 'out', 'pre', 'new', 'zones', 'tapes', 'lanes', 'tier', 'jobs', 'class', 'ignore-pattern', 'ignore-kind', 'ignore-target', 'rename-map', 'trace-sounds', 'tie-neighbours', 'tie-match', 'tie-tolerance', 'tie-share', 'tie-run', 'jitter', 'trace-cache', 'run-timeout'])
+const allowed = new Set(['freeze', 'label', 'out', 'pre', 'new', 'zones', 'tapes', 'lanes', 'tier', 'jobs', 'class', 'ignore-pattern', 'ignore-kind', 'ignore-target', 'rename-map', 'trace-sounds', 'tie-neighbours', 'tie-match', 'tie-tolerance', 'tie-share', 'tie-run', 'jitter', 'trace-cache', 'run-timeout', 'intended-since'])
 const switches = new Set(['build-focused', 'comparison-controls', 'final', 'tier-check', 'allow-stale', 'no-skip-identical'])
 for (let i = 2; i < process.argv.length; i += 2) {
   const name = process.argv[i]?.slice(2), value = process.argv[i + 1]
@@ -369,6 +369,20 @@ const policies = Object.fromEntries(await Promise.all(policyZones.map(async zone
   if (problems.length) throw new Error(path + ': ' + problems.join('; '))
   return [zone, {...POLICY_DEFAULTS, ...policy}]
 })))
+// the differences this change intends, by recording: the policy entries the checkout in --intended-since lacks
+async function intendedIn (zone) {
+  if (args['intended-since'] === undefined) return {}
+  const base = join(resolve(args['intended-since']), 'zones')
+  await access(base)
+  const text = await readFile(join(base, zone, 'tapes', 'gate.json'), 'utf8').catch(error => { if (error.code === 'ENOENT') return '{}'; throw error })
+  const byTape = intendedByTape(policies[zone].intended, JSON.parse(text).intended)
+  for (const [tape, {from, names}] of Object.entries(byTape)) {
+    const {expect = {}} = JSON.parse(await readFile(join(root, 'zones', zone, 'tapes', tape + '.json'), 'utf8'))
+    if (!names && !Object.keys(expect).some(tick => Number(tick) >= from)) throw new Error('intended ' + tape + ' expects nothing from tick ' + from + ', so it needs names')
+  }
+  return byTape
+}
+const intended = Object.fromEntries(await Promise.all(zones.map(async zone => [zone, await intendedIn(zone)])))
 await (await import('../core/toolkit.mjs')).checkToolkitDistribution()
 const policyWarnings = [...unpoliced].map(zone => 'WARNING zones/' + zone + '/tapes/gate.json is missing: ' + zone + ' runs the default step tapes (' + POLICY_DEFAULTS.stepTapes.join(', ') + ') and is not gated on --final scale 2 tapes, cost windows, water reach or the water32 class, a vanilla pair, its terrain or blended names' + (multiNames.has(zone) ? ' or its own tapes' : ''))
 // a zone's ignored names: --ignore-pattern, else its terrain tables (a multi-zone project holds its held zones' too)
@@ -1006,7 +1020,7 @@ function evaluateObservePure (d, spec, requiredExpect) {
   const parts = [differenceLine(s)]
   let failed = !s.identical
   let needsWater32 = false
-  const assertionError = assertionProblem(s, requiredExpect)
+  const assertionError = assertionProblem(spec.intended ? withoutOldMisses(s, spec.intended) : s, requiredExpect)
   if (assertionError) {
     parts.push('assertions failed: ' + assertionError)
     failed = true
@@ -1015,6 +1029,11 @@ function evaluateObservePure (d, spec, requiredExpect) {
       const designed = designedPart(d, spec.designed)
       parts.push(designed.line)
       failed = designed.failed
+    }
+    if (failed && spec.intended) {
+      const refusal = intendedRefusal(d, spec.intended)
+      parts.push(refusal ? 'intended refused: ' + refusal : 'intended: ' + spec.intended.why)
+      failed = Boolean(refusal)
     }
     if (failed && !spec.designed && args.class === 'water32' && spec.snapshot !== false) needsWater32 = true
   }
@@ -1061,7 +1080,7 @@ async function observeCheckpointBaseKey (spec, requiredExpect) {
     targetGroups: groups,
     snapshot,
     gateClass: repairReview ? 'repairs' : args.class ?? null,
-    designed: spec.designed ?? null,
+    designed: spec.designed ?? spec.intended ?? null,
     waterPolicy: args.class === 'water32' ? (policies[spec.zone]?.water ?? null) : null,
     zonePolicySha256: policyDigestOf(spec.zone),
     hostPolicySha256: policyDigestOf(hostZone),
@@ -1267,7 +1286,7 @@ const l5TapesFor = zone => tier === 'fast'
 const costWindowsFor = zone => tier === 'fast'
   ? policies[zone].costWindows.filter(entry => isSmokeTape(entry.tape))
   : policies[zone].costWindows
-const pairOf = (lane, zone, id, tape, rest = {}) => ({lane, name: 'L' + lane + ' ' + zone + '/' + id + '/' + tape, stem: zone + '-' + id + '-' + tape, zone, hostZone: zone, tape, a: archives.new[zone][id], b: archives.pre[zone][id], left: 'new', right: 'pre', tracesMode: tracesModeFor(zone, id, tape), ...rest})
+const pairOf = (lane, zone, id, tape, rest = {}) => ({lane, name: 'L' + lane + ' ' + zone + '/' + id + '/' + tape, stem: zone + '-' + id + '-' + tape, zone, hostZone: zone, tape, a: archives.new[zone][id], b: archives.pre[zone][id], left: 'new', right: 'pre', intended: intended[zone]?.[tape], tracesMode: tracesModeFor(zone, id, tape), ...rest})
 // share identical L5 + L9 count-blocks runs on the same (zone, 'turbowarp', tape) when both lanes are active
 const l5Windows = new Map(), sharedCounts = new Map(), sharedReused = new Map()
 if (lanes.includes(5) && lanes.includes(9)) {
