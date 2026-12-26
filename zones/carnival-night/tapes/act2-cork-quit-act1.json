@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "description": "act 2 by request, a rolling drop over Obj_CNZWaterLevelCorkFloor at ($1A60, $498) at 140 breaks it at 146 (cnz_water_cork 1, s3k_water_target -2392), a pause at 151 and QUIT at 161 return to the title (where s3k_water_target is set to act 1's dry -100000 at 175 so a stray write is visible), and START at 181 enters act 1 dry with cnz_water_cork 0 and s3k_water_target -100000 untouched at 185 and 269, where before the fix the act 2 cork-floor check ran on act 1's first play tick at 184 and wrote cnz_water_cork 1 and s3k_water_target -2392",
+  "ticks": 269,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 140, "set": {"player_x": 6752, "player_y": -1176, "previous_x": 6752, "previous_y": -1176, "camera_x": 6752, "camera_y": -1145, "camera_native_x": 6752, "camera_native_y": -1192, "vx": 0, "vy": -3, "ground_speed": 0, "grounded": 0, "kill_y": -100000, "s3k_cam_min_y": -100000, "rolling": 1}},
+    {"key": "enter", "from": 151, "to": 153},
+    {"key": "q", "from": 161, "to": 163},
+    {"tick": 175, "set": {"s3k_water_target": -100000}},
+    {"key": "z", "from": 181, "to": 185}
+  ],
+  "expect": {
+    "147": {"s3k_act": 2, "cnz_water_cork": "1", "s3k_water_target": -2392},
+    "179": {"mode": "title", "s3k_water_target": -100000},
+    "181": {"mode": "play", "s3k_act": 1, "cnz_water_cork": "0", "s3k_water_target": -100000, "s3k_water_y": -100000, "s3k_water_visual_y": -100000},
+    "185": {"mode": "play", "s3k_act": 1, "cnz_water_cork": "0", "s3k_water_target": -100000, "s3k_water_y": -100000, "s3k_water_visual_y": -100000},
+    "269": {"mode": "play", "s3k_act": 1, "cnz_water_cork": "0", "s3k_water_target": -100000, "s3k_water_y": -100000, "s3k_water_visual_y": -100000, "deaths": "0"}
+  }
+}

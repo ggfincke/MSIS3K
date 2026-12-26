@@ -368,8 +368,9 @@ act 2's story.
 - Respawn: the rom reloads the level on a death, so the respawn puts both cutscenes back at idle with knuckles home, the
   buttons up, the wall and tubes out, the 2B layout bytes back, the water target `$A90` (StartingWaterHeights; the line
   from the post's saved level drains to it), the lights lit and line 2 `Pal_CNZ`, and clears
-  `cnz_water_cork`/`cnz_drain_armed` (clearRAM `_unkFA80`). Rows persist across a respawn in the engine, so a broken
-  water cork floor stays broken (the engine's adaptation for every row).
+  `cnz_water_cork`/`cnz_drain_armed` (clearRAM `_unkFA80`). The two flagged cork floors stand again
+  (`s3k_object_home`), so breaking one after the respawn raises the water again. Most other rows persist across a
+  respawn (the engine's adaptation), so a plain cork floor (42) stays broken.
 
 ## miniboss
 
