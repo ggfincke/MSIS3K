@@ -211,6 +211,7 @@ family = {
     'afterWindow': lambda c: [for_act(c['acts'], 2, [call('aiz_fight_motion')]) if c['has'](2) else [],
                               call('aiz_boss_blasts'), call('aiz_boss_pieces')],
     'damageKinds': _damage_kinds,
+    'afterContactsP2': lambda *_: call('aiz_boss_touch_body'),
     'afterContacts': lambda *_: call('aiz_boss_contacts'),
     # the fight's end sign (engine/objects/end_sign.py) & the hidden monitors' reset w/ the level restart
     'spawnEffectTail': lambda c: SIGN['objects']['spawnEffectTail'](c) if c['has'](2) else [],
@@ -604,12 +605,10 @@ def create_aiz_boss(c, *, encounter):
             when(all_(get('active').eq(1), ~(get('state') < S['boss-craft'])), _piece_tick(c, fight)), V.obj_i.change(1),
         ]),
     ])] if pool else []
-    encounter_contact = _contact(c, own['row'], []) if has(1) and own['row'] else []
-    fight_contact = [
-        when(V.aiz_boss_row.eq(fight), _contact(c, fight, _fight_defeat(fight))),
-        # Player_LevelBound against the locked screen's edges
-        when(V.s3k_boss_camera_lock, level_bound(bound_left(), bound_right())),
-    ] if fight else []
+    encounter_touch = _contact(c, own['row'], []) if has(1) and own['row'] else []
+    fight_touch = when(V.aiz_boss_row.eq(fight), _contact(c, fight, _fight_defeat(fight))) if fight else []
+    # Player_LevelBound against the locked screen's edges
+    fight_bounds = when(V.s3k_boss_camera_lock, level_bound(bound_left(), bound_right())) if fight else []
     return {
         'declarations': [],
         'procedures': [
@@ -618,6 +617,9 @@ def create_aiz_boss(c, *, encounter):
             *([procedure('aiz_fight_motion', _fight_motion(c, fight))] if fight else []),
             procedure('aiz_boss_blasts', _blast_tick()),
             procedure('aiz_boss_pieces', pieces),
-            procedure('aiz_boss_contacts', [for_act(acts, 1, encounter_contact, fight_contact)]),
+            procedure('aiz_boss_touch_body', [for_act(acts, 1, encounter_touch, fight_touch)],
+                      label='touch the fire breath boss',
+                      comment='Sonic runs this after his other contacts. A computer-controlled Tails runs it in his own pass.'),
+            procedure('aiz_boss_contacts', [call('aiz_boss_touch_body'), for_act(acts, 2, fight_bounds)]),
         ],
     }

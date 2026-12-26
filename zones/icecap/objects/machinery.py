@@ -2,6 +2,7 @@
 # hold each frozen player until they escape, take a hit or are helped by the other player
 
 from engine.core.blocks import V, broadcast, call, held, procedure, scalar, when
+from engine.player.assist import CARRY
 from engine.player.characters import P2, characters_live
 from engine.objects.kinds import default_carrier
 from engine.objects.rows import abs_, all_, any_, get, put
@@ -26,9 +27,22 @@ def reset_partner(c):
         return []
     # the stage resets both player records outside the sidekick swap
     return [
-        when(P2.icz_frozen_row > 0, [put('visible', 0, shell_row(c, P2.icz_frozen_row, sidekick=True))]),
+        when(P2.icz_frozen_row > 0, [
+            put('visible', 0, shell_row(c, P2.icz_frozen_row, sidekick=True)),
+            P2.obj_controlled.set(0),
+        ]),
         *(P2[name].set(0) for name in PLAYER_STATE),
     ]
+
+
+def partner_left(c):
+    if not characters_live(c['view']) or not c['live'](SHELL):
+        return []
+    # a sidekick despawn or death leaves the swap without running s3k_machinery_reset
+    return [when(~(V.s3k_sidekick.eq(1) | V.s3k_sidekick.eq(CARRY)) & (P2.icz_frozen_row > 0), [
+        put('visible', 0, shell_row(c, P2.icz_frozen_row, sidekick=True)),
+        *(P2[name].set(0) for name in FROZEN), P2.obj_controlled.set(0),
+    ])]
 
 
 def _reset(c):

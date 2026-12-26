@@ -5,7 +5,7 @@ from engine.core.tables import read_table
 from engine.player import assist
 from engine.core.acts import for_act
 from engine.core.blocks import V, broadcast, call, change, floor, list_, procedure, repeat, scalar, set_, when
-from engine.player.characters import characters_live
+from engine.player.characters import P2, characters_live
 from engine.core.js_compat import js_string
 from engine.objects.kinds import in_source_range, source_range_offset, zone_kinds
 from engine.objects.rows import abs_, all_, any_, get, item, near, on_screen, put
@@ -32,8 +32,11 @@ OFF = -100000
 
 
 # a row that goes inactive drops its stander, since the standing carry would keep applying its last dx & dy
-def _leave(row):
-    return [put('active', 0, row), when(V.obj_standing.eq(row), [V.obj_standing.set(0)])]
+def _leave(row, *, partner=None):
+    blocks = [put('active', 0, row), when(V.obj_standing.eq(row), [V.obj_standing.set(0)])]
+    if partner is not None:
+        blocks.append(when(partner.eq(row), [partner.set(0), P2.grounded.set(0)]))
+    return blocks
 
 
 # byte_1F9D0: each rock frame's half width & height (SolidObjectFull d1 = width + $B, d2 = height)
@@ -189,7 +192,8 @@ def _fragment_fall(c, *, mx, my, burn=False):
 # loc_2B6A0: a log falls 1 px a tick from its spawn tick (timer) until Water_level, holds there 60 ticks (vx the tick it
 # landed) blinking every 4 (hidden on odd counts, still solid), then leaves w/ its splash; its y comes from the clock, so
 # it runs the same near sonic (machineryMotion) or away from him (rowEach)
-def _log_motion():
+def _log_motion(chars=False):
+    partner = P2.obj_standing if chars else None
     return [
         when(get('state').eq(0), [
             V.obj_ay.set(get('origin_y') - (V.stage_ticks - get('timer') + 1)),
@@ -199,7 +203,8 @@ def _log_motion():
         ]),
         when(get('state').eq(1), [
             V.obj_ax.set(V.stage_ticks - get('vx')),
-            when(V.obj_ax > 59, _leave(V.obj_i), else_=[put('visible', 1 - floor((V.obj_ax + 1) / 4) % 2)]),
+            when(V.obj_ax > 59, _leave(V.obj_i, partner=partner),
+                 else_=[put('visible', 1 - floor((V.obj_ax + 1) / 4) % 2)]),
         ]),
     ]
 
@@ -215,8 +220,12 @@ def _splash_motion(log_rows, splash_rows):
     ]
 
 
-# a bridge stops taking landers: its top drops out of reach (home restores it) & a stander is let go
-_SHUT = [put('top', OFF), when(V.obj_standing.eq(V.obj_i), [V.obj_standing.set(0)])]
+# a bridge stops taking landers: its top drops out of reach (home restores it) & standers are let go
+def _shut(chars=False):
+    blocks = [put('top', OFF), when(V.obj_standing.eq(V.obj_i), [V.obj_standing.set(0)])]
+    if chars:
+        blocks.append(when(P2.obj_standing.eq(V.obj_i), [P2.obj_standing.set(0)]))
+    return blocks
 
 
 # Delete_Sprite_If_Not_In_Range's x test on x, sized to the view (engine/objects/kinds.py source_range_offset);
@@ -363,6 +372,9 @@ def _home_resets(c):
 
 def _machinery_motion(c, K=None):
     on_kind = c['onKind']
+    chars = characters_live(c['view'])
+    partner = P2.obj_standing if chars else None
+    shut = _shut(chars)
     log_rows, splash_rows = rows_of(c, 'aiz-log'), rows_of(c, 'aiz-log-splash')
     if len(log_rows) != len(splash_rows):
         raise ValueError('Angel Island log & splash pools differ in size')
@@ -397,6 +409,11 @@ def _machinery_motion(c, K=None):
             when(any_(V.obj_ax < 0, ~(V.obj_ax < 0x100), get('frame', V.obj_i + 1 + floor(V.obj_ax / 32)) < 5),
                  [V.obj_standing.set(0)]),
         ]),
+        when(P2.obj_standing.eq(V.obj_i), [
+            V.obj_ax.set(P2.player_x - (get('x') - 0x80)),
+            when(any_(V.obj_ax < 0, ~(V.obj_ax < 0x100), get('frame', V.obj_i + 1 + floor(V.obj_ax / 32)) < 5),
+                 [P2.obj_standing.set(0)]),
+        ]) if chars else [],
     ])
 
     # Obj_AIZCollapsingLogBridge: standing (a fire bridge: the burn flag) starts the collapse: log k falls after delay +
@@ -424,8 +441,10 @@ def _machinery_motion(c, K=None):
                     put('top', 8),
                     when(V.obj_standing.eq(V.obj_i) & ~over_top(get('x'), get('width') + 8),
                          [V.obj_standing.set(0)]),
-                ], else_=_SHUT),
-                when(get('timer') < 1, [*_SHUT, *_leave(V.obj_i), put('x', get('home_x')), put('width', full)]),
+                    when(P2.obj_standing.eq(V.obj_i) & ~over_top(get('x'), get('width') + 8, P2.player_x),
+                         [P2.obj_standing.set(0)]) if chars else [],
+                ], else_=shut),
+                when(get('timer') < 1, [*shut, *_leave(V.obj_i, partner=partner), put('x', get('home_x')), put('width', full)]),
             ]
         else:
             support = []
@@ -441,8 +460,8 @@ def _machinery_motion(c, K=None):
                 put('timer', get('timer') - 1),
                 V.obj_phase.set(1),
                 *support,
-                when(V.obj_phase, _SHUT, else_=[put('top', 8)]),
-                when(get('timer') < 1, [*_SHUT, *_leave(V.obj_i)]),
+                when(V.obj_phase, shut, else_=[put('top', 8)]),
+                when(get('timer') < 1, [*shut, *_leave(V.obj_i, partner=partner)]),
             ]
         return on_kind(kind, [when(get('state').eq(0), [
             when(starts, [
@@ -486,8 +505,10 @@ def _machinery_motion(c, K=None):
         # loc_2B452: a collapsing bridge holds its stander 14 ticks w/o a solid, then lets go & is gone for good
         when(get('state').eq(3), [
             put('timer', get('timer') - 1),
-            when(V.obj_standing.eq(V.obj_i) & V.grounded, [put('top', 8)], else_=_SHUT),
-            when(get('timer') < 1, [*_SHUT, *_leave(V.obj_i)]),
+            when((V.obj_standing.eq(V.obj_i) & V.grounded)
+                 | (P2.obj_standing.eq(V.obj_i) & P2.grounded) if chars else (V.obj_standing.eq(V.obj_i) & V.grounded),
+                 [put('top', 8)], else_=shut),
+            when(get('timer') < 1, [*shut, *_leave(V.obj_i, partner=partner)]),
         ]),
         # loc_2B2E8: the cutscene button's flag drops every segment after byte_2B548's wait w/ an explosion each
         when(get('state').eq(2), [when(V[FLAGS['dropDrawbridge']] > 0, [
@@ -524,14 +545,14 @@ def _machinery_motion(c, K=None):
     return [
         rock,
         # Obj_BreakableWall bit 7: solid until Level_trigger_array byte 0 is set, then gone for good (no break, no pieces)
-        on_kind('breakable-wall', [when(V[LEVEL_TRIGGER_0] > 0, _leave(V.obj_i))]),
+        on_kind('breakable-wall', [when(V[LEVEL_TRIGGER_0] > 0, _leave(V.obj_i, partner=partner))]),
         flipping_bridge,
         *[log_bridge(kind) for kind in ['collapsing-log-bridge', 'fire-log-bridge']],
         on_kind('log-bridge-log', [_fragment_fall(c, mx=0x5a, my=8)]),
         on_kind('fire-bridge-log', [_fragment_fall(c, mx=0x60, my=8, burn=True)]),
         # the falling logs & their splashes beside sonic move here, so the standing carry sees the log's step; rowEach
         # runs them out of near()'s reach & the spawner everywhere in its x range
-        on_kind('aiz-log', [when(get('active') > 0, _log_motion())]),
+        on_kind('aiz-log', [when(get('active') > 0, _log_motion(chars))]),
         on_kind('aiz-log-splash', [_splash_motion(log_rows, splash_rows)]) if splash_rows else [],
         spiked_log,
         # Animate_Sprite from the row's first tick in reach
@@ -555,6 +576,8 @@ def _machinery_motion(c, K=None):
 # near()'s reach, where machineryMotion does not run
 def _row_each(c):
     on_kind, live, view = c['onKind'], c['live'], c['view']
+    chars = characters_live(view)
+    partner = P2.obj_standing if chars else None
     log_rows, splash_rows, far = rows_of(c, 'aiz-log'), rows_of(c, 'aiz-log-splash'), ~near(800, 560)
 
     def spawned(slot, offset):
@@ -573,8 +596,8 @@ def _row_each(c):
     ])]) if live('falling-log-spawner') and log_rows else []
     return [
         spawner,
-        on_kind('aiz-log', [*_range_of(view, get('x')), when(_range_holds(view), [when(far, _log_motion())], else_=[
-            *_leave(V.obj_i), put('active', 0, V.obj_i - log_rows[0] + splash_rows[0]),
+        on_kind('aiz-log', [*_range_of(view, get('x')), when(_range_holds(view), [when(far, _log_motion(chars))], else_=[
+            *_leave(V.obj_i, partner=partner), put('active', 0, V.obj_i - log_rows[0] + splash_rows[0]),
         ])]) if log_rows else [],
         on_kind('aiz-log-splash', [when(far, _splash_motion(log_rows, splash_rows))]) if splash_rows else [],
     ]
@@ -652,13 +675,17 @@ def _after_contacts(c):
 # cooldown of n holds the frame n ticks
 def _after_window(c):
     pool = rows_of(c, 'aiz-piece')
+    chars = characters_live(c['view'])
+    drop_broken_rock = when(all_(
+        P2.obj_standing > 0, c['rowIs']('rock', index=P2.obj_standing), get('active', P2.obj_standing).eq(0),
+    ), [P2.obj_standing.set(0), P2.grounded.set(0)]) if chars and c['live']('rock') else []
     if not pool:
-        return []
+        return [drop_broken_rock] if drop_broken_rock else []
     debris, explosion = PIECE_STATE['rock-debris'], PIECE_STATE['explosion']
     step = when(get('state').eq(explosion), [
         put('frame', get('frame') + 1), put('cooldown', 8), when(get('frame') > 4, [put('active', 0)]),
     ], else_=[put('frame', get('frame') + 1), put('cooldown', 3), when(get('frame') > 6, [put('frame', 3)])])
-    return when(V.aiz_piece_live > 0, [
+    return [drop_broken_rock, when(V.aiz_piece_live > 0, [
         V.obj_i.set(pool[0]), repeat(len(pool), [
             when(all_(get('active').eq(1), get('timer').eq(0), any_(get('state').eq(debris), get('state').eq(explosion))), [
                 when(get('visible').eq(0), [put('visible', 1), put('frame', 0), put('cooldown', 3)], else_=[
@@ -667,7 +694,7 @@ def _after_window(c):
             ]),
             V.obj_i.change(1),
         ]),
-    ])
+    ])]
 
 
 def _procedures_after_contacts(c):

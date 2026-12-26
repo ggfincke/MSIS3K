@@ -8,7 +8,8 @@ from engine.objects.animals import animal_pass
 from engine.core.animate import animate_multi_delay, flicker
 from engine.core.blocks import (L, V, add, broadcast, call, floor, held, list_, math, not_, procedure, receive, repeat,
                            scalar, when)
-from engine.player.characters import CHAR, characters_live
+from engine.player.assist import CARRY
+from engine.player.characters import CHAR, P2, characters_live
 from engine.objects.bubbler import bubble_spawn, bubble_tick
 from engine.core.js_compat import node_resolve, ordered_unique
 from engine.objects.cutscene_knuckles import knuckles_script, knuckles_state
@@ -252,6 +253,7 @@ def _init_bar(row, o, act):
 # a fan's pull reaches 128 px plus 16 per subtype step
 def _init_fan(row, o, act):
     row['range'] = 128 + 16 * (o['subtype'] & 15)
+    row['contactHeight'] = row['range']
 
 
 # the handwheel sits 80 px above its placement on frame 6, 32 px wide w/ a 17 px top
@@ -496,7 +498,7 @@ def _setup(c):
         if has(1) else 0
     if has(1) and not fan_button:
         raise ValueError('Original Hydrocity fan button is missing')
-    ducts = create_hydro_ducts(rows, c['rowRanges'], acts, site=c['site'])
+    ducts = create_hydro_ducts(rows, c['rowRanges'], acts, site=c['site'], chars=characters_live(c['view']))
     boss = create_hydro_boss(rows=rows, boss={'body': boss_row, 'children': boss_children, 'propeller': boss_propeller,
                                               'first_bubble': first_boss_bubble},
                              view=c['view'], acts=acts, attacking=c['attacking'])
@@ -1039,6 +1041,9 @@ def _mega_chopper_motion(c):
 def _machinery_motion(c, K):
     on_kind, live, view, ducts = c['onKind'], c['live'], c['view'], c['z']['ducts']
     step_x, step_y = read_table('zones/hydrocity/assets/tables/objects-registry.json', 'RUSH_STEP_AT', tuple, 2)
+    standing = V.obj_standing.eq(V.obj_i)
+    if characters_live(view):
+        standing = standing | (V.s3k_sidekick.eq(1) & P2.obj_standing.eq(V.obj_i))
     # each trigger bridge's test that its blastoid is gone (act 1's four; none in an act 2 build)
     triggered = [V.obj_i.eq(n) & ~get('active', m).eq(1) for n, m in _trigger_bridges(c['rows'])]
     return [
@@ -1053,12 +1058,16 @@ def _machinery_motion(c, K):
         on_kind('bridge', [
             when(get('state').eq(0), [when(get('subtype') > 127, [
                 when(any_(*triggered), [put('state', 1), put('timer', 9)]) if triggered else [],
-            ], else_=[when(V.obj_standing.eq(V.obj_i), [put('state', 1), put('timer', 30)])])]),
+            ], else_=[when(standing, [put('state', 1), put('timer', 30)])])]),
             when(get('state').eq(1), [put('timer', get('timer') - 1),
                                       when(get('timer') < 0, [put('state', 2), put('vy', -0.5)])]),
             when(get('state').eq(2), [
                 put('y', get('y') + get('vy')), put('vy', get('vy') - 0.25),
-                when(get('y') < get('origin_y') - 400, [put('active', 0)]),
+                when(get('y') < get('origin_y') - 400, [
+                    put('active', 0),
+                    when(P2.obj_standing.eq(V.obj_i), [P2.obj_standing.set(0), P2.grounded.set(0)])
+                    if characters_live(view) else [],
+                ]),
             ]),
         ]),
         _fan_motion(c),
@@ -1184,24 +1193,37 @@ def _conveyor_spike_motion(c):
 # idle (state 0) it rises 8 px a tick to 24 while sonic is within 32 px in x at any height, else sinks back to 80
 # a grab (state 1) holds 19 ticks, lifts to 0, holds 60 (state 2), then sinks (state 3) and throws at 24
 def _handwheel_motion(c):
+    chars = characters_live(c['view'])
+
     def counting_down(otherwise):
         return when(get('timer') > 0, [put('timer', get('timer') - 1)], else_=otherwise)
 
-    idle = when(all_(~(V.player_x < get('x') - 32), V.player_x < get('x') + 32), [
+    near_hand = all_(~(V.player_x < get('x') - 32), V.player_x < get('x') + 32)
+    if chars:
+        near_hand = near_hand | all_(V.s3k_sidekick.eq(1), ~(P2.player_x < get('x') - 32), P2.player_x < get('x') + 32)
+    idle = when(near_hand, [
         when(V.obj_ay > 24, [V.obj_ay.set(V.obj_ay - 8)]),
     ], else_=[when(V.obj_ay < 80, [V.obj_ay.set(V.obj_ay + 8)])])
     # sub_2F7FC throws a held sonic along the floor at an unscaled 16 instead of launching him
-    throw = when(V.obj_grab.eq(V.obj_i), [
-        V.obj_grab.set(0), V.obj_controlled.set(0), V.obj_standing.set(0), put('cooldown', 10),
-        V.obj_hand_launches.change(1),
-        V.vx.set(16 * get('flip')), V.ground_speed.set(V.vx), V.vy.set(0), V.grounded.set(1), V.surface_angle.set(0),
-        V.rolling.set(0), V.spin_charge.set(0), V.facing.set(get('flip')),
-        # the assist (HYDRO_PLAYER's sampleInput) also covers this tick, whose input was sampled before the throw
-        V.s3k_hand_assist_ticks.set(90), V.s3k_hand_assist_dir.set(get('flip')),
-        when(V.input_axis.eq(0), [V.input_axis.set(get('flip')), V.s3k_raw_input_axis.set(get('flip'))]),
-    ])
+    throw = [
+        when(V.obj_grab.eq(V.obj_i), [
+            V.obj_grab.set(0), V.obj_controlled.set(0), V.obj_standing.set(0), put('cooldown', 10),
+            V.obj_hand_launches.change(1),
+            V.vx.set(16 * get('flip')), V.ground_speed.set(V.vx), V.vy.set(0), V.grounded.set(1), V.surface_angle.set(0),
+            V.rolling.set(0), V.spin_charge.set(0), V.facing.set(get('flip')),
+            # the assist (HYDRO_PLAYER's sampleInput) also covers this tick, whose input was sampled before the throw
+            V.s3k_hand_assist_ticks.set(90), V.s3k_hand_assist_dir.set(get('flip')),
+            when(V.input_axis.eq(0), [V.input_axis.set(get('flip')), V.s3k_raw_input_axis.set(get('flip'))]),
+        ]),
+        when(P2.obj_grab.eq(V.obj_i), [
+            P2.obj_grab.set(0), P2.obj_controlled.set(0), P2.obj_standing.set(0), put('vx', V.stage_ticks + 10),
+            P2.vx.set(16 * get('flip')), P2.ground_speed.set(P2.vx), P2.vy.set(0), P2.grounded.set(1),
+            P2.surface_angle.set(0), P2.rolling.set(0), P2.spin_charge.set(0), P2.facing.set(get('flip')),
+            P2.s3k_hand_assist_ticks.set(90), P2.s3k_hand_assist_dir.set(get('flip')),
+        ]) if chars else [],
+    ]
     sinking = when(V.obj_ay.eq(80), [put('state', 0), broadcast('sfx_dash')], else_=[
-        when(V.obj_ay.eq(24), [put('frame', 6), throw]),
+        when(V.obj_ay.eq(24), [put('frame', 6), *throw]),
         V.obj_ay.set(V.obj_ay + 8),
     ])
     return c['onKind']('handwheel', [
@@ -1217,6 +1239,8 @@ def _handwheel_motion(c):
         ]),
         # a sonic merely standing on the palm rides it down to the floor (loc_2F7D0); below that the hand lets him go
         when(all_(V.obj_ay > _hand_offset(), V.obj_ay > 24, V.obj_standing.eq(V.obj_i)), [V.obj_standing.set(0)]),
+        when(all_(V.obj_ay > _hand_offset(), V.obj_ay > 24, P2.obj_standing.eq(V.obj_i)), [P2.obj_standing.set(0)])
+        if chars else [],
         put('y', get('origin_y') - V.obj_ay),
     ])
 
@@ -1274,6 +1298,8 @@ def _tension_bridge_motion(c):
         when(get('vy').eq(1), [
             put('vx', get('vx') - 1), when(get('vx') < 0, [
                 put('active', 0), when(V.obj_standing.eq(V.obj_i), [V.obj_standing.set(0), V.grounded.set(0)]),
+                when(P2.obj_standing.eq(V.obj_i), [P2.obj_standing.set(0), P2.grounded.set(0)])
+                if characters_live(c['view']) else [],
             ]),
         ], else_=[
             when(V.obj_standing.eq(V.obj_i), [
@@ -1537,9 +1563,13 @@ def _target_exclusions(c):
 def _procedures_after_contacts(c):
     if not c['live']('conveyor'):
         return []
+    p1_rearm = [put('cooldown', 60, V.obj_conveyor), when(V.in_water, [put('cooldown', 90, V.obj_conveyor)])]
+    rearm = [when(V.s3k_p2_pass, [
+        put('vy', V.stage_ticks + 60 + 30 * V.in_water, V.obj_conveyor),
+    ], else_=p1_rearm)] if characters_live(c['view']) else p1_rearm
     return [
         procedure('hcz_conveyor_release', [
-            put('cooldown', 60, V.obj_conveyor), when(V.in_water, [put('cooldown', 90, V.obj_conveyor)]),
+            *rearm,
             # a hurt arc keeps its own pose and must not turn into a rolling attack
             when(~V.hurt_active, [V.rolling.set(1), V.player_pose.set('jump')]),
             V.grounded.set(0), V.obj_controlled.set(0), V.obj_conveyor.set(0), V.jump_buffer.set(0), V.coyote_ticks.set(0),
@@ -1633,8 +1663,14 @@ def _water_wall_contact(c):
 # loc_2F786 re-catches one who lands back on it during the top hold, keeping that cycle's timing and throw
 # sub_2F878: until the hand starts sinking, a fresh z jumps clear at an unscaled 8 across and 4 up
 def _handwheel_contact(c):
+    available = get('state').eq(0) | (get('state').eq(2) & (get('timer') > 0))
+    reset_cycle = get('state').eq(1)
+    if characters_live(c['view']):
+        shared = P2.obj_grab.eq(V.obj_i)
+        available = available | (reset_cycle & shared)
+        reset_cycle = reset_cycle & ~shared
     catchable = all_(
-        V.obj_grab.eq(0), get('state').eq(0) | (get('state').eq(2) & (get('timer') > 0)), get('cooldown').eq(0),
+        V.obj_grab.eq(0), available, get('cooldown').eq(0),
         ~(_hand_offset() > 24), V.obj_standing.eq(V.obj_i), V.grounded, V.obj_controlled.eq(0), ~V.hurt_active,
         V.deaths.eq(V.deaths_before), ~(V.player_x < get('x') - 8), V.player_x < get('x') + 8,
     )
@@ -1645,7 +1681,7 @@ def _handwheel_contact(c):
         ]),
         when(all_(V.obj_grab.eq(V.obj_i), V.edge_z, get('state') < 3), [
             V.obj_grab.set(0), V.obj_controlled.set(0), put('cooldown', 10),
-            when(get('state').eq(1), [put('state', 0), put('frame', 6)]),
+            when(reset_cycle, [put('state', 0), put('frame', 6)]),
             V.vx.set(8 * get('flip')), V.ground_speed.set(V.vx), V.vy.set(4), V.grounded.set(0), V.rolling.set(0),
             V.jump_cut_possible.set(0), V.jump_buffer.set(0), V.coyote_ticks.set(0), *_consume_jump(),
         ]),
@@ -1775,6 +1811,168 @@ def _column_contact(c):
             ]),
         ]),
     ])
+
+
+# cpu tails contact for hydrocity's machinery & carriers (buttons stay p1-only)
+def _machinery_contact_p2(c):
+    on_kind, live, z = c['onKind'], c['live'], c['z']
+    intro_bars = z['ducts']['introBars']
+    pose_sync = call('s3k_player_pose_update')
+    clear_hold_moves = [
+        V.vx.set(0), V.vy.set(0), V.ground_speed.set(0), V.grounded.set(0), V.rolling.set(0),
+        V.homing_active.set(0), V.stomp_active.set(0), V.boost_active.set(0),
+        V.air_boost_ticks.set(0), V.air_dash_ticks.set(0),
+    ]
+    # p2 joins an already-rising geyser so he never consumes p1's one-shot water wall early
+    geyser_p2 = on_kind('water-wall', [when(get('subtype').eq(1) & get('state').eq(1), [
+        when(all_(V.obj_geyser.eq(0), V.obj_controlled.eq(0), ~V.hurt_active,
+                  abs_(V.obj_player_dx) < 48, abs_(V.player_y - (get('y') + 56)) < 64), [
+            call('s3k_char_clear'), V.obj_geyser.set(V.obj_i),
+        ]),
+        when(V.obj_geyser.eq(V.obj_i), [
+            V.player_y.set(get('y') + 56), *clear_hold_moves, V.obj_controlled.set(1), pose_sync,
+        ]),
+    ])]) if live('water-wall') else []
+    in_airflow = [abs_(V.obj_player_dx) < 24, V.player_y > get('y') - 48, V.player_y < get('y') + get('range')]
+    fan_p2 = on_kind('fan', [zone_kinds['fan']['lift'](
+        window=all_(*in_airflow, _fan_running(), ~V.hurt_active),
+        height=get('y') + get('range') - V.player_y, shift=6, low=1.2, high=6,
+        before=[call('s3k_char_clear'),
+                *zone_kinds['fan']['handoff'](family='obj_fan_family', previous='obj_fan_family_previous')],
+        after=[V.obj_fan.set(V.obj_i), pose_sync],
+    )]) if live('fan') else []
+    hand_catch = all_(
+        V.s3k_sidekick.eq(1), V.obj_grab.eq(0), get('state') < 3, ~(V.stage_ticks < get('vx')),
+        ~(_hand_offset() > 24), V.obj_standing.eq(V.obj_i), V.grounded, V.obj_controlled.eq(0), ~V.hurt_active,
+        ~(V.player_x < get('x') - 8), V.player_x < get('x') + 8,
+    )
+    hand_p2 = on_kind('handwheel', [
+        when(hand_catch, [
+            call('s3k_char_clear'),
+            when(get('state').eq(0), [put('state', 1), put('timer', 19)]),
+            V.obj_grab.set(V.obj_i), put('frame', 7), *_consume_jump(), broadcast('sfx_boss_roll'),
+        ]),
+        when(all_(V.obj_grab.eq(V.obj_i), V.edge_z, get('state') < 3), [
+            V.obj_grab.set(0), V.obj_controlled.set(0), put('vx', V.stage_ticks + 10),
+            when(get('state').eq(1) & ~V.s3k_p1_obj_grab.eq(V.obj_i), [put('state', 0), put('frame', 6)]),
+            V.vx.set(8 * get('flip')), V.ground_speed.set(V.vx), V.vy.set(4), V.grounded.set(0), V.rolling.set(0),
+            V.jump_cut_possible.set(0), V.jump_buffer.set(0), V.coyote_ticks.set(0), *_consume_jump(), pose_sync,
+        ]),
+        when(V.obj_grab.eq(V.obj_i), [
+            V.player_x.set(get('x') - 2 * get('flip')), V.player_y.set(get('y') + get('top') + V.collision_radius),
+            V.facing.set(get('flip')), *clear_hold_moves, V.obj_standing.set(0), V.dash_recovery_ticks.set(0),
+            V.spin_charge.set(0), pose_sync,
+        ]),
+    ]) if live('handwheel') else []
+    conv_capture = [
+        call('s3k_cancel_air_moves'), call('s3k_char_clear'), V.player_y.set(get('y') - 20),
+        V.vx.set(0), V.vy.set(0), V.ground_speed.set(0), V.grounded.set(0), V.rolling.set(0),
+        V.air_action_used.set(0), V.s3k_shield_used.set(0), V.obj_conveyor.set(V.obj_i), V.obj_controlled.set(1),
+        pose_sync,
+    ]
+    conv_lifted = [V.obj_ay.set(V.player_y - get('y')), when(~(V.obj_ay < 4) & (V.obj_ay < 20), conv_capture)]
+    conv_falling = [
+        V.obj_ay.set(get('y') - 20 - V.player_y),
+        when(all_(V.obj_ay > 0, ~(V.obj_ay > 16) | ~(V.obj_ay > 0 - V.vy), ~(V.vy > 0)), conv_capture),
+    ]
+    conv_grabbable = all_(
+        V.s3k_sidekick.eq(1), V.obj_conveyor.eq(0), V.obj_controlled.eq(0), V.obj_grab.eq(0),
+        ~(V.stage_ticks < get('vy')), ~V.hurt_active, _on_conveyor(),
+    )
+    conveyor_p2 = on_kind('conveyor', [
+        when(V.obj_conveyor.eq(V.obj_i) & ~V.hurt_active, [
+            V.player_x.change(V.input_axis),
+            when(V.edge_z, [
+                V.vx.set(0), V.vy.set(5), when(V.in_water, [V.vy.set(2)]), V.jump_cut_possible.set(1),
+                call('hcz_conveyor_release'), pose_sync,
+            ], else_=[
+                V.player_x.change(2 * get('flip')),
+                when(_on_conveyor(), [V.player_y.set(get('y') - 20), pose_sync],
+                     else_=[V.vx.set(0), V.vy.set(0), call('hcz_conveyor_release'), pose_sync]),
+            ]),
+        ], else_=[when(conv_grabbable, [when((V.obj_fan > 0) | (V.obj_fan_previous > 0), conv_lifted, else_=conv_falling)])]),
+    ]) if live('conveyor') else []
+    bar_grab = all_(
+        V.s3k_sidekick.eq(1), V.obj_bar.eq(0), get('state').eq(0), ~V.hurt_active, V.player_x > get('x') + 20,
+        ~(V.player_x > get('x') + 36), abs_(V.obj_player_dy) < get('top'),
+    )
+    not_intro = ~any_(*(V.obj_i.eq(row) for row in intro_bars)) if intro_bars else 1
+    bar_p2 = when(c['is']('bar') & (V.obj_bar.eq(V.obj_i) | bar_grab), [
+        when(V.obj_bar.eq(0), [
+            call('s3k_char_clear'), V.obj_bar.set(V.obj_i), V.obj_bar_facing.set(-1), V.obj_bar_y.set(V.player_y),
+            put('vx', get('subtype') % 16 * 60), *_consume_jump(),
+        ]),
+        put('vx', get('vx') - 1),
+        when(any_(V.edge_z, get('vx') < 1, get('state') > 0), [
+            when(all_(~V.s3k_p1_obj_bar.eq(V.obj_i), get('state').eq(0), not_intro), [
+                put('state', 1), put('visible', 0), broadcast('sfx_hit'),
+            ]),
+            V.obj_bar.set(0), V.obj_controlled.set(0), V.vx.set(0), V.vy.set(0), V.ground_speed.set(0),
+            V.grounded.set(0), V.jump_buffer.set(0), V.coyote_ticks.set(0), V.z_prev.set(held('jump')), pose_sync,
+        ], else_=[
+            when(held('up'), [V.obj_bar_y.change(1)]), when(held('down'), [V.obj_bar_y.change(-1)]),
+            clamp('obj_bar_y', get('y') - (get('top') - 12), get('y') + (get('top') - 12)),
+            V.player_x.set(get('x') + 20), V.player_y.set(V.obj_bar_y), V.facing.set(V.obj_bar_facing),
+            *clear_hold_moves, V.player_pose.set('bar'), V.skid_active.set(0), pose_sync,
+        ]),
+    ]) if live('bar') else []
+    col_boards = all_(
+        V.s3k_sidekick.eq(1), V.obj_column.eq(0), V.obj_standing.eq(V.obj_i), V.grounded,
+        V.obj_controlled.eq(0), ~V.hurt_active,
+    )
+    col_leap = [
+        V.obj_column.set(0), V.obj_controlled.set(0), V.vx.set(0), V.ground_speed.set(0), V.vy.set(6.5),
+        V.grounded.set(0), V.rolling.set(1), V.s3k_jumping.set(1), V.jump_cut_possible.set(1),
+        V.air_action_used.set(0), V.air_boost_used.set(0), V.player_pose.set('jump'), V.jump_buffer.set(0),
+        V.coyote_ticks.set(0), *_consume_jump(), broadcast('sfx_char_jump'), pose_sync,
+    ]
+    col_twist = [
+        when(get('vx') > 0, [put('vx', get('vx') - 1)]),
+        *zone_kinds['twist-carry']['carry'](
+            x=get('x'), angle=get('vy'), offset=get('vx'),
+            y=get('y') + get('top') + V.collision_radius, step=put('vy', (get('vy') + 2) % 256),
+        ),
+        pose_sync,
+    ]
+    column_p2 = on_kind('spinning-column', [
+        when(col_boards, [
+            call('s3k_char_clear'), V.obj_column.set(V.obj_i), put('vx', floor(abs_(V.obj_player_dx))),
+            put('vy', 128 * (V.player_x < get('x'))), *_consume_jump(),
+        ]),
+        when(V.obj_column.eq(V.obj_i), [
+            when(V.hurt_active, [V.obj_column.set(0), pose_sync], else_=[when(V.edge_z, col_leap, else_=col_twist)]),
+        ]),
+    ]) if live('spinning-column') else []
+    return [
+        on_kind('twisting-loop', [call('hcz_twist_capture')]) if c['has'](2) else [],
+        geyser_p2, fan_p2, hand_p2, conveyor_p2, bar_p2, column_p2,
+        when(c['is']('autospin') & near(16, 64), [V.rolling.set(1)]) if live('autospin') else [],
+    ]
+
+
+# clear cpu tails's carrier state outside the player-2 swap on reset, respawn or exit from mode 1
+def _reset_partner(c):
+    if not characters_live(c['view']):
+        return []
+    twist = [P2[name].set(0) for name in ('hcz_twist', 'hcz_twist_entry', 'hcz_twist_stage', 'hcz_twist_progress',
+                                          'hcz_twist_speed')] if c['has'](2) else [P2.hcz_twist.set(0)]
+    return [
+        P2.obj_controlled.set(0), P2.obj_tunnel.set(0), P2.obj_tunnel_previous.set(0), P2.obj_tunnel_fan.set(0),
+        *twist, P2.obj_geyser.set(0), P2.obj_bar.set(0), P2.obj_bar_facing.set(1), P2.obj_bar_y.set(0),
+        P2.obj_grab.set(0), P2.obj_column.set(0), P2.obj_conveyor.set(0),
+        P2.obj_fan.set(0), P2.obj_fan_previous.set(0), P2.obj_fan_family.set(0), P2.obj_fan_family_previous.set(0),
+        P2.obj_player_pose.set(''), P2.obj_player_pose_object.set(0), P2.obj_player_pose_ticks.set(0),
+    ]
+
+
+def _after_window(c):
+    boss2 = for_act(c['acts'], 2, [call('hcz_boss2_motion')])
+    if not characters_live(c['view']):
+        return boss2
+    broken_wall = when(all_(
+        P2.obj_standing > 0, c['rowIs']('breakable-wall', index=P2.obj_standing), get('active', P2.obj_standing).eq(0),
+    ), [P2.obj_standing.set(0), P2.grounded.set(0)]) if c['live']('breakable-wall') else []
+    return [boss2, broken_wall, when(~(V.s3k_sidekick.eq(1) | V.s3k_sidekick.eq(CARRY)), _reset_partner(c))]
 
 
 # the bosses' contacts are their own (hcz_boss_contacts, hcz_boss2_contacts), so the badnik test leaves them out;
@@ -1911,8 +2109,10 @@ HYDROCITY = {
     'homeResets': _home_resets,
     'resetState': _reset_state,
     'poseReset': _pose_reset,
-    'resetTail': lambda c: [call('hcz_boss2_reset'), knuckles_button_reset(c['view'], c['z']['buttonRow'])]
-    if c['has'](2) else [],
+    'resetTail': lambda c: [
+        *([call('hcz_boss2_reset'), knuckles_button_reset(c['view'], c['z']['buttonRow'])] if c['has'](2) else []),
+        *_reset_partner(c),
+    ],
     'spawnProjectile': _spawn_projectile,
     'spawnEffectHead': _spawn_effect_head,
     'spawnEffectTail': _spawn_effect_tail,
@@ -1923,13 +2123,14 @@ HYDROCITY = {
     'respawnHead': _respawn_head,
     # the level restart frees the end sign & its stub (engine/objects/end_sign.py), then act 2's cutscene & end boss
     'respawnTail': lambda c: [SIGN['objects']['respawnTail'](c),
-                              for_act(c['acts'], 2, [call('s3k_cutscene_respawn'), call('hcz_boss2_respawn')])],
+                              for_act(c['acts'], 2, [call('s3k_cutscene_respawn'), call('hcz_boss2_respawn')]),
+                              *_reset_partner(c)],
     'rowEach': lambda c: when(c['is']('boss-bubble'), [call('hcz_boss_bubble_motion')]),
     'projectileHead': _projectile_head,
     'projectileTail': _projectile_tail,
     'nearMotion': _near_motion,
     # the screw mobile & capsule move once per tick by row number
-    'afterWindow': lambda c: for_act(c['acts'], 2, [call('hcz_boss2_motion')]),
+    'afterWindow': _after_window,
     'platformContactHead': _platform_contact_head,
     'platformSideContact': _platform_side_contact,
     # the cutscene knuckles' state (engine/objects/cutscene_knuckles.py)
@@ -1940,6 +2141,7 @@ HYDROCITY = {
     'boss2': lambda c: c['z']['boss2'],
     'proceduresAfterContacts': _procedures_after_contacts,
     'machineryContact': _machinery_contact,
+    'machineryContactP2': _machinery_contact_p2,
     'enemyContact': _enemy_contact,
     # the sidekick's pass keeps a mega chopper's bite on tails (engine/objects/runtime.py enemyContactP2)
     'enemyContactP2': _enemy_contact_p2,
@@ -1953,6 +2155,7 @@ HYDROCITY = {
     'contactsHead': lambda c: [V.obj_fan_previous.set(V.obj_fan), V.obj_fan.set(0)],
     # conveyor spikes use s3 touch size $B (8 px half extents) plus sonic's 8 px half width & 11 px body
     'damageKinds': lambda c: [c['is']('conveyor-spike') & near(16, 19)] if c['live']('conveyor-spike') else [],
+    'afterContactsP2': lambda c: for_act(c['acts'], 1, [call('hcz_boss_contacts')], [call('hcz_boss2_contacts')]),
     'afterContacts': lambda c: [
         for_act(c['acts'], 1, [call('hcz_boss_contacts')], [call('hcz_boss2_contacts')]),
         # a hit anywhere in the pass releases the belt like s3's routine >= 4 check; a respawn just drops it

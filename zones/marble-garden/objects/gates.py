@@ -4,7 +4,7 @@
 from engine.core.tables import read_table
 from engine.core.acts import for_act
 from engine.core.blocks import L, V, add, and_, broadcast, call, floor, list_, math, mul, repeat, scalar, until, when
-from engine.player.characters import characters_live
+from engine.player.characters import P2, characters_live
 from engine.core.js_compat import ordered_unique
 from engine.objects.kinds import zone_kinds
 from engine.objects.rows import abs_, all_, damage, get, item, near, put
@@ -236,16 +236,29 @@ def _machinery_motion(c, kinds=None):
     def variant_offset():
         return V.obj_ay.set(64 * get('frame').eq(3) + get('width') / 2 * get('vy'))
 
+    chars = characters_live(c['view'])
     # the stander's column, 0 .. width/8 - 1, and its top fragment's wait
     stander_release = L.mgz_gate_release[16 * get('frame').eq(3) + get('width') / 8 * get('vy') + V.obj_ax + 1]
+    p2_bridge = when(P2.obj_standing.eq(V.obj_i), [
+        V.obj_ax.set(floor((P2.player_x - get('x') + get('width')) / 16)),
+        when(V.obj_ax < 0, [V.obj_ax.set(0)]),
+        when(V.obj_ax > get('width') / 8 - 1, [V.obj_ax.set(get('width') / 8 - 1)]),
+        when(~(get('timer') < stander_release), [P2.obj_standing.set(0), P2.grounded.set(0)]),
+    ]) if chars else []
+    standing = V.obj_standing.eq(V.obj_i)
+    left = standing & (V.player_x < get('x'))
+    if chars:
+        partner = V.s3k_sidekick.eq(1) & P2.obj_standing.eq(V.obj_i)
+        left = left | (~standing & partner & (P2.player_x < get('x')))
+        standing = standing | partner
     collapse = on_kind('bridge', [when(~get('frame').eq(6), [
-        when(get('state').eq(0) & V.obj_standing.eq(V.obj_i), [put('state', 1), put('timer', get('subtype') % 16 * 16 + 8)]),
+        when(get('state').eq(0) & standing, [put('state', 1), put('timer', get('subtype') % 16 * 16 + 8)]),
         when(get('state') > 0, [variant_offset()]),
         when(get('state').eq(1), [
             put('timer', get('timer') - 1),
             when(get('timer') < 1, [
                 put('state', 2), put('timer', 0), put('vx', 0), put('visible', 0),
-                put('vy', add(0, V.obj_standing.eq(V.obj_i) & (V.player_x < get('x')))), variant_offset(),
+                put('vy', add(0, left)), variant_offset(),
                 repeat(get('width') / 2, [
                     *spawn_piece(c, x=get('x'), y=get('y'), frame=at('frame'),
                                  flight=PieceFlight(lifetime=at('wait') + 1)),
@@ -260,13 +273,17 @@ def _machinery_motion(c, kinds=None):
                 *spawn_piece(c, x=get('x'), y=get('y'), frame=at('frame'), flight=PieceFlight(gravity=FRAGMENT_GRAVITY)),
                 put('vx', get('vx') + 1),
             ]),
+            p2_bridge,
             when(V.obj_standing.eq(V.obj_i), [
                 V.obj_ax.set(floor((V.player_x - get('x') + get('width')) / 16)),
                 when(V.obj_ax < 0, [V.obj_ax.set(0)]),
                 when(V.obj_ax > get('width') / 8 - 1, [V.obj_ax.set(get('width') / 8 - 1)]),
                 when(~(get('timer') < stander_release), BRIDGE_SHUT),
             ], else_=BRIDGE_SHUT),
-            when(~(get('vx') < get('width') / 2), _bridge_gone(V.obj_i)),
+            when(~(get('vx') < get('width') / 2), [
+                when(P2.obj_standing.eq(V.obj_i), [P2.obj_standing.set(0), P2.grounded.set(0)]) if chars else [],
+                *_bridge_gone(V.obj_i),
+            ]),
         ]),
     ])])
 
@@ -324,7 +341,11 @@ def _machinery_motion(c, kinds=None):
     slab = [
         when(_trigger().eq(1), [
             put('x', get('x') + 2 * get('flip')), V.s3k_shake_hold.set(1), put('timer', get('timer') + 1),
-            when(~(get('timer') < 64), [*_leave(V.obj_i), *end_shake]),
+            when(~(get('timer') < 64), [
+                *_leave(V.obj_i),
+                when(P2.obj_standing.eq(V.obj_i), [P2.obj_standing.set(0), P2.grounded.set(0)]) if chars else [],
+                *end_shake,
+            ]),
         ]),
     ]
     pillar = [
@@ -438,6 +459,15 @@ def _damage_kinds(c):
     return [and_(c['is']('projectile'), get('state').eq(2) & near(16, 20))]
 
 
+def _after_window(c):
+    if not characters_live(c['view']):
+        return []
+    row = P2.obj_standing
+    gone_wall = c['rowIs']('breakable-wall', index=row) & get('active', row).eq(0)
+    gone_bridge = c['rowIs']('bridge', index=row) & get('state', row).eq(3)
+    return [when((row > 0) & (gone_wall | gone_bridge), [P2.obj_standing.set(0), P2.grounded.set(0)])]
+
+
 # the marble garden object descriptor's gates & triggers family: declares mgz_triggers (dash & head triggers write it,
 # tunnelbot item 9, trigger platforms read it); walls, bridges & top-rider floors break into the mgz-piece pool via
 # kinds/platforms.py's spawn_piece. rows are frozen w/o children; effect states 2 & 6 are in objects.py's draw policy
@@ -459,6 +489,7 @@ gates = {
     'resetTail': _reset_tail,
     'homeResets': _home_resets,
     'machineryMotion': _machinery_motion,
+    'afterWindow': _after_window,
     'platformContactHead': _platform_contact_head,
     'enemyContact': _enemy_contact,
     'spawnEffectTail': _spawn_effect_tail,

@@ -419,8 +419,8 @@ AIZ2_DoShipLoop, run before the objects & sonic (SpecialEvents) while s3k_autosc
 Player_1 routine 6 on): the camera's native left moves speed px; once that reaches loopAt() (Events_bg+$02) sonic's
 frame (shift_frame) & the zone's row runs move period px back & s3k_repeat_offset holds period for the tick
 (Level_repeat_offset, 0 on any other tick, which the zone's own objects may read); the camera is its own bounds
-(min = max), and sonic stays in the native screen's $18..$A0 (sub_50318), a push at the left edge setting his ground
-speed to $400. while it runs the camera does not follow him (Scroll_lock: camera_scroll_tick), and his camera lead
+(min = max). Sonic and a following or carrying Tails stay in the native screen's $18..$A0 (sub_50318).
+A push at the left edge sets that player's ground speed to $400. While it runs the camera does not follow him (Scroll_lock: camera_scroll_tick), and his camera lead
 tracks the scrolled camera, so the follow eases on from where it is once the zone ends the scroll.
 
 - the scroll moves the native camera, which starts where the source's Camera_X_pos stood when Scroll_lock was set;
@@ -787,8 +787,9 @@ the sidekick tick's `head`, `pad`, `after_pass` & `hold_tick` (see [assist](#ass
   slot instead (zones/angel-island/objects/native_oneup.py): each 1-up pose's dry base & full-screen wet image by its
   component, & each cut's wet patch by its place in the patch list, since one sonic patch image serves cuts whose
   twins differ; the twins (their own canonical shapes & offsets) follow the last objects page's images.
-- Angel island's rising icon (the `monitor-content` poses) has twins too, but no runtime row draws that kind yet, so
-  its swap never runs (its twin costumes ride the page unused); the generic zones' broken monitor shows no icon.
+- A break grants the item immediately. The icon rises for 32 ticks and holds for 30. Angel Island draws the
+  native `monitor-content` poses and their 1-up twins. Other zones draw the screen from the intact monitor art
+  in the high object pass. Each icon has its own height and age (`engine/objects/monitor.py`).
 - Every other line 0 object (the other monitors, the starpost) keeps sonic's colours in a knuckles run, which s3k
   draws in Pal_Knuckles; only the 1-up frame takes his.
 
@@ -808,15 +809,16 @@ the sidekick tick's `head`, `pad`, `after_pass` & `hold_tick` (see [assist](#ass
 
 `s3k_sidekick_tick` runs `engine/player/sidekick_ai.py tick(c)` (player 1's history, the cpu pad `s3k_cpu_held_*` & the
 jump press as `s3k_p2_z_prev`, `s3k_cpu_routine` & the fly-in's own moves; see sidekick_ai), then while
-`s3k_sidekick` is 1 the player 2 pass: `s3k_p2_enter`, `s3k_contact_stamp` 0.5, a carrier let go, the cpu pad
+`s3k_sidekick` is 1 the player 2 pass: `s3k_p2_enter`, `s3k_contact_stamp` 0.5, the zone's ride or the cpu pad
 sampled (`physics_sample_input`), the standing carry (`engine/objects/rows.py standing_carry`, w/o sonic's
 `obj_platform_ticks`), `physics_tick`, his own wrap (`s3k_p2_wrap_tick`, a wrapping act), `object_contacts_p2` &
 `s3k_p2_leave`. His contacts close w/ sonic's (a carry lock 2, sonic's giant ring hold, the zone's held player), so
 nothing he touches moves the shared count mid-hold; sonic's death does not stop him. Mode 2 (fly-in) skips the
 pass, and mode 5 (parked, AIZ's opening) is hidden & idle: no pass, contacts or draw (the history still records). A
 mode-1 tick after any other (`s3k_sidekick_was`, cleared by the spawn & by `objects_reset`) first seeds his plane
-sides (`s3k_path_reset_p2`). No camera, look, homing target, air
-countdown or zone tail (`playTail`, `capture`) runs for him.
+sides (`s3k_path_reset_p2`). He has his own underwater countdown, warning numbers and bubble refills.
+Drowning costs no life. He sinks for two seconds before flying back in. No camera, look, homing target or zone
+tail (`playTail`, `capture`) runs for him.
 
 Per-player object state:
 - plane switchers: sonic's side stays in the path rows' `timer`; the sidekick's is `s3k_p2_path_side` (Obj_PathSwap's
@@ -838,7 +840,7 @@ branch (loc_102E0: the knockback & 120 invulnerable ticks, no ring loss or shiel
 the death record, the camera or the music. adaptation: no death fall first; the cpu's fly-in places him. His kill
 skips `s3k_kill_clear`'s `s3k_machinery_reset` (the call sits behind `s3k_p2_pass` 0 and stays reached, so the record
 still holds every scalar it writes): a zone's reset may write rows both players share, as hydrocity's fans & water
-walls, and a carrier never holds him. `physics_jump` sends `sfx_char_jump` from his pass, not `sfx_jump`: that cue
+walls. The zone releases his own rides when he leaves the pass. `physics_jump` sends `sfx_char_jump` from his pass, not `sfx_jump`: that cue
 also counts sonic's jump line (engine/presentation/audio.py), and his own plays the zone's jump sound alone. The results' lock (`s3k_transition_lock` 1) keeps player
 1's facing in `physics_sample_input`, not his: the cpu still walks up beside sonic.
 
@@ -855,21 +857,20 @@ a tails farther away meets no object (the cpu's catch-up keeps him close; its of
 
 Either rider launches from Angel Island's twisted ramp and starts its ordinary log bridge collapse.
 
-Deferred: boss hits where a boss's own contacts are sonic's alone, carriers & machinery a zone leaves out of its
-`machineryContactP2` (one that takes him is let go at once), zone buttons that read sonic's stamp, drowning (no air
-countdown: he breathes forever), his own priority layer outside launch base (`renderOrder`'s `sidekickOwnPriority`), wet
-palette twins in a zone w/o `wetCharacters`, the 1-up & checkpoint for him, and the autoscroll's screen clamp (AIZ2's
-ship holds sonic in the view, not tails).
+The partner uses the zone's carrier contacts and movement. His delayed pad still reaches him while riding.
+The ship clamps both active players. Zone buttons that read only Sonic's stamp, solo pickups such as the 1-up
+and checkpoint, and priority or wet palette support in zones without those options stay separate.
 
 ## object_contacts_p2
 
 `engine/objects/runtime.py _object_contacts_p2`. The sidekick's contact pass walks obj_nearby (the rows within 800 x 560 of
 sonic) & tests a box around tails first (`_sidekick_box`: the widest row's half width, 80 at least, + 48 by the
-tallest's top, 80 at least, + 48, past every touch box the zones test), then dispatches the kinds sonic's pass does w/ what takes Player_1 alone left out: rings (into the
+tallest top or contact height, 80 at least, + 48), then dispatches the kinds sonic's pass does w/ what takes Player_1 alone left out: rings (into the
 shared count, w/o sonic's boost), the spill, the zone's enemy contact (badniks die & bounce him through
 `s3k_object_defeat`), springs, spikes & hurt blocks (his stamps), shots, hurt boxes & the zone's touch hazards. Left out:
 monitors (Touch_Monitor), the star post, the giant ring, the zone's contacts head, drop & lead-only machinery contacts and its
-after-contacts (bosses). No kind gates: the box leaves few rows, and a gate would add `obj_gate_` lists a sonic-alone trace
+lead-only scripts. The zone's `afterContactsP2` runs once after the walk so detached boss hazards can touch
+Tails even when the body is far away. No kind gates: the box leaves few rows, and a gate would add `obj_gate_` lists a sonic-alone trace
 never holds. A kill ends the walk (`s3k_sidekick` leaves 1); sonic's own kill tick (same_life) does not, since it
 gates sonic's walk only. A layout ring sonic took this tick (its sparkle, active 2) is spent for him.
 

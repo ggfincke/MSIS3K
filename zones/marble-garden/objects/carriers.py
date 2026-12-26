@@ -2,10 +2,12 @@
 # the carriers family: pulleys, spinning tops & their launchers, twisting loops; machinery.py holds their ride
 
 from engine.core.blocks import V, broadcast, call, floor, held, lt, mul, repeat, when
+from engine.player.assist import CARRY
+from engine.player.characters import P2, characters_live
 from engine.objects.rows import abs_, all_, get, item, put
 from engine.objects.runtime import hold_pose
 from engine.player.physics import reset_air_moves
-from zones.marble_garden.objects.machinery import top_put
+from zones.marble_garden.objects.machinery import P2_TWIST_SCALARS, top_put
 
 
 # a top's slot (1-based over both acts, in row order) indexes the per-top lists machinery.py declares; range holds it
@@ -69,17 +71,30 @@ def _home_resets(c):
     ]
 
 
+# clear cpu tails's pulley & twisting-loop state outside the player-2 swap
+def _reset_partner(c):
+    if not characters_live(c['view']):
+        return []
+    return [
+        when((P2.mgz_pulley > 0) | (P2.mgz_twist > 0), [
+            when(P2.mgz_twist > 0, [P2.s3k_player_priority.set(0)]),
+            P2.mgz_pulley.set(0), P2.mgz_twist.set(0), P2.obj_controlled.set(0),
+            P2.obj_player_pose.set(''), P2.obj_player_pose_object.set(0), P2.obj_player_pose_ticks.set(0),
+        ]),
+        *(V[id].set(0) for id in P2_TWIST_SCALARS),
+    ]
+
+
 # s3 reloads every object on a death: each top (& the launcher holding one) goes home, so a lost top is back
 def _respawn_tail(c):
     top_rows = c['z']['topRows']
-    if not top_rows:
-        return []
-    return [
+    tops = [
         V.mgz_carry_a.set(1), repeat(len(top_rows), [
             V.obj_i.set(item('mgz_top_row', V.mgz_carry_a)), V.mgz_carry_row.set(get('parent')), call('s3k_object_home'),
             when(V.mgz_carry_row > 0, [V.obj_i.set(V.mgz_carry_row), call('s3k_object_home')]), V.mgz_carry_a.change(1),
         ]),
-    ]
+    ] if top_rows else []
+    return [*tops, *_reset_partner(c)]
 
 
 # one rope segment (or, for k 7, the handle) of the pulley at obj_i
@@ -113,9 +128,12 @@ def _machinery_motion(c, kinds=None):
         when(get('timer') < _rest_of(get('subtype')), [put('timer', get('timer') + 2)]),
         when(get('timer') > _rest_of(get('subtype')), [put('timer', get('timer') - 2)]),
     ]
+    ridden_by = V.mgz_pulley.eq(V.obj_i + 8)
+    if characters_live(c['view']):
+        ridden_by = ridden_by | (V.s3k_sidekick.eq(1) & P2.mgz_pulley.eq(V.obj_i + 8))
     return [c['onKind']('pulley', [
         V.obj_ax.set(get('timer')),
-        when(V.mgz_pulley.eq(V.obj_i + 8), ridden, else_=free),
+        when(ridden_by, ridden, else_=free),
         when(~get('timer').eq(V.obj_ax), [put('frame', 4 * get('frame').eq(0))], else_=[put('frame', 0)]),
         # obj_ay is the whole segment count, obj_ax the remainder that shifts them all
         V.obj_ay.set(floor((get('timer') + 24) / 48)), V.obj_ax.set((get('timer') + 24) % 48),
@@ -171,6 +189,8 @@ def _top_mount(c):
                     V.mgz_top_lean.set(V.ground_speed), V.mgz_top_skid.set(0), V.mgz_top_face.set(V.facing),
                     V.obj_controlled.set(1), V.mgz_top_sub.set(V.player_x % 1), V.player_x.set(get('x')),
                     V.obj_standing.set(0), V.grounded.set(0), V.edge_z.set(0), V.z_prev.set(held('jump')),
+                    when(P2.obj_standing.eq(V.obj_i), [P2.obj_standing.set(0), P2.grounded.set(0)])
+                    if characters_live(c['view']) else [],
                 ]),
             ], else_=[put('state', 0)]),
         ]),
@@ -199,25 +219,79 @@ def _machinery_contact(c):
     return [_pulley_grab(c), _top_mount(c), _loop_take(c)]
 
 
+# cpu tails contact for marble garden's pulleys & twisting loops (spinning tops stay p1-only, matching s3k)
+def _machinery_contact_p2(c):
+    can_pulley = all_(
+        V.s3k_sidekick.eq(1), V.mgz_pulley.eq(0), V.obj_controlled.eq(0), ~(V.stage_ticks < get('vy')),
+        ~V.hurt_active, V.s3k_ring_hold.eq(0), ~V.grounded | (V.vx * get('flip') < 0),
+    )
+
+    def raised():
+        return V.obj_ay - (19 - V.collision_radius)
+
+    in_window = all_(~(V.obj_ax < -12), V.obj_ax < 12, ~(raised() < -12), raised() < 12)
+    pulley = c['onKind']('pulley', [when(can_pulley, [
+        V.obj_ax.set(V.player_x - (get('x') - get('flip') * (38 + get('timer') / 2))),
+        V.obj_ay.set(c['wdy'](get('y') - 46 - get('timer') - V.player_y)),
+        when(in_window, [
+            *reset_air_moves(), call('s3k_char_clear'),
+            V.mgz_pulley.set(V.obj_i + 8),
+            when(~V.s3k_p1_mgz_pulley.eq(V.obj_i + 8), [put('state', 16)]),
+            V.obj_controlled.set(1), V.player_x.set(V.player_x - V.obj_ax), V.player_y.set(V.player_y + V.obj_ay),
+            V.vx.set(0), V.vy.set(0), V.ground_speed.set(0), V.grounded.set(0), V.rolling.set(0),
+            V.obj_standing.set(0), V.facing.set(get('flip')), V.player_pose.set('fall'),
+            V.edge_z.set(0), V.z_prev.set(held('jump')), broadcast('sfx_pulley_grab'),
+            call('s3k_player_pose_update'),
+        ]),
+    ])])
+    on_wall = all_(
+        V.s3k_sidekick.eq(1), V.mgz_twist.eq(0), V.obj_controlled.eq(0), V.grounded, abs_(V.surface_angle).eq(90),
+        V.vy < 0, ~V.hurt_active, abs_(V.obj_player_dx) < V.collision_radius + 36, ~(V.obj_player_dy < 0),
+        V.obj_player_dy < 32,
+    )
+    loop = c['onKind']('twisting-loop', [when(on_wall, [
+        call('s3k_char_clear'), V.mgz_twist.set(V.obj_i), V.mgz_p2_twist_offset.set(V.obj_player_dy),
+        V.mgz_p2_twist_phase.set(128 * (V.player_x < get('x'))), V.mgz_p2_twist_speed.set(abs_(V.ground_speed)),
+        V.mgz_p2_twist_jump.set(0), V.obj_controlled.set(1), V.obj_standing.set(0),
+        V.edge_z.set(0), V.z_prev.set(held('jump')), V.player_pose.set('run'), call('s3k_player_pose_update'),
+    ])])
+    return [pulley, loop]
+
+
+def _after_window(c):
+    top_tick = call('mgz_top_tick')
+    if not characters_live(c['view']):
+        return top_tick
+    return [top_tick, when(~(V.s3k_sidekick.eq(1) | V.s3k_sidekick.eq(CARRY)), _reset_partner(c))]
+
+
 # the pulley & loop hold sonic in their own poses (a top rider runs in his own, machinery.py rider_look);
 # presentation.py draws each role the zone polish catalog holds. the twirl's cell follows theta as byte_331B8 does
 # ((-(theta - $40)) & $FF over the turn), set through its pose clock
 def _poses(c):
-    theta = floor(get('timer', V.mgz_twist) * 0x155 / 256) + get('state', V.mgz_twist)
-    turn = (64 - theta % 256) % 256
-    cell = floor(turn * TWIRL_CELLS / 256)
+    chars = characters_live(c['view'])
+
+    def twirl_pose(offset, phase, jump):
+        theta = floor(offset * 0x155 / 256) + phase
+        turn = (64 - theta % 256) % 256
+        cell = floor(turn * TWIRL_CELLS / 256)
+        return when(jump.eq(0), [
+            *hold_pose('twirl', V.mgz_twist, V.facing, V.player_x, V.player_y),
+            V.obj_previous_pose.set('twirl'), V.obj_previous_pose_object.set(V.mgz_twist),
+            V.obj_player_pose_ticks.set(cell * TWIRL_TICKS - 1),
+        ])
+
     # pulley frame 6 places the ring centre at (12, 40) in the image, relative to its (18, 24) pivot
     handle = V.mgz_pulley
     face = get('flip', handle)
     grip_x = get('x', handle) - 6 * face
     grip_y = V.player_y + c['wdy'](get('y', handle) - 16 - V.player_y)
+    p1_twirl = twirl_pose(get('timer', V.mgz_twist), get('state', V.mgz_twist), get('vx', V.mgz_twist))
+    twirl = when(V.s3k_p2_pass, [twirl_pose(V.mgz_p2_twist_offset, V.mgz_p2_twist_phase, V.mgz_p2_twist_jump)],
+                 else_=[p1_twirl]) if chars else p1_twirl
     return [
         when(handle > 0, hold_pose('hang', handle, face, grip_x, grip_y)),
-        when(V.mgz_twist > 0, [when(get('vx', V.mgz_twist).eq(0), [
-            *hold_pose('twirl', V.mgz_twist, V.facing, V.player_x, V.player_y),
-            V.obj_previous_pose.set('twirl'), V.obj_previous_pose_object.set(V.mgz_twist),
-            V.obj_player_pose_ticks.set(cell * TWIRL_TICKS - 1),
-        ])]),
+        when(V.mgz_twist > 0, [twirl]),
     ]
 
 
@@ -237,10 +311,12 @@ carriers = {
     'childRows': _child_rows,
     'retained': _retained,
     'homeResets': _home_resets,
+    'resetTail': _reset_partner,
     'respawnTail': _respawn_tail,
     'machineryMotion': _machinery_motion,
     # the tops move once a tick by row number, before the standing carry reads their deltas
-    'afterWindow': lambda c: call('mgz_top_tick'),
+    'afterWindow': _after_window,
     'machineryContact': _machinery_contact,
+    'machineryContactP2': _machinery_contact_p2,
     'poses': _poses,
 }

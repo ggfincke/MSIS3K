@@ -3,7 +3,8 @@
 
 from engine.core.tables import read_table
 from engine.core.blocks import L, V, add, broadcast, call, floor, list_, when
-from engine.player.characters import MODE, characters_live
+from engine.player.assist import CARRY
+from engine.player.characters import MODE, P2, characters_live
 from engine.objects.kinds import in_source_range, source_range_offset, twist_index, zone_kinds
 from engine.objects.rows import abs_, all_, any_, get, put
 from engine.objects.runtime import hold_pose
@@ -80,6 +81,8 @@ def _init_row(row, o, act=None, **_):
         zone_kinds['door']['init'](row, o)
     if kind in ('spiral-tube', 'giant-wheel', 'barber-pole', 'wire-cage'):
         row.update(width=0x60, top=0x60)
+    if kind == 'wire-cage':
+        row['contactHeight'] = o['subtype'] * 8
 
 
 # frozen: the cannon's two light rows (its base's palB & palC colours, intake_carriers.py), drawn over it
@@ -117,14 +120,44 @@ def _home_resets(c):
     ]
 
 
+def _free_p2():
+    return all_(V.obj_controlled.eq(0), ~_carried(), ~V.hurt_active)
+
+
+# clear cpu tails's carrier state outside the player-2 swap on reset, respawn or exit from mode 1
+def _reset_partner(c):
+    if not characters_live(c['view']):
+        return []
+    return [
+        when(all_(P2.cnz_cannon > 0, ~V.cnz_cannon.eq(P2.cnz_cannon), get('state', P2.cnz_cannon).eq(1)), [
+            put('state', 3, P2.cnz_cannon),
+        ]) if c['live']('cannon') else [],
+        when((P2.cnz_cage > 0) | (P2.cnz_pole > 0), [P2.s3k_player_priority.set(0)]),
+        P2.s3k_player_hold.set(0), P2.obj_controlled.set(0),
+        *(P2[id].set(0) for id in CARRIER_SCALARS),
+        P2.cnz_vacuum.set(0), P2.cnz_vacuum_timer.set(0),
+        P2.cnz_fan.set(0), P2.cnz_fan_family.set(0), P2.cnz_fan_family_previous.set(0),
+        P2.obj_player_pose.set(''), P2.obj_player_pose_object.set(0), P2.obj_player_pose_ticks.set(0),
+    ]
+
+
+def _partner_left(c):
+    if not characters_live(c['view']):
+        return []
+    return [when(~(V.s3k_sidekick.eq(1) | V.s3k_sidekick.eq(CARRY)), _reset_partner(c))]
+
+
 # a death reloads the level, so a cannon that is not at rest w/ its angle 0 comes back so: a respawn while one held
 # sonic (state 1, written each held tick) would else leave it sweeping, not solid & never entered again
 # detail: NOTES.md#carriers
 def _respawn_tail(c):
     cannons = [n for n, row in enumerate(c['rows'], 1) if row['kind'] == 'cannon']
-    return [when((get('state', n) > 0) | ~get('range', n).eq(0), [
-        put('state', 0, n), put('frame', 4, n), put('timer', 0, n), put('range', 0, n),
-    ]) for n in cannons]
+    return [
+        *[when((get('state', n) > 0) | ~get('range', n).eq(0), [
+            put('state', 0, n), put('frame', 4, n), put('timer', 0, n), put('range', 0, n),
+        ]) for n in cannons],
+        *_reset_partner(c),
+    ]
 
 
 # ---- motion ----
@@ -134,13 +167,20 @@ def _respawn_tail(c):
 # mirrored below home w/ up), stopping at home under $80. timer = offset below home, vy = y_vel (source px, y down)
 # * adaptation (s3air): at home a rider's held down (or up) nudges it $20 a tick in place of the slow stop, so a held
 # pump starts a barrel at rest, where the rom does nothing until it moves
-def _barrel():
+def _barrel(chars):
     riding = V.cnz_cylinder.eq(V.obj_i) | V.obj_standing.eq(V.obj_i)
     cap = L.cnz_cylinder_cap[floor(get('subtype') / 16) % 8 + 1]
     off = floor(get('timer'))
     down, up = V.cnz_cylinder.eq(V.obj_i) & V.s3k_held_down, V.cnz_cylinder.eq(V.obj_i) & V.s3k_held_up
+    weight = add(0, riding)
+    if chars:
+        seated = V.s3k_sidekick.eq(1) & P2.cnz_cylinder.eq(V.obj_i)
+        standing = V.s3k_sidekick.eq(1) & P2.obj_standing.eq(V.obj_i)
+        weight = weight + 2 * (seated | standing)
+        down = down | (seated & V.s3k_cpu_held_down)
+        up = up | (seated & V.s3k_cpu_held_up)
     return [
-        V.cnz_carry_w.set(add(0, riding)),
+        V.cnz_carry_w.set(weight),
         when(~V.cnz_carry_w.eq(get('state')), [
             when(V.cnz_carry_w > get('state'), [
                 when(all_(abs_(get('vy')) < 2, ~(off < -0x40), off < 0x40), [
@@ -212,7 +252,7 @@ def _sweeps():
 def _cylinder_motion(c):
     capture = all_(V.obj_standing.eq(V.obj_i), V.grounded, V.cnz_cylinder.eq(0), _free())
     return c['onKind']('cylinder', [
-        when((get('subtype') % 16).eq(0), _barrel(), else_=_sweeps()),
+        when((get('subtype') % 16).eq(0), _barrel(characters_live(c['view'])), else_=_sweeps()),
         when(capture, [
             V.cnz_cylinder.set(V.obj_i), V.cnz_cyl_fresh.set(1),
             V.cnz_cyl_angle.set(128 * (V.player_x < get('x'))), V.cnz_cyl_offset.set(floor(abs_(V.player_x - get('x'))) % 256),
@@ -416,6 +456,94 @@ def _machinery_contact(c):
     ]
 
 
+# cpu tails contact for carnival night's cylinders, cannons, spiral tubes, wire cages, barber poles & giant wheels
+def _machinery_contact_p2(c):
+    live = c['live']
+    pose_sync = call('s3k_player_pose_update')
+    cylinder = c['onKind']('cylinder', [when(all_(
+        V.s3k_sidekick.eq(1), V.obj_standing.eq(V.obj_i), V.grounded, V.cnz_cylinder.eq(0), _free_p2(),
+    ), [
+        call('s3k_char_clear'), V.cnz_cylinder.set(V.obj_i), V.cnz_cyl_fresh.set(1),
+        V.cnz_cyl_angle.set(128 * (V.player_x < get('x'))),
+        V.cnz_cyl_offset.set(floor(abs_(V.player_x - get('x'))) % 256),
+        V.vx.set(0), V.vy.set(0), V.ground_speed.set(0), V.rolling.set(0), *_free_z(), pose_sync,
+    ])]) if live('cylinder') else []
+    cannon = c['onKind']('cannon', [when(all_(
+        V.s3k_sidekick.eq(1), V.obj_standing.eq(V.obj_i), V.cnz_cannon.eq(0), _free_p2(),
+    ), [
+        call('s3k_char_clear'), V.cnz_cannon.set(V.obj_i), V.cnz_cannon_phase.set(1), V.player_x.set(get('x')),
+        V.vx.set(0), V.vy.set(0), V.ground_speed.set(0), V.grounded.set(0), V.obj_standing.set(0), V.rolling.set(1),
+        V.player_pose.set('jump'), *_free_z(),
+    ])]) if live('cannon') else []
+    tdx = V.player_x - get('x') + 0x40
+    tdy = source_y() + get('y') + 0x10
+    tube = c['onKind']('spiral-tube', [when(all_(
+        V.cnz_tube.eq(0), _free_p2(), ~(tdx < 0), tdx < 0x80, ~(tdy < 0), tdy < 0x20,
+    ), [
+        call('s3k_char_clear'), V.cnz_tube.set(V.obj_i), V.cnz_tube_phase.set(1),
+        V.cnz_tube_angle.set(128 * (tdx < 0x40)),
+        V.player_x.set(get('x') + 0x30 - 0x60 * (tdx < 0x40)), V.player_y.set(port_y(0 - get('y'))),
+        V.vx.set(0), V.vy.set(0), V.ground_speed.set(8), V.grounded.set(0), V.obj_standing.set(0), V.rolling.set(1),
+        V.player_pose.set('jump'), *_free_z(), broadcast('sfx_roll'),
+    ])]) if live('spiral-tube') else []
+    reach = 19 + 0x44
+    cdx = V.player_x - get('x') + reach
+    rel = source_y() + get('y') + get('subtype') * 8
+    cage = c['onKind']('wire-cage', [when(all_(
+        V.s3k_sidekick.eq(1), V.cnz_cage.eq(0), ~(V.stage_ticks < get('vy')), _free_p2(),
+        ~(cdx < 0), cdx < 2 * reach, ~(rel < 0), rel < get('subtype') * 16,
+    ), [
+        call('s3k_char_clear'), when(rel < 0x10, [V.player_y.change(rel - 0x10)]),
+        V.cnz_cage.set(V.obj_i), V.cnz_cage_slow.set(add(0, ~V.grounded)),
+        V.cnz_cage_angle.set(128 * (V.player_x < get('x'))),
+        when(~V.grounded, [V.ground_speed.set(0)]),
+        V.vx.set(0), V.vy.set(0), V.grounded.set(1), V.rolling.set(0), V.obj_standing.set(0), V.facing.set(1),
+        *_free_z(), pose_sync,
+    ])]) if live('wire-cage') else []
+    xr = 9 - 2 * V.rolling
+    yr = 19 - 5 * V.rolling
+    feet = floor(source_y()) + yr + get('y')
+    right_d = floor(V.player_x) - xr - get('x') + 0x40
+    left_d = floor(V.player_x) + xr - get('x') + 0x60
+    right_on = all_(~(right_d < 0), right_d < 0xA0, ~(feet - (right_d - 0x61) < 0), feet - (right_d - 0x61) < 0x10)
+    left_on = all_(~(left_d < 0), left_d < 0xA0, ~(feet + (left_d - 0x3E) < 0), feet + (left_d - 0x3E) < 0x10)
+    chained = all_(V.cnz_pole > 0, ~V.cnz_pole.eq(V.obj_i), get('subtype', V.cnz_pole).eq(get('subtype')), ~V.hurt_active)
+    inner = any_(V.cnz_pole.eq(0), all_(~(right_d - 0x10 < 0), right_d - 0x10 < 0x80))
+    inner_left = any_(V.cnz_pole.eq(0), all_(~(left_d - 0x10 < 0), left_d - 0x10 < 0x80))
+    mid = any_(all_(V.cnz_pole.eq(0), ~(V.cnz_pole_pos - 0x18 < 0), V.cnz_pole_pos - 0x18 < 0x70),
+               all_(V.cnz_pole > 0, ~(V.cnz_pole_pos - 0x20 < 0), V.cnz_pole_pos - 0x20 < 0x60))
+    board = [
+        call('s3k_char_clear'), V.cnz_pole_mid.set(add(0, mid)), V.cnz_pole.set(V.obj_i), V.cnz_pole_turn.set(0),
+        when(~V.grounded, [V.ground_speed.set(V.vx), V.vy.set(0)]),
+        V.grounded.set(1), V.obj_standing.set(0), V.rolling.set(0), pose_sync,
+    ]
+    can_pole = all_(any_(all_(V.cnz_pole.eq(0), _free_p2()), chained), V.grounded | ~(V.vy > 0))
+    pole = c['onKind']('barber-pole', [when(can_pole, [
+        when(get('subtype').eq(0), [when(all_(right_on, inner), [
+            V.cnz_pole_pos.set(V.player_x - get('x') + 0x40), *board,
+        ])], else_=[when(all_(left_on, inner_left), [
+            V.cnz_pole_pos.set(V.player_x - get('x') + 0x60), *board,
+        ])]),
+    ])]) if live('barber-pole') else []
+    inside = all_(~(V.player_x < get('x') - 0x60), V.player_x < get('x') + 0x60,
+                  V.player_y > get('y') - 0x60, ~(V.player_y > get('y') + 0x60))
+    clamp_wheel = when(get('flip').eq(-1), [
+        when(V.ground_speed > -4, [V.ground_speed.set(-4)], else_=[when(V.ground_speed < -15, [V.ground_speed.set(-15)])]),
+    ], else_=[
+        when(V.ground_speed < 4, [V.ground_speed.set(4)], else_=[when(V.ground_speed > 15, [V.ground_speed.set(15)])]),
+    ])
+    # p2 keeps his own giant-wheel latch in vy so p1's state column never collides
+    wheel = c['onKind']('giant-wheel', [
+        when(inside, [
+            when(V.grounded, [
+                when(get('vy').eq(0), [put('vy', 1), V.s3k_push_side.set(0), V[STICK_FLAG].set(1)]),
+                clamp_wheel,
+            ], else_=[put('vy', 0), V[STICK_FLAG].set(0)]),
+        ], else_=[when(get('vy').eq(1), [V[STICK_FLAG].set(0), put('vy', 0)])]),
+    ]) if live('giant-wheel') else []
+    return [cylinder, cannon, tube, cage, pole, wheel]
+
+
 # ---- the rides (machinery.py's s3k_controlled_tick runs one; each starts w/ obj_i on its row) ----
 
 def _land_free():
@@ -427,11 +555,13 @@ def _land_free():
 # ground speed 0, playing sfx_jump (s3air, as hcz's column does). the capture tick only takes him (loc_324E2)
 # * ground_vel $800 while the cylinder moves at $480 or more has no effect on a rider whose frames the twist owns, & a
 # jump clears it, so it is left out
-def cylinder_ride():
+def cylinder_ride(*, chars=False):
+    jump_sfx = when(V.s3k_p2_pass, [broadcast('sfx_char_jump')], else_=[broadcast('sfx_jump')]) \
+        if chars else broadcast('sfx_jump')
     leave = [
         V.cnz_cylinder.set(0), V.vx.set(0), V.ground_speed.set(0), V.vy.set(6.5 - get('vy')), V.grounded.set(0),
         V.rolling.set(1), V.s3k_jumping.set(1), V.jump_cut_possible.set(1), V.air_action_used.set(0),
-        V.air_boost_used.set(0), V.player_pose.set('jump'), *_free_z(), broadcast('sfx_jump'),
+        V.air_boost_used.set(0), V.player_pose.set('jump'), *_free_z(), jump_sfx,
     ]
     carry = zone_kinds['twist-carry']['carry'](x=get('x'), angle=V.cnz_cyl_angle, offset=V.cnz_cyl_offset,
                                                y=get('y') + get('top') + V.collision_radius,
@@ -447,13 +577,21 @@ def cylinder_ride():
 # $30 = $200 restarting it); a fresh a/b/c fires him 16 px a tick along (sub2_mapframe << 4) + $80 from 24 px above the
 # centre, curled & airborne, the barrel to state 2 w/ $36 $F & his state 3 for 8 ticks behind it
 # * the fire press is spent (s3air), so it never also starts a homing attack
-def cannon_ride():
+def cannon_ride(*, chars=False):
     angle = (get('frame') * 16 + 0x80) % 256
+    launch_barrel = when(~get('state').eq(2), [put('state', 2), put('timer', 0xF)]) if chars else [
+        put('state', 2), put('timer', 0xF),
+    ]
     fire = [
         V.vx.set(cos_b(angle) / 16), V.vy.set(0 - sin_b(angle) / 16), V.ground_speed.set(V.vx),
         V.player_x.set(get('x')), V.player_y.set(port_y(0 - get('y') - 0x18)), V.grounded.set(0), V.rolling.set(1),
         V.s3k_jumping.set(0), V.player_pose.set('jump'),
-        put('state', 2), put('timer', 0xF), V.cnz_cannon_phase.set(3), V.cnz_cannon_wait.set(8), *_free_z(),
+        *(launch_barrel if isinstance(launch_barrel, list) else [launch_barrel]),
+        V.cnz_cannon_phase.set(3), V.cnz_cannon_wait.set(8), *_free_z(),
+    ]
+    # only a centered leader starts the sweep. a waiting partner leaves the platform solid until then
+    sweep = [
+        put('state', 1), when(V.edge_z | V.cnz_cannon_force.eq(2), [V.cnz_cannon_force.set(0), *fire]),
     ]
     return [
         V.obj_i.set(V.cnz_cannon), V.rolling.set(1), V.player_pose.set('jump'), V.vx.set(0),
@@ -465,9 +603,7 @@ def cannon_ride():
             # anim $1C is a blank frame: the hold hides him & his effects until s3k_machinery_controlled clears it
             V.s3k_player_hold.set(1),
             # the act 2 outro's forced a/b/c (loc_6E7E4, end_boss.py) fires as a press does, a tick after it is made
-            when(get('state').eq(2), fire, else_=[
-                put('state', 1), when(V.edge_z | V.cnz_cannon_force.eq(2), [V.cnz_cannon_force.set(0), *fire]),
-            ]),
+            when(get('state').eq(2), fire, else_=[when(~V.s3k_p2_pass, sweep)] if chars else sweep),
         ]),
     ]
 
@@ -527,12 +663,14 @@ def tube_ride():
 # detail: zones/carnival-night/docs/NOTES.md#cage_ride
 # * adaptation: the running rider's ground moves use a level surface; the source's wall angle (+-$40) & its terrain
 # sensors are left out, the cage owning his place
-def cage_ride():
+def cage_ride(*, chars=False):
     span = get('subtype') * 8
     rel = source_y() + get('y') + span
     climb = 1 - 2 * get('flip').eq(-1)
     side = 2 * add(0, ~(V.player_x < get('x'))) - 1
-    release = [V.cnz_cage.set(0), V.cnz_cage_slow.set(0), V.rolling.set(0), put('timer', 0x10), V.s3k_player_priority.set(0),
+    wait = when(V.s3k_p2_pass, [put('vy', V.stage_ticks + 0x10)], else_=[put('timer', 0x10)]) \
+        if chars else put('timer', 0x10)
+    release = [V.cnz_cage.set(0), V.cnz_cage_slow.set(0), V.rolling.set(0), wait, V.s3k_player_priority.set(0),
                *_land_free()]
     fly = [V.vx.set(8 * side), V.vy.set(2), V.grounded.set(0), V.s3k_jumping.set(0), V.facing.set(side), *release]
     turn = [
@@ -662,10 +800,13 @@ carriers = {
     'childRows': _child_rows,
     'declarationsAfterSprings': _declarations_after_springs,
     'homeResets': _home_resets,
+    'resetTail': _reset_partner,
     'respawnTail': _respawn_tail,
+    'afterWindow': _partner_left,
     'machineryMotion': _machinery_motion,
     'rowEach': _row_each,
     'machineryContact': _machinery_contact,
+    'machineryContactP2': _machinery_contact_p2,
     'spawnEffectTail': _spawn_effect_tail,
     'projectileTail': _projectile_tail,
     'poses': _poses,

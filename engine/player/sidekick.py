@@ -19,7 +19,7 @@ STATE = {
 
 
 # s3k_sidekick 1 (the cpu) or 4 (carrying sonic for the tails assist): the modes whose tails runs the player 2 pass
-def _passing():
+def passing():
     return V.s3k_sidekick.eq(1) | V.s3k_sidekick.eq(assist.CARRY)
 
 
@@ -35,7 +35,7 @@ def _pass(c):
         call('s3k_p2_enter'), V.s3k_contact_stamp.set(0.5),
         *c['sidekickMove'](c, movement),
         call('s3k_p2_wrap_tick') if c['wraps'] else [],
-        when(_passing() & _contacts_open(c), c['playerContacts'](c, [call('object_contacts_p2')], sidekick=True)),
+        when(passing() & _contacts_open(c), c['playerContacts'](c, [call('object_contacts_p2')], sidekick=True)),
         V.s3k_contact_stamp.set(0), call('s3k_p2_leave'),
     ]
 
@@ -44,7 +44,7 @@ def _pass(c):
 # s3k_p1_* during the swap) or the zone's held player, so nothing he touches moves the shared count mid-hold
 def _contacts_open(c):
     open_ = ~V.s3k_transition_lock.eq(2) & V.s3k_p1_s3k_ring_hold.eq(0)
-    return open_ & V.s3k_player_hold.eq(0) if c['playerHold'] else open_
+    return open_ & V.s3k_p1_s3k_player_hold.eq(0) & V.s3k_player_hold.eq(0) if c['playerHold'] else open_
 
 
 # s3k_sidekick_tick's body after the living or dead player while s3k_sidekick > 0: the assist's head, the cpu ai
@@ -56,7 +56,7 @@ def tick(c):
     return [
         assist.head(c),
         sidekick_ai.tick(c),
-        when(_passing(), [
+        when(passing(), [
             when(~was_passing, [call('s3k_path_reset_p2')]),
             _pass(c),
         ]),
@@ -91,6 +91,7 @@ def spawn(c):
         record.player_x.change(-0x20), record.previous_x.set(record.player_x),
         [record[id].set(0) for id in ('obj_shield', 'obj_invincibility_ticks', 'obj_standing', 'obj_controlled',
                                       'obj_tunnel', 's3k_ring_hold', 'invulnerable_ticks')],
+        record.s3k_player_hold.set(0) if c['playerHold'] else [],
         record.obj_player_pose.set(''),
         when(~(V.s3k_sidekick.eq(3) | V.s3k_sidekick.eq(5)), [V.s3k_sidekick.set(1)]),
         assist.reset(), V.s3k_sidekick_was.set(0), V.s3k_sidekick_spring_row.set(0), V.s3k_sidekick_spring_ticks.set(0),

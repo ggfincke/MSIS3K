@@ -4,7 +4,8 @@
 from engine.core.tables import read_table
 from engine.core.animate import cx
 from engine.core.blocks import L, V, add, broadcast, call, floor, held, list_, repeat, scalar, set_, when
-from engine.player.characters import CHAR, characters_live
+from engine.player.assist import CARRY
+from engine.player.characters import CHAR, P2, characters_live
 from engine.core.js_compat import js_string
 from engine.objects.kinds import oscillator, zone_kinds
 from engine.objects.rows import abs_, all_, any_, get, near, on_screen, put
@@ -82,9 +83,12 @@ def _step_along(a):
     ]
 
 
-# a row that goes inactive drops its stander, since the standing carry would keep applying its last dx & dy
-def _leave(row):
-    return [put('active', 0, row), when(V.obj_standing.eq(row), [V.obj_standing.set(0)])]
+# a row that goes inactive drops its stander (and the sidekick in objects_motion/contacts, outside physics_tick)
+def _leave(row, *, partner=None):
+    blocks = [put('active', 0, row), when(V.obj_standing.eq(row), [V.obj_standing.set(0)])]
+    if partner is not None:
+        blocks.append(when(partner.eq(row), [partner.set(0)]))
+    return blocks
 
 
 # a row that is done until the window reloads it moves out of every contact & draw test; home undoes it
@@ -121,9 +125,10 @@ def _smash(c):
 
 # BreakObjectToPieces: the cork floor's 12 pieces (frame 1) fly at once; the parent is piece 0 (cork-parent, its own
 # $80 priority) and is gone for good (Delete_Current_Sprite keeps the respawn bit, so active 0)
-def _cork_break(c, row):
+def _cork_break(c, row, *, sidekick=False):
     parent_step = PIECE_STATE['cork-parent'] - PIECE_STATE['cork-fragment']
     state = PIECE_STATE['cork-fragment'] + parent_step * V.aiz_ta_k.eq(1)
+    partner = (V.s3k_p1_obj_standing if sidekick else P2.obj_standing) if characters_live(c['view']) else None
     return [
         V.aiz_ta_k.set(1),
         repeat(12, [
@@ -132,7 +137,7 @@ def _cork_break(c, row):
                          flip=get('flip', row), step=True),
             V.aiz_ta_k.change(1),
         ]),
-        *_leave(row), broadcast('sfx_collapse'),
+        *_leave(row, partner=partner), broadcast('sfx_collapse'),
     ]
 
 
@@ -148,19 +153,20 @@ TREE_CAMERA_RESTORE = [V.s3k_cam_min_x.set(cx(0x1300)), V.s3k_cam_max_x.set(cx(0
 # the hollow tree's ride, run by s3k_controlled_tick while aiz_tree holds the tree's row (machinery.py). s3 keeps
 # Sonic_MdNormal running (object_control bits 6 & 1), so physics_tick's ground subset runs w/o movement substeps, then
 # loc_1F85C's tests & AIZTree_SetPlayerPos override his position & speed; aiz_tree_w is the 16.16 climb $30
-def tree_ride():
+def tree_ride(*, chars=False):
     def tree(name):
         return get(name, V.aiz_tree)
 
     # AIZTree_FallOff: airborne, unrolled, off the tree; x_vel & y_vel halve (it can run twice in one tick)
     fall_off = tree_fall_off()
     last_frame = len(TREE_FRAMES) - 1
+    restore_camera = [when(~V.s3k_p2_pass, TREE_CAMERA_RESTORE)] if chars else TREE_CAMERA_RESTORE
     # AIZTree_SetPlayerPos (only while the tree holds him, Status_OnObj): w climbs by the ground speed; x circles the
     # trunk at radius 112 over two turns per $400, y rises 256 px per $400, and the speeds are the step
     set_pos = when(V.aiz_tree > 0, [
         V.aiz_tree_w.change(V.ground_speed),
         when(V.aiz_tree_w < 0, fall_off, else_=[
-            when(~(floor(V.aiz_tree_w) < 0x400), TREE_CAMERA_RESTORE),
+            when(~(floor(V.aiz_tree_w) < 0x400), restore_camera),
             V.aiz_ta_b.set(floor(floor(V.aiz_tree_w) / 2)),
             V.aiz_ta_w0.set(V.player_x), V.player_x.set(tree('x') + floor(_sin_b(V.aiz_ta_b) * 0x7000 / 65536)),
             V.vx.set(V.player_x - V.aiz_ta_w0),
@@ -201,15 +207,15 @@ def tree_fall_off():
 
 # a vine handle's hold, run by s3k_controlled_tick while aiz_vine holds a handle row (machinery.py): sub_220C2's held
 # branch in order: forced release ($81), release off screen or hurt, a/b/c jump-off (the end spin's tangent launch, else
-# half the last step), else the hang or spin offset. state is the grab byte, timer the vine's $30, row - 1 the angle
-def vine_hold(*, view):
+# half the last step), else the hang or spin offset. state is p1's grab byte (vx p2's), timer the vine's $30, row - 1 the angle
+def vine_hold(*, view, chars=False):
     def handle(name):
         return get(name, V.aiz_ta_h)
 
     def link(name):
         return get(name, V.aiz_ta_h - 1)
 
-    release = vine_release()
+    release = vine_release(chars=chars)
     off_screen = ((abs_(V.player_x - V.camera_x) > view['halfWidth'] + 24)
                   | (abs_(V.player_y - V.camera_y) > view['height'] / 2 + 24))
     # the end spin's link angle, negated when sonic faces left
@@ -231,6 +237,7 @@ def vine_hold(*, view):
         V.ground_speed.set(V.vx), V.grounded.set(0), V.rolling.set(1), V.s3k_jumping.set(1), V.jump_cut_possible.set(1),
         V.player_pose.set('jump'), *release,
     ]
+    spin_frame = V.aiz_vine_spin_frame.set(L.aiz_ta_spin_frames[V.aiz_ta_b + 1])
     hang = [
         V.vx.set(0), V.vy.set(0),
         when(handle('timer').eq(0), [V.player_x.set(handle('x')), V.player_y.set(handle('y') - 0x14)], else_=[
@@ -238,23 +245,29 @@ def vine_hold(*, view):
             *spin_index,
             V.player_x.set(handle('x') + L.aiz_ta_spin_dx[V.aiz_ta_b + 1] * V.facing),
             V.player_y.set(handle('y') - L.aiz_ta_spin_dy[V.aiz_ta_b + 1]),
-            V.aiz_vine_spin_frame.set(L.aiz_ta_spin_frames[V.aiz_ta_b + 1]),
+            when(~V.s3k_p2_pass, [spin_frame]) if chars else spin_frame,
         ]),
     ]
+    pulley_broke = ((V.s3k_p2_pass & handle('vx').eq(129)) | (~V.s3k_p2_pass & handle('state').eq(129))) \
+        if chars else handle('state').eq(129)
+    died = (~V.s3k_p2_pass & ~V.deaths.eq(V.deaths_before)) if chars else ~V.deaths.eq(V.deaths_before)
     return [
         V.aiz_ta_h.set(V.aiz_vine),
-        when(handle('state').eq(129), [
+        when(pulley_broke, [
             # loc_2217E: the pulley broke away; he drops at (3, 2 down), not curled
             V.vx.set(3), V.vy.set(-2), V.ground_speed.set(3), V.grounded.set(0), *release,
-        ], else_=[when(any_(off_screen, V.hurt_active, ~V.deaths.eq(V.deaths_before)), release, else_=[
+        ], else_=[when(any_(off_screen, V.hurt_active, died), release, else_=[
             when(V.edge_z, jump_off, else_=hang),
         ])]),
     ]
 
 
-# loc_22190: the handle lets go (byte 0) w/ the 60-tick regrab cooldown
-def vine_release():
-    return [put('state', 0, V.aiz_vine), put('cooldown', 60, V.aiz_vine), V.aiz_vine.set(0), *_free_z()]
+# loc_22190: the handle lets go (state/cooldown for p1, vx/vy ready tick for p2) w/ the 60-tick regrab cooldown
+def vine_release(*, chars=False):
+    p1 = [put('state', 0, V.aiz_vine), put('cooldown', 60, V.aiz_vine)]
+    handle_clear = [when(V.s3k_p2_pass, [put('vx', 0, V.aiz_vine), put('vy', V.stage_ticks + 60, V.aiz_vine)],
+                         else_=p1)] if chars else p1
+    return [*handle_clear, V.aiz_vine.set(0), *_free_z()]
 
 
 # the vine handles of both vine kinds share sub_220C2
@@ -368,20 +381,49 @@ def _declarations_after_springs(c):
 TREE_RESETS = ['aiz_tree_fg4', 'aiz_tree_done', 'aiz_tree_driver', 'aiz_world_tree_event']
 
 
+# release cpu tails's vine or hollow-tree carrier state outside the player-2 swap
+def _reset_partner(c):
+    if not characters_live(c['view']):
+        return []
+    live = c['live']
+    vines = live('ride-vine-handle') or live('giant-vine-handle')
+    tree = live('hollow-tree')
+    clear_pose = [
+        P2.obj_controlled.set(0), P2.obj_player_pose.set(''),
+        P2.obj_player_pose_object.set(0), P2.obj_player_pose_ticks.set(0),
+    ]
+    return [
+        when(P2.aiz_vine > 0, [
+            put('vx', 0, P2.aiz_vine), P2.aiz_vine.set(0), *clear_pose,
+        ]) if vines else [],
+        when(P2.aiz_tree > 0, [
+            P2.aiz_tree.set(0), P2.aiz_tree_w.set(0), P2.aiz_tree_frame.set(0), *clear_pose,
+        ]) if tree else [],
+    ]
+
+
+def _partner_left(c):
+    if not characters_live(c['view']):
+        return []
+    return [when(~(V.s3k_sidekick.eq(1) | V.s3k_sidekick.eq(CARRY)), _reset_partner(c))]
+
+
 # a new run (objects_reset) reloads the layout: the tree's chunks unswap & the pool empties
 def _reset_tail(c):
     # * the one nested list stays nested: js returns [blocks or []] as is
-    return [[set_(id, 0) for id in TREE_RESETS] if c['live']('hollow-tree') else []]
+    return [[set_(id, 0) for id in TREE_RESETS] if c['live']('hollow-tree') else [], *_reset_partner(c)]
 
 
 # ? s3's death reloads the level, so the tree's chunk swap undoes; the port's respawn keeps rows, and this follows
 # the source for the reveal only
 def _respawn_tail(c):
-    return [set_(id, 0) for id in TREE_RESETS] if c['live']('hollow-tree') else []
+    return [[set_(id, 0) for id in TREE_RESETS] if c['live']('hollow-tree') else [], *_reset_partner(c)]
 
 
 def _home_resets(c):
     live, kind_is = c['live'], c['rowIs']
+    chars = characters_live(c['view'])
+    handles = [kind for kind in HANDLES if live(kind)]
     return [
         when(kind_is('collapsing-platform'), [put('visible', 1)]) if live('collapsing-platform') else [],
         [
@@ -391,6 +433,11 @@ def _home_resets(c):
         # the load checks wait for the row's first tick in the window
         when(kind_is('auto-spin', 'disappearing-floor'), [put('timer', -1)])
         if live('auto-spin') or live('disappearing-floor') else [],
+        when(kind_is('auto-spin'), [put('vx', -1)]) if chars and live('auto-spin') else [],
+        when(kind_is(*handles) & P2.aiz_vine.eq(V.obj_i), [
+            P2.aiz_vine.set(0), P2.obj_controlled.set(0), P2.obj_player_pose.set(''),
+            P2.obj_player_pose_object.set(0), P2.obj_player_pose_ticks.set(0),
+        ]) if chars and handles else [],
     ]
 
 
@@ -458,6 +505,7 @@ def _row_each(c):
 
 def _machinery_motion(c, K=None):
     on_kind, live = c['onKind'], c['live']
+    chars = characters_live(c['view'])
 
     def child(k):
         return V.obj_i + k
@@ -465,6 +513,7 @@ def _machinery_motion(c, K=None):
     # rows obj_i+1 .. +n are the links (link k at L + (k-1)S, link 1 at the parent), obj_i+n+1 the handle 16 px past
     # link n; the handle keeps its last differing x & y and hides while held in a spin
     def place_chain(n):
+        held_handle = (get('state', V.obj_j) > 0) | (get('vx', V.obj_j) > 0) if chars else (get('state', V.obj_j) > 0)
         return [
             V.obj_ax.set(floor(get('x'))), V.obj_ay.set(floor(get('y'))), V.obj_phase.set(V.aiz_ta_l), V.obj_j.set(child(1)),
             repeat(n, [
@@ -475,7 +524,7 @@ def _machinery_motion(c, K=None):
             when(~get('x', V.obj_j).eq(V.obj_ax), [put('origin_x', get('x', V.obj_j), V.obj_j)]),
             when(~get('y', V.obj_j).eq(V.obj_ay), [put('origin_y', get('y', V.obj_j), V.obj_j)]),
             put('x', V.obj_ax, V.obj_j), put('y', V.obj_ay, V.obj_j),
-            put('visible', 1 - ((get('state', V.obj_j) > 0) & (get('timer', V.obj_j) > 0)), V.obj_j),
+            put('visible', 1 - (held_handle & (get('timer', V.obj_j) > 0)), V.obj_j),
         ]
 
     # link 1's own sway: $38 (its timer) steps by `rate` and $3A = sin($38 hi) * `scale`, capped at $3FF when scale is 4
@@ -533,9 +582,10 @@ def _machinery_motion(c, K=None):
         ])
         # loc_21E14: the end spin turns the angle by $400 - 2|angle hi| a tick; once nobody holds & the handle hangs
         # within 8 of straight down, it settles
+        handle_free = get('state', handle).eq(0) & get('vx', handle).eq(0) if chars else get('state', handle).eq(0)
         spins = when(own('state').eq(3), [
             put('vx', (own('vx') - (own('vy') - 2 * abs_(_signed_hi(own('vx'))))) % 65536),
-            when(all_(get('state', handle).eq(0), (_hi_byte(own('vx')) + 8) % 256 < 16), [
+            when(all_(handle_free, (_hi_byte(own('vx')) + 8) % 256 < 16), [
                 put('state', 4), put('timer', 0, child(2)), put('timer', -0x300, child(3)), put('timer', 0x1000),
                 put('timer', 0, child(4)), put('timer', 2, handle),
             ]),
@@ -550,9 +600,11 @@ def _machinery_motion(c, K=None):
                     put('vx', 8, pulley), put('vy', -2, pulley), put('timer', 0, pulley), put('frame', 0, pulley),
                     put('visible', 1, pulley),
                     when(get('state', handle) > 0, [put('state', 129, handle)]),
+                    when(get('vx', handle) > 0, [put('vx', 129, handle)]) if chars else [],
                 ], else_=[put('state', 3), put('vx', 0), put('vy', 0x400), put('timer', 1, handle)]),
             ]),
         ])
+        grabbed = (get('state', handle) > 0) | (get('vx', handle) > 0) if chars else (get('state', handle) > 0)
         return [
             pulley_falls,
             # loc_21F0A: the idle sway at the end, angle = $3A = sin($38 hi) * 4
@@ -561,7 +613,7 @@ def _machinery_motion(c, K=None):
             spins,
             slides,
             # loc_21D28: a grab starts the slide, link 1's sway restarting from 0
-            when(all_(own('state').eq(0), get('state', handle) > 0), [put('state', 1), put('timer', 0, child(1))]),
+            when(all_(own('state').eq(0), grabbed), [put('state', 1), put('timer', 0, child(1))]),
             # link 1's angle L & the chain's step S: its own sway before the end (idle +-4, sliding +-8), the parent's
             # angle after it (rigid in the spin, $42 >> 3 settling, the sway's angle swaying)
             when(own('state') < 3, [
@@ -572,6 +624,9 @@ def _machinery_motion(c, K=None):
             ]),
             when(~own('state').eq(6), place_chain(4)),
         ]
+    standing = V.obj_standing.eq(V.obj_i)
+    if chars:
+        standing = standing | (V.s3k_sidekick.eq(1) & P2.obj_standing.eq(V.obj_i))
     return [
         # Obj_FloatingPlatform's movement indexes 1-4 on the stage clock, as marble garden's
         zone_kinds['platform']['motion'](c, osc) if live('platform') else [],
@@ -580,10 +635,11 @@ def _machinery_motion(c, K=None):
         on_kind('collapsing-platform', [
             when(own('state').eq(2), [put('timer', own('timer') - 1), when(own('timer') < 1, [
                 put('state', 3), when(V.obj_standing.eq(V.obj_i), [V.obj_standing.set(0), V.grounded.set(0)]),
+                when(P2.obj_standing.eq(V.obj_i), [P2.obj_standing.set(0), P2.grounded.set(0)]) if chars else [],
                 _gone(V.obj_i),
             ])]),
             when(own('state').eq(1), [when(own('timer').eq(0), _smash(c), else_=[put('timer', own('timer') - 1)])]),
-            when(all_(own('state').eq(0), V.obj_standing.eq(V.obj_i)), [put('state', 1), put('timer', 7)]),
+            when(all_(own('state').eq(0), standing), [put('state', 1), put('timer', 7)]),
         ]) if live('collapsing-platform') else [],
         # Obj_AIZRideVine: each state's step runs in this order so a state entered this tick steps from the next
         on_kind('ride-vine', ride_vine()) if live('ride-vine') else [],
@@ -621,11 +677,14 @@ def _machinery_motion(c, K=None):
                 when(get('state', child(1)).eq(0), [put('state', 1, child(1)), put('timer', 0, child(1))],
                      else_=[put('timer', get('timer', child(1)) + 1, child(1))]),
                 put('active', 1, child(1)), put('frame', (1 + floor(get('timer', child(1)) / 4)) % 4, child(1)),
-            ], else_=[put('state', 0, child(1)), *_leave(child(1))]),
+            ], else_=[put('state', 0, child(1)), *_leave(child(1), partner=P2.obj_standing if chars else None)]),
         ]) if live('disappearing-floor') else [],
         # loc_2A502 / loc_2A618 snapshot before the solid call: the roll (anim 2) & Chain_bonus_counter for the top
-        # break, and a fresh bottom-hit flag for the bottom break
-        zone_kinds['cork-floor']['snapshot'](c) if live('cork-floor') else [],
+        # break, and a fresh bottom-hit flag for the bottom break; p2's pre-solid roll rides in contact_face
+        [
+            zone_kinds['cork-floor']['snapshot'](c),
+            on_kind('cork-floor', [when(get('subtype') > 0, [put('contact_face', add(0, P2.rolling))])]) if chars else [],
+        ] if live('cork-floor') else [],
     ]
 
 
@@ -698,6 +757,84 @@ def _machinery_contact(c):
         # Obj_CorkFloor's top & bottom breaks, each through this family's piece pool
         zone_kinds['cork-floor']['contact'](c, lambda row: _cork_break(c, row)) if live('cork-floor') else [],
     ])]
+
+
+# cpu tails contact for angel island's vines, hollow tree, twisted ramp, auto-spin triggers & cork floors
+def _machinery_contact_p2(c):
+    on_kind, is_, live = c['onKind'], c['is'], c['live']
+    handles = [kind for kind in HANDLES if live(kind)]
+
+    def bit(n):
+        return (floor(get('subtype') / n) % 2).eq(1)
+
+    past = when(get('state').eq(0), [V.aiz_ta_b.set(add(0, ~(V.player_x < get('x'))))],
+                else_=[V.aiz_ta_b.set(add(0, ~(V.player_y > get('y'))))])
+    in_range = when(get('state').eq(0), [
+        V.aiz_ta_k.set(add(0, all_(~(V.obj_player_dy < -1 * get('range')), V.obj_player_dy < get('range')))),
+    ], else_=[
+        V.aiz_ta_k.set(add(0, all_(V.obj_player_dx > -1 * get('range'), ~(V.obj_player_dx > get('range'))))),
+    ])
+    roll_start = when(~V.rolling, [V.rolling.set(1), broadcast('sfx_roll')])
+
+    def spin_on(speed):
+        return [
+            when(~bit(16), [
+                when(get('state').eq(0), [V.ground_speed.set(speed)]), V.aiz_forced_roll.set(1),
+                when(bit(128), [V.aiz_forced_roll.set(129)]),
+            ]),
+            roll_start,
+        ]
+
+    def crossing(forward):
+        return when(all_(V.aiz_ta_k.eq(1), ~bit(32) | V.grounded), [
+            when(get('flip').eq(1 if forward else -1), spin_on(5.5 if forward else -5.5),
+                 else_=[when(~bit(16), [V.aiz_forced_roll.set(0)])]),
+        ])
+
+    return [
+        when(is_(*handles), [when(all_(
+            V.s3k_sidekick.eq(1), get('vx').eq(0), ~(V.stage_ticks < get('vy')), V.obj_controlled.eq(0),
+            V.aiz_vine.eq(0), V.aiz_tree.eq(0), ~V.hurt_active,
+            ~(16 - V.obj_player_dx < 0), 16 - V.obj_player_dx < 32,
+            ~(V.obj_player_dy < 0), V.obj_player_dy < 0x18,
+        ), [
+            *reset_air_moves(), call('s3k_char_clear'),
+            V.vx.set(0), V.vy.set(0), V.ground_speed.set(0), V.player_x.set(get('x')), V.player_y.set(get('y') - 0x14),
+            V.aiz_forced_roll.set(0), V.spin_charge.set(0), V.grounded.set(0), V.rolling.set(0), V.obj_standing.set(0),
+            V.player_pose.set('fall'),
+            put('vx', 1), V.aiz_vine.set(V.obj_i), V.obj_controlled.set(1), *_free_z(), broadcast('sfx_grab'),
+            call('s3k_player_pose_update'),
+        ])]) if handles else [],
+        on_kind('hollow-tree', [when(all_(
+            V.s3k_sidekick.eq(1), V.aiz_tree.eq(0), V.aiz_vine.eq(0), V.obj_controlled.eq(0), V.grounded,
+            ~V.hurt_active, ~(16 - V.obj_player_dx < 0), 16 - V.obj_player_dx < 0x40,
+            ~(V.obj_player_dy < -0x5a), ~(V.obj_player_dy > 0xa0), ~(V.vx < 6),
+        ), [
+            call('s3k_char_clear'),
+            V.aiz_tree.set(V.obj_i), V.surface_angle.set(0), V.vy.set(0), V.ground_speed.set(V.vx),
+            V.obj_standing.set(0), V.aiz_tree_w.set(0), V.aiz_tree_frame.set(0x69), V.obj_controlled.set(1),
+            call('s3k_player_pose_update'),
+        ])]) if live('hollow-tree') else [],
+        _ramp_contact(c, sidekick=True),
+        on_kind('auto-spin', [
+            past,
+            when(get('vx').eq(-1), [
+                when(get('state').eq(0), [put('vx', add(0, V.player_x > get('x')))],
+                     else_=[put('vx', add(0, V.player_y < get('y')))]),
+            ]),
+            when(get('vx').eq(0), [when(V.aiz_ta_b.eq(1), [put('vx', 1), in_range, crossing(True)])],
+                 else_=[when(V.aiz_ta_b.eq(0), [put('vx', 0), in_range, crossing(False)])]),
+        ]) if live('auto-spin') else [],
+        on_kind('cork-floor', [
+            when(get('subtype') > 0, [when(all_(V.obj_standing.eq(V.obj_i), get('contact_face').eq(1)), [
+                V.vy.set(3), V.rolling.set(1), V.player_pose.set('jump'), V.grounded.set(0), V.obj_standing.set(0),
+                *_cork_break(c, V.obj_i, sidekick=True),
+            ])], else_=[when(get('state').eq(1), [
+                V.vy.set(get('vy')), when(V.obj_standing.eq(V.obj_i), [V.grounded.set(0), V.obj_standing.set(0)]),
+                *_cork_break(c, V.obj_i, sidekick=True),
+            ])]),
+        ]) if live('cork-floor') else [],
+    ]
 
 
 def _after_contacts(c):
@@ -806,7 +943,8 @@ family = {
     'machineryMotion': _machinery_motion,
     'platformContactHead': _platform_contact_head,
     'machineryContact': _machinery_contact,
-    'machineryContactP2': lambda c: _ramp_contact(c, sidekick=True),
+    'machineryContactP2': _machinery_contact_p2,
+    'afterWindow': _partner_left,
     'afterContacts': _after_contacts,
     'poses': _poses,
 }

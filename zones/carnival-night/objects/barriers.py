@@ -3,6 +3,7 @@
 
 from engine.core.tables import read_table
 from engine.core.blocks import L, V, add, broadcast, floor, list_, repeat, scalar, when
+from engine.player.characters import P2, characters_live
 from engine.objects.kinds import zone_kinds
 from engine.objects.rows import abs_, all_, get, put
 
@@ -126,9 +127,10 @@ def _break_wall(c, row):
 
 # BreakObjectToPieces for the cork floor (zone_kinds['cork-floor']['contact']'s break_): its 16 pieces at once, the
 # floor itself piece 0, gone for good; a piece showing a cycling colour flies w/ its overlay, which moves as it does
-def _break_cork(c, row):
+def _break_cork(c, row, *, sidekick=False):
     k = V.cnz_piece_k
     light = _rows_of(c, CORK_LIGHT)[0] + V.cnz_cork_light_next
+    partner = (V.s3k_p1_obj_standing if sidekick else P2.obj_standing) if characters_live(c['view']) else None
     return [
         k.set(1),
         repeat(16, [
@@ -141,7 +143,9 @@ def _break_cork(c, row):
             ]),
             k.change(1),
         ]),
-        put('active', 0, row), when(V.obj_standing.eq(row), [V.obj_standing.set(0)]), broadcast('sfx_collapse'),
+        put('active', 0, row), when(V.obj_standing.eq(row), [V.obj_standing.set(0)]),
+        when(partner.eq(row), [partner.set(0)]) if partner is not None else [],
+        broadcast('sfx_collapse'),
     ]
 
 
@@ -152,9 +156,11 @@ def _machinery_motion(c, kinds=None):
     on_kind, live = c['onKind'], c['live']
     if not live('cork-floor'):
         return []
+    chars = characters_live(c['view'])
     standing = put('visible', add(0, get('active', get('parent')) > 0))
     return [
         zone_kinds['cork-floor']['snapshot'](c),
+        on_kind('cork-floor', [when(get('subtype') > 0, [put('contact_face', add(0, P2.rolling))])]) if chars else [],
         on_kind('cork-floor-light-b', [put('frame', (V.stage_ticks + 1) % 30), standing]),
         on_kind('cork-floor-light-c', [put('frame', floor((V.stage_ticks + 1) / 3) % 16), standing]),
     ]
@@ -184,10 +190,29 @@ def _machinery_contact(c):
     return [zone_kinds['cork-floor']['contact'](c, lambda row: _break_cork(c, row))] if c['live']('cork-floor') else []
 
 
+def _machinery_contact_p2(c):
+    if not c['live']('cork-floor'):
+        return []
+    return [c['onKind']('cork-floor', [
+        when(get('subtype') > 0, [when(all_(V.obj_standing.eq(V.obj_i), get('contact_face').eq(1)), [
+            V.vy.set(3), V.rolling.set(1), V.player_pose.set('jump'), V.grounded.set(0), V.obj_standing.set(0),
+            *_break_cork(c, V.obj_i, sidekick=True),
+        ])], else_=[when(get('state').eq(1), [
+            V.vy.set(get('vy')), when(V.obj_standing.eq(V.obj_i), [V.grounded.set(0), V.obj_standing.set(0)]),
+            *_break_cork(c, V.obj_i, sidekick=True),
+        ])]),
+    ])]
+
+
 # the pools' one motion: MoveSprite2 (the position by the old speed, then gravity) until the piece's box leaves the view
 def _after_window(c):
     view, wdy = c['view'], c['wdy']
     out = []
+    if characters_live(view):
+        row = P2.obj_standing
+        out.append(when(all_(
+            row > 0, c['rowIs']('breakable-wall', 'cork-floor', index=row), get('active', row).eq(0),
+        ), [P2.obj_standing.set(0), P2.grounded.set(0)]))
     for kind, _ in POOLS:
         pool = _rows_of(c, kind)
         if not pool:
@@ -218,5 +243,6 @@ barriers = {
     'machineryMotion': _machinery_motion,
     'platformContactHead': _platform_contact_head,
     'machineryContact': _machinery_contact,
+    'machineryContactP2': _machinery_contact_p2,
     'afterWindow': _after_window,
 }

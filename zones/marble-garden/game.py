@@ -11,6 +11,7 @@ from engine.world.shake import view_shake
 from zones.marble_garden.bosses.miniboss import boss_game
 from zones.marble_garden.bosses.end_boss import boss2_game
 from zones.marble_garden.manifest import manifest
+from zones.marble_garden.objects.machinery import sidekick_move
 from zones.marble_garden.events.story import story_game
 from zones.marble_garden.world.world import shake_tick
 
@@ -24,6 +25,7 @@ PARTS = GameParts([boss_game, story_game, boss2_game], 'Marble Garden')
 
 # each field is called w/ engine/game.py's c = {view, acts, has, both, half, actData}
 ZONE = {
+    'sidekickMove': sidekick_move,
     'cameraLock': PARTS.blocks('cameraLock'), 'cameraReset': PARTS.blocks('cameraReset'),
     # ShakeScreen_Setup after the camera's clamp; MGZ1_ScreenEvent & MGZ2_ScreenEvent add its offset to the drawn camera
     # only (Camera_Y_pos_copy), unless the shake option is off, and view_restore takes it back off

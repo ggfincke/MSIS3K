@@ -789,6 +789,7 @@ miniboss = {
     'declarationsAfterSprings': _declarations,
     'proceduresAfterContacts': _procedures,
     'afterWindow': _in_act1('cnz_boss_motion'),
+    'afterContactsP2': _in_act1('cnz_boss_contacts'),
     'afterContacts': _in_act1('cnz_boss_contacts'),
     'resetTail': _reset_tail,
     'respawnTail': _reset_tail,

@@ -90,7 +90,7 @@ OBJECT_PLAYER = [
     'obj_invincibility_ticks', 'obj_path_cursor', 'obj_path_plane', 'obj_path_side', 'obj_path_saved_row',
     'obj_platform_row', 'obj_platform_top', 's3k_player_priority', 's3k_ring_hold', 'obj_player_pose',
     'obj_player_pose_ticks', 'obj_player_pose_facing', 'obj_player_pose_object', 'obj_player_anchor_x',
-    'obj_player_anchor_y',
+    'obj_player_anchor_y', 's3k_player_hold',
 ]
 # the object pass's scratch the player's substeps write (s3k_platform_contact w/ its solid box & crush,
 # s3k_directional_face & the effect spawn)

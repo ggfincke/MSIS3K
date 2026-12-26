@@ -72,6 +72,7 @@ def _init_row(row, o, act=None, **_):
         row.update(width=16, top=32, frame=_balloon_first(subtype))
     # Obj_CNZHoverFan: bit 7 draws w/ (subtype & $70) >> 4 as its frame & (subtype & $70) + $10 as width_pixels
     if kind == 'hover-fan':
+        row['contactHeight'] = ((subtype & 15) + 4) * 16 + 0x30
         if subtype & 0x80:
             row.update(frame=(subtype & 0x70) >> 4, width=(subtype & 0x70) + 0x10)
         else:
@@ -374,6 +375,83 @@ def _machinery_contact(c):
     return [bumper, balloon, triangle, hover_fan, vacuum_tube, trap_door]
 
 
+# cpu tails contact for carnival night's bumpers, balloons, triangle bumpers, hover fans, vacuum tubes & trap doors
+def _machinery_contact_p2(c):
+    on_kind = c['onKind']
+    lfc = _frame_counter()
+    dx, dy = _sonic_dx(), _sonic_dy()
+    able = ~V.hurt_active
+    touched = all_(able, touch(8, 8))
+    pose_sync = call('s3k_player_pose_update')
+    angle = (V.s3k_arctan + floor(lfc / 256) % 4) % 256
+    bumper = on_kind('bumper', [when(touched, [
+        V.s3k_arctan_x.set(0 - dx), V.s3k_arctan_y.set(0 - dy), call('s3k_arctan'), V.obj_phase.set(angle),
+        *_throw(floor(_cos(V.obj_phase) * -0x700 / 256) / 256, 0 - floor(_sin(V.obj_phase) * -0x700 / 256) / 256,
+                keep_drop=True),
+        call('s3k_char_clear'), broadcast('sfx_bumper'),
+        when(get('timer').eq(0), [put('timer', 1), put('frame', 1)]),
+    ])])
+    balloon = on_kind('balloon', [when(touched & (get('state') < 2), [
+        *_throw(None, 7, keep_drop=True), when(get('subtype') > 127, [V.vy.set(3.5)]), call('s3k_char_clear'),
+        when(get('state').eq(0), [
+            put('state', 1), put('timer', 0), put('frame', get('subtype') % 8 * 5 + 3), broadcast('sfx_balloon'),
+        ]),
+    ])])
+    triangle = on_kind('triangle-bumper', [when(all_(
+        able, ~(dx < 0 - get('subtype')), dx < get('subtype'), ~(dy < -20), dy < 20,
+    ), [
+        *_throw(8 * get('flip'), 8 * get('flip_y')), call('s3k_char_clear'), V.facing.set(get('flip')),
+        V.move_lock.set(15), V.ground_speed.set(V.vx), broadcast('sfx_small_bumpers'),
+    ])])
+    half = get('subtype') % 128 - get('subtype') % 16 + 0x18
+    height = (get('subtype') % 16 + 4) * 16
+    up = V.obj_phase
+    hover_fan = on_kind('hover-fan', [
+        V.obj_ax.set(_osc('cnz_osc_16') + height + dy),
+        up.set(V.obj_ax), when(~(V.obj_ax < height), [up.set(height - 2 * (V.obj_ax - height) - 2)]),
+        zone_kinds['fan']['lift'](
+            window=all_(able, ~V.obj_controlled, ~(dx < 0 - half), dx < half, ~(V.obj_ax < 0), V.obj_ax < height + 0x30),
+            height=16 * math('ceiling', up / 16), shift=4, low=-64, high=64,
+            before=[call('s3k_char_clear'),
+                    *zone_kinds['fan']['handoff'](family='cnz_fan_family', previous='cnz_fan_family_previous')],
+            after=[
+                V.player_y.change(V.obj_ay), V.vy.set(0 - V.s3k_air_gravity), V.obj_standing.set(0),
+                V.s3k_jumping.set(0), V.jump_cut_possible.set(0), V.ground_speed.set(1 / 256),
+                V.cnz_fan.set(V.obj_i), pose_sync,
+            ],
+        ),
+    ])
+    way = 0 - get('flip')
+    e = way * dx
+    horizontal = when(all_(~(e < -0x50), e < 0x50, ~(dy < -0x20), dy < 0x20), [
+        when(e < 0, [V.ground_speed.set(16 * way), V.vx.set(16 * way)], else_=[
+            V.player_x.change(floor(way * (0x100 - (2 * e + 0x60)) / 16)),
+        ]),
+    ])
+    sucked = V.obj_ax
+    rate = 8 - 4 * V.s3k_char.eq(CHAR['tails'])
+    capped = [~(V.grounded & c['rowIs']('door-horizontal', index=V.obj_standing))] if c['live']('door-horizontal') else []
+    vertical = when(all_(~(dx < -0x18), dx < 0x18, ~(dy < -0x30), dy < 0x20, *capped), [
+        sucked.set(0x20 - dy),
+        when(~(sucked < 0x40), [
+            V.cnz_vacuum.set(V.obj_i), V.cnz_vacuum_timer.set(get('subtype') * 2 % 256), broadcast('sfx_transporter'),
+        ]),
+        V.player_y.change(floor(sucked / rate)),
+        when(~V.grounded, [V.player_y.change(0 - V.s3k_air_gravity)]),
+        when(dx < 0, [V.player_x.change(1)], else_=[when(dx > 0, [V.player_x.change(-1)])]),
+        call('s3k_cancel_air_moves'), call('s3k_char_clear'), V.grounded.set(0), V.obj_standing.set(0),
+        V.s3k_jumping.set(0), V.air_action_used.set(1), V.air_boost_used.set(1), V.s3k_shield_used.set(1),
+        V.cnz_fan.set(V.obj_i), pose_sync,
+    ])
+    vacuum_tube = on_kind('vacuum-tube', [when(able & ~V.obj_controlled, [
+        when(get('subtype').eq(0), [horizontal], else_=[vertical]),
+    ])])
+    trap_door = on_kind('trap-door', [when(all_(dx > -0x20, ~(dx > 0x20), dy > 0, ~(dy > 0x20)), [
+        when(get('timer').eq(0), [put('timer', 1), put('frame', 1)]), broadcast('sfx_trap_door'),
+    ])])
+    return [bumper, balloon, triangle, hover_fan, vacuum_tube, trap_door]
+
+
 # the fan pose (hover fan tumble, tube anim $F) holds until sonic lands, is hit or starts an air move
 def _poses(c=None):
     ended = any_(V.grounded, V.hurt_active, V.homing_active, V.stomp_active, V.air_boost_ticks > 0, V.air_dash_ticks > 0)
@@ -466,6 +544,7 @@ bouncers = {
     'resetTail': _reset_tail,
     'machineryMotion': _machinery_motion,
     'machineryContact': _machinery_contact,
+    'machineryContactP2': _machinery_contact_p2,
     'poses': _poses,
     'targetExclusions': _target_exclusions,
     'spawnEffectTail': _spawn_effect_tail,
