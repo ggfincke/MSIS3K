@@ -384,7 +384,8 @@ def _find_box(c):
             when(~STORY, [BX.set(upper['x']), BY.set(upper['y']), V.s3k_cam_min_x.set(cx(0x3C00)),
                           V.s3k_cam_max_x.set(cx(0x3EA0)), _music_wait()]),
         ])]),
-    ], label='find the arena box')
+    ], label='find the arena box',
+       comment="For a carried box, the saved limits already frame the ship. Respawn keeps the act's normal limits instead.")
 
 
 def _hide_upper(c):
@@ -583,7 +584,7 @@ def _restart(c):
         V.s3k_act_shown.set(2), list(act_bounds(c['view']['halfWidth']).values()),
     ]) if c['both'] else []
     return [restart_lower, when(V.s3k_act.eq(1) & (ARENA > IDLE), [
-        _restore_bounds(), V.obj_boss_hp.set(0), V.obj_boss_started.set(0), V.obj_boss_defeated.set(0),
+        when(~STORY, _restore_bounds()), V.obj_boss_hp.set(0), V.obj_boss_started.set(0), V.obj_boss_defeated.set(0),
     ]), call('lbz_reset_hammers'), _MONITORS['reset'](c)]
 
 
