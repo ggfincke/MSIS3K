@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import platform
 import re
+from runpy import run_path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -154,12 +155,11 @@ def build(destination):
 
 if __name__ == '__main__':
     # a direct invocation must join the same allocation as the node build
-    cgroup = Path('/proc/self/cgroup')
-    scope = cgroup.read_text().strip().split('::')[-1] if cgroup.is_file() else ''
-    if not scope.endswith('/msis3.slice/msis3-heavy.scope'):
-        launcher = ROOT / 'tools/verify/coordinator.py'
+    launcher = ROOT / 'tools/verify/coordinator.py'
+    scope = run_path(str(launcher))['allocation']()
+    if scope is None:
         os.execv(sys.executable, [sys.executable, '-B', str(launcher), 'python', *sys.orig_argv[1:]])
-    if '/sys/fs/cgroup' + scope != os.environ.get('MSIS3_SCOPE') or not os.environ.get('MSIS3_DEADLINE_MS'):
+    if scope != os.environ.get('MSIS3_SCOPE') or not os.environ.get('MSIS3_DEADLINE_MS'):
         raise SystemExit('Missing MSIS3 workload allocation')
     parser = argparse.ArgumentParser(description='Build the six-zone compact Scratch campaign')
     parser.add_argument('output', type=Path)

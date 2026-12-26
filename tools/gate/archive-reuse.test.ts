@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {existsSync, readFileSync, readdirSync} from 'node:fs'
-import {copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile} from 'node:fs/promises'
+import {copyFile, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {dirname, join, resolve} from 'node:path'
 import test, {type TestContext} from 'node:test'
@@ -588,7 +588,7 @@ test('freezeBaseline enforces all-project list including multi, pre/post checks,
 })
 
 test('gate.mjs owned region builds missing profiles sequentially, certifies IceCap with --continuation & enforces full freeze', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'msis3-gate-freeze-'))
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'msis3-gate-freeze-')))
   t.after(() => rm(root, {recursive: true, force: true}))
   for (const dir of ['tools/verify', 'tools/gate', 'tools/core', 'tools/replay', 'tools/build', 'tools/certify']) {
     await mkdir(join(root, dir), {recursive: true})

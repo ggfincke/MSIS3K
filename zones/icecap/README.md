@@ -34,7 +34,7 @@ Run `node tools/play/play.mjs --zone icecap` to open the built standalone projec
 
 ### Regenerate zone media
 
-The disassembly checkout and the other inputs are listed in the [repository credits](../../CREDITS.md#sonic-the-hedgehog-3-zones-six-zone-preview). The copied data the preparation reads is private JSON under `reference/regeneration/`. To check the imported maps and regenerate the art and sound catalogs, run the following commands before building.
+The disassembly checkout and the other inputs are listed in [Original files](../../tools/media/ORIGINALS.md). The copied data the preparation reads is private JSON under `reference/regeneration/`. To check the imported maps and regenerate the art and sound catalogs, run the following commands before building.
 
 ```sh
 uv run tools/media/decode-level.py --zone icecap --act 1 --check

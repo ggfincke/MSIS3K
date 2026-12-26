@@ -46,7 +46,7 @@ uv run tools/media/decode-level.py --zone hydrocity --act 1
 uv run tools/media/decode-level.py --zone hydrocity --act 1 --check
 ```
 
-All six zones work, with `--act 1` or `--act 2`. `--check` compares the result with the files on disk and writes nothing. It exits with an error if a file differs or is missing. A normal run leaves unchanged files alone.
+All six zones work, with `--act 1` or `--act 2`. `--check` compares the result with the files on disk and writes nothing. It exits with an error if a file differs or is missing. The asset library doesn't include `source-inventory-act<N>.json`, so after a restore that one shows as missing even when every decoded file matches. A normal run leaves unchanged files alone.
 
 The decoder finds every file through the game's own tables in `sonic3k.asm` and `Lockon S3/LockOn Data.asm`, where the Sonic 3 zones' data labels live. Each act is row `zone * 2 + act - 1`. It reads:
 
