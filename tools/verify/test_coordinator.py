@@ -15,6 +15,9 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import coordinator
 
+# macOS has no pidfds, & its jobs never use the code these tests cover
+LINUX_ONLY = unittest.skipIf(coordinator.MAC, 'needs the Linux queue')
+
 
 def _make_fake_proc(proc_root, pid, *, ppid=1, start='1000', cmdline=None, cwd=None, **extra):
     state = extra.get('state', 'S')
@@ -71,7 +74,7 @@ def _make_valid_scope(group_root, uid=None):
 class CoordinatorTestBase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.base = Path(self.tmp.name)
+        self.base = Path(self.tmp.name).resolve()
         self.runtime = self.base / 'run_user'
         self.runtime.mkdir(mode=0o700)
         (self.runtime / 'bus').touch()
@@ -244,6 +247,7 @@ class AtomicSaveAndCancellationTests(CoordinatorTestBase):
         self.assertEqual(coordinator.load_json(ticket)['state'], 'running')
         self.assertEqual(coordinator.load_json(stats)['MemAvailable'], 123)
 
+    @LINUX_ONLY
     def test_cancel_verifies_pid_identity_and_never_kills_recycled_pid(self):
         self.queue.mkdir(mode=0o700)
         ticket = self.queue / '1-a.json'
@@ -369,6 +373,7 @@ class SupervisionAndDeadlineTests(CoordinatorTestBase):
         resolved = coordinator._resolve_launch_result(ticket, 1, True, '', time.monotonic() - 0.1)
         self.assertEqual(resolved, (1, 'completed'))
 
+    @LINUX_ONLY
     def test_supervised_stops_only_owned_pids_on_danger_and_leader_death(self):
         self.queue.mkdir(mode=0o700)
         (self.proc / 'self/cgroup').write_text(f'0::/{self.scope_rel}\n')

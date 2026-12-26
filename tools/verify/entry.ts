@@ -16,6 +16,12 @@ const heavy = new Set([
 ])
 
 export function allocated() {
+  // macOS has no cgroups to read, so its jobs carry a scope name & a deadline from tools/verify/coordinator.py
+  if (process.platform === 'darwin') {
+    if (process.env.MSIS3_SCOPE !== 'macos') return false
+    if (!(Number(process.env.MSIS3_DEADLINE_MS) > Date.now())) throw Error('MSIS3 workload ran out of time')
+    return true
+  }
   if (!existsSync('/proc/self/cgroup')) return false
   const path = readFileSync('/proc/self/cgroup','utf8').trim().split('::').at(-1)!
   if (!path.endsWith('/msis3.slice/msis3-heavy.scope')) return false
@@ -31,7 +37,7 @@ export function allocated() {
 }
 
 export function exec(command: string[]): never {
-  if (!process.execve) throw Error('Local verification requires the pinned Node on Linux')
+  if (!process.execve) throw Error('Local verification requires the pinned Node on Linux or macOS')
   process.execve('/usr/bin/env', ['env', ...command], process.env as Record<string,string>)
   throw Error('Unable to start ' + command[0])
 }

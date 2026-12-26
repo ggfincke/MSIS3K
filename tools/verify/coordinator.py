@@ -16,7 +16,10 @@ import sys
 import time
 import uuid
 
-RUNTIME = Path(f'/run/user/{os.getuid()}')
+MAC = sys.platform == 'darwin'
+# what a macOS job carries as its scope name, tools/verify/entry.ts checks the same one
+MAC_SCOPE = 'macos'
+RUNTIME = Path.home() / 'Library/Caches' if MAC else Path(f'/run/user/{os.getuid()}')
 QUEUE = RUNTIME / 'msis3'
 ROOT = Path(__file__).resolve().parents[2]
 PROC = Path('/proc')
@@ -689,6 +692,61 @@ def oom_detail(group):
         return OOM_DETAIL if int(events.get('oom_kill', 0)) else ''
     except (OSError, ValueError):
         return ''
+
+
+def stop_group(child):
+    # node gets ten seconds to close what it started, then the job's whole process group goes
+    # macOS answers w/ a permission error once only finished processes are left in it
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(child.pid, sig)
+            child.wait(timeout=10)
+        except (ProcessLookupError, PermissionError, subprocess.TimeoutExpired):
+            pass
+
+
+def run_on_mac(command):
+    # macOS has no cgroups, so a job there gets one lock and a time limit, and no CPU or memory limit
+    seconds = parse_budget_seconds()
+    ensure_queue_dir()
+    lock = open_lock_file()
+    wait = start_window(MAX_WAIT_SECONDS)
+    said = False
+    while not STOP:
+        if time.monotonic() >= wait.deadline_mono:
+            print('This job never started, its time ran out, exit 124.', file=sys.stderr)
+            return 124
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except BlockingIOError:
+            if not said:
+                print('Waiting for another MSIS3 job on this Mac.', file=sys.stderr)
+                said = True
+            time.sleep(1)
+    window = start_window(seconds)
+    env = dict(os.environ, OBSERVE_SLOTS='1', MSIS3_SCOPE=MAC_SCOPE, MSIS3_DEADLINE_MS=str(window.deadline_ms))
+    env.pop('MSIS3_VERIFIED_ROOT', None)
+    env.pop('MSIS3_VERIFIED_ZONE', None)
+    if node := env.get('MSIS3_NODE'):
+        env['PATH'] = str(Path(node).parent) + os.pathsep + env['PATH']
+    if STOP:
+        return 128 + STOP
+    child = subprocess.Popen(command, env=env, start_new_session=True)
+    while child.poll() is None:
+        if STOP:
+            stop_group(child)
+            return 128 + STOP
+        if time.monotonic() >= window.deadline_mono:
+            stop_group(child)
+            print(f'This job used up its time budget of {duration(seconds)}, exit 124. '
+                  f'MSIS3_BUDGET_SECONDS allows up to {MAX_BUDGET_SECONDS}.', file=sys.stderr)
+            return 124
+        try:
+            child.wait(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            pass
+    return child.returncode if child.returncode >= 0 else 128 - child.returncode
 
 
 def supervised(command, path):
@@ -1395,9 +1453,17 @@ def check_python_assets(target):
         raise SystemExit(result.returncode if result.returncode > 0 else 128 - result.returncode)
 
 
+def allocation():
+    # the scope of the job this process runs in, or nothing outside of one
+    if MAC:
+        return MAC_SCOPE if os.getenv('MSIS3_SCOPE') == MAC_SCOPE else None
+    return str(limits()) if (proc_cgroup_rel() or '').endswith(f'{SLICE}/{UNIT}') else None
+
+
 def guard_python():
     target = python_target(sys.argv[0], sys.argv[1:])
-    if not (proc_cgroup_rel() or '').endswith(f'{SLICE}/{UNIT}'):
+    scope = allocation()
+    if scope is None:
         try:
             lock = json.loads((ROOT / 'assets.lock.json').read_text(encoding='utf-8'))
             pinned = isinstance(lock, dict) and lock.get('manifest')
@@ -1407,7 +1473,7 @@ def guard_python():
             check_python_assets(target)
         os.execv(sys.executable, [sys.executable, '-B', str(Path(__file__).resolve()),
                                   'python', *sys.orig_argv[1:]])
-    if (str(limits()) != os.getenv('MSIS3_SCOPE')
+    if (scope != os.getenv('MSIS3_SCOPE')
             or int(os.getenv('MSIS3_DEADLINE_MS', '0')) <= time.time_ns() // 1_000_000):
         raise SystemExit('Missing or expired MSIS3 workload allocation')
     verified = os.getenv('MSIS3_VERIFIED_ZONE', '').split(',')
@@ -1423,8 +1489,10 @@ def main(*argv):
     os.environ.setdefault('XDG_RUNTIME_DIR', str(RUNTIME))
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupted)
+    if MAC and mode not in ('run', 'python'):
+        raise ValueError(f'{mode} needs the Linux queue. On macOS, stop a job with Ctrl-C')
     if mode == 'python':
-        return queue([sys.executable, *args])
+        return (run_on_mac if MAC else queue)([sys.executable, *args])
     if mode == 'inside':
         if len(args) < 2:
             raise ValueError('expected ticket path and command')
@@ -1436,7 +1504,7 @@ def main(*argv):
             raise ValueError('Usage: cancel PID')
         return cancel_request(args[0])
     if mode == 'run':
-        return queue(list(args))
+        return (run_on_mac if MAC else queue)(list(args))
     raise ValueError(f'Unknown mode: {mode}')
 
 
