@@ -770,8 +770,8 @@ the sidekick tick's `head`, `pad`, `after_pass` & `hold_tick` (see [assist](#ass
   after the digits (each plate drawn around the catalog's `lifeIcon`), and `_lives` picks player 1's by `s3k_char`, so
   the sonic & tails mode keeps sonic's plate as s3k's hud does.
 - The end sign (engine/objects/end_sign.py): the landed sign shows `FrameArray_EndSign`'s face, which by Player_mode is player
-  1's `s3k_char` (sonic 0, tails 1, knuckles 2). Hydrocity, marble garden & angel island hold all four faces (angel
-  island's knuckles face, frame 2, is a late pose its intake appends: zones/angel-island/intake/intake_objects.py `LATE_POSES`).
+  1's `s3k_char` (sonic 0, tails 1, knuckles 2). Every zone holds all four faces (angel island's knuckles
+  face, frame 2, is a late pose its intake appends: zones/angel-island/intake/intake_objects.py `LATE_POSES`).
 ? the falling & landed spin steps through all four faces in every mode, so sonic's & tails' sign flashes knuckles'
   face, which `AniRaw_EndSigns1` leaves out (as knuckles' `AniRaw_EndSigns2` leaves out sonic's)
 - The multi-zone project (tools/build/multi_zone.py merge_stage) refuses zones that store a ZONE_CARRIED id differently, so the

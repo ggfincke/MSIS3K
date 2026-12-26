@@ -8,8 +8,6 @@ from engine.player.characters import characters_live
 from engine.objects.end_sign import act_switch, end_sign, hidden_monitors
 from engine.game import act_bounds, bound_left, bound_right, level_bound, shift_frame
 from engine.objects.rows import get, put
-from engine.presentation.audio import ENGINE_EFFECTS
-from zones.carnival_night.world.audio import ZONE_EFFECTS
 from zones.carnival_night.manifest import manifest
 from zones.carnival_night.events.story import screen_top
 
@@ -113,11 +111,7 @@ def _declarations(c):
         raise ValueError('Carnival Night arena copy cells do not hold the layout\'s chunks')
     written = _written(cells)
     first = floor_chunks[0] * 64
-    # ? audio.py maps no sfx_GroundSlide (the hidden monitors' inert cue) yet, so it stays a silent message till then
-    silent = [] if 'sfx_ground_slide' in {**ENGINE_EFFECTS, **ZONE_EFFECTS} else [
-        {'id': 'sfx_ground_slide', 'kind': 'broadcast', 'name': 'sfx_ground_slide'}]
     return [
-        *silent,
         list_('cnz_ev_copy_at', [_at(cell['fgRow'], cell['fgColumn']) for cell in cells]),
         list_('cnz_ev_copy_chunk', [cell['chunk'] for cell in cells]),
         list_('cnz_ev_layout_at', written), list_('cnz_ev_layout_was', [layout[n - 1] for n in written]),
@@ -252,18 +246,12 @@ def _respawn_tail(c):
             for_act(c['acts'], 1, MONITORS['reset'](c))]
 
 
-# ? the catalog holds no signpost art yet (Map_EndSigns); until
-# it does the sign & its stub run unseen, every other effect drawn as before
+# the engine's sign tail takes every state past 9, so it runs for the sign's & stub's alone (10 & 11)
 def _spawn_effect_tail(c):
     if not c['has'](1):
         return []
-    # the engine's sign tail takes every state past 9; act 2's bubbles (kinds/act2_story.py, 15-17) stay out of it
     signed = (V.obj_effect_type > 9) & (V.obj_effect_type < 12)
-    tail = when(signed, [SIGN['objects']['spawnEffectTail'](c)])
-    if any(o.get('kind') == 'signpost' for o in c['catalog']['objects']):
-        return tail
-    slot = V.obj_projectile_slot
-    return [tail, when(signed, [put('visible', 0, slot)], else_=[put('visible', 1, slot)])]
+    return when(signed, [SIGN['objects']['spawnEffectTail'](c)])
 
 
 # the events' object family (objects.py FAMILIES): the bg-floor row, the end sign w/ the hidden monitors, and the

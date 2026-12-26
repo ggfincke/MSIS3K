@@ -116,13 +116,14 @@ def create_cnz_objects(*, view, acts, catalog, decoded, pin):
         'machinery': lambda c: create_cnz_machinery(of_zone(c)),
         'machineryMotion': motion['machineryMotion'],
         'homeResets': home_resets,
-        # effect states: the badniks' shots (STATE_KINDS), 6 the cannon's launch puff, 9 the bumper's score & act 2's
-        # balloon bubbles (by their h2- art as hydrocity's act 1 sign, since no act 2 row draws the bubbler); palette
-        # sets: act 2's lights (story.py); the miniboss's top draws & flashes w/ its body (boss.py flash_name)
+        # effect states: the badniks' shots, 6 the cannon's puff, 9 the bumper's score, 10 & 11 act 1's end sign & stub,
+        # then act 2's balloon bubbles (by their h2- art, since no act 2 row draws the bubbler); palette sets: act 2's
+        # lights (events/story.py); the miniboss's top draws & flashes w/ its body (bosses/miniboss.py flash_name)
         'draw': {
             'drawAlias': {**DRAW_ALIAS, **boss.DRAW_ALIAS},
             'stateKinds': lambda has=None, acts=None: {
                 **STATE_KINDS, CANNON_PUFF: 'explosion', BUMPER_SCORE: 'bumper-score',
+                **({10: 'signpost', 11: 'signpost-stub'} if has(1) else {}),
                 **({state: 'h2-bubbler' for state in act2_story.BUBBLE_STATES.values()} if has(2) else {}),
             },
             'defaultShot': 'explosion',
