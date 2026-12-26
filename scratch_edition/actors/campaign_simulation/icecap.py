@@ -5,7 +5,7 @@ from scratch_edition import actor_data
 from scratch_edition.actors.campaign_simulation.declarations import actor
 from scratch_edition.blocks import (
     abs_, add, and_, append, arg, broadcast, call, change, div, elif_, eq, floor, gt, if_, item, lt, mul, not_,
-    Note, num, or_, repeat, replace, set_, sub, text, var,
+    Note, note, num, or_, repeat, replace, set_, sub, text, var,
 )
 
 
@@ -120,7 +120,15 @@ def shape_ice_contact():
             ),
         ):
             call('s3k platform land')
-    with if_(and_(eq(var('s3k_step_was_grounded'), num(1)), eq(var('cached 3'), 'tension-bridge-plank'))):
+    with if_(
+        and_(
+            eq(var('s3k_step_was_grounded'), num(1)),
+            and_(
+                eq(var('cached 3'), 'tension-bridge-plank'),
+                gt(item('obj_active', var('obj_platform_row')), 0),
+            ),
+        ),
+    ):
         call('step onto ice bridge')
     with if_(eq(var('cached 3'), 'tension-platform')):
         call('record ice lift impact')
@@ -348,9 +356,16 @@ def step_onto_ice_bridge():
         with if_(eq(item('obj_parent', var('obj_standing')), item('obj_parent', var('obj_platform_row')))):
             with if_(and_(lt(abs_(var('ice plank dx')), 9), lt(abs_(var('ice plank dy')), 8))):
                 call('s3k platform land')
+        note(
+            'loc_1E45A accepts end planks from 4 px below the feet to 12 px above them (-5 < dy < 13) so both flat '
+            'and sloped sub_38D74 bridges meet their snow banks.',
+            at=(40840, 1260),
+            size=(340, 108),
+            minimized=True,
+        )
         with elif_(
             and_(
-                and_(gt(var('ice plank dy'), 0), lt(var('ice plank dy'), 20)),
+                and_(gt(var('ice plank dy'), -5), lt(var('ice plank dy'), 13)),
                 and_(
                     lt(var('vx') * var('ice plank dx'), 0),
                     eq(
@@ -381,9 +396,9 @@ def record_ice_lift_impact():
         ),
     ):
         with if_(
-            lt(
-                abs_(var('player_x') - item('obj_x', var('obj_platform_row'))),
-                item('obj_width', var('obj_platform_row')) + 8,
+            and_(
+                not_(lt(var('player_x'), item('obj_x', var('obj_platform_row')) - (item('obj_width', var('obj_platform_row')) + 8))),
+                lt(var('player_x'), item('obj_x', var('obj_platform_row')) + (item('obj_width', var('obj_platform_row')) + 8)),
             ),
         ):
             with if_(not_(and_(gt(var('vy'), item('obj_dy', var('obj_platform_row'))), gt(var('vy'), 0)))):

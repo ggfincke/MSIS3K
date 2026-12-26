@@ -41,7 +41,15 @@ def resolve_angel_island_rock():
                     and_(
                         and_(
                             gt(item('obj_active', var('obj_platform_row')), 0),
-                            lt(abs_(var('player_x') - item('obj_x', var('obj_platform_row'))), var('cached 3') + 8),
+                            and_(
+                                not_(
+                                    lt(
+                                        var('player_x'),
+                                        item('obj_x', var('obj_platform_row')) - (var('cached 3') + 8),
+                                    ),
+                                ),
+                                lt(var('player_x'), item('obj_x', var('obj_platform_row')) + (var('cached 3') + 8)),
+                            ),
                         ),
                         and_(
                             not_(and_(gt(var('vy'), item('obj_dy', var('obj_platform_row'))), gt(var('vy'), 0))),
