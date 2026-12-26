@@ -11,6 +11,7 @@ import {toolkit} from '../core/toolkit-root.mjs'
 import {projectSonicOnlyTape} from '../gate/gate-policy.mjs'
 import {normalizeTape} from '../replay/tape.mjs'
 import {bootVmInPage, exportVmSb3, openRuntimeSession} from './scratch-browser.ts'
+import {loadReferenceReceipt} from './scratch-campaign.ts'
 import {
   COMPACT_ASSET_LIMIT, COMPACT_SAVE_LIMIT, COMPACT_STATE_FIELDS, HYDROCITY_ASSET_LIMIT, HYDROCITY_SAVE_LIMIT,
   HYDROCITY_STATE_FIELDS, inspectArchiveStatic, loadCompactSlots, resolveHydrocityInput, sha256,
@@ -310,6 +311,82 @@ function makeSample(
   }
 }
 
+// the opening moves the player thousands of pixels before the controller is enabled
+const ACT1_FIELDS = [...COMPACT_STATE_FIELDS, 's3k_player_hold', 's3k_level_started', 'hurt_active', 's3k_transition_lock']
+type Act1State = Record<string, string | number>
+type FrameDigest = {sha256: string, nonEmpty: boolean}
+interface Act1Move {
+  titleState: Act1State
+  titleFrame: FrameDigest
+  entry: Act1State
+  idleStart: Act1State
+  start: Act1State
+  frameBefore: FrameDigest
+  after: Act1State
+  frameAfter: FrameDigest
+  bytes: number
+  contextLost: boolean
+}
+
+async function runAct1ControlledMove(page: any, restart = false): Promise<Act1Move> {
+  return page.evaluate(async ({fields, restart}: {fields: string[], restart: boolean}) => {
+    const g = (window as any).__msis3
+    const snap = () => g.readFields(fields)
+    if (restart) {
+      g.hold([])
+      g.vm.stopAll()
+      g.resetSeed(7001)
+    }
+    g.vm.greenFlag()
+    await g.until(() => g.v('campaign phase') === 'title', 2000)
+    g.index()
+    const titleState = snap()
+    const titleFrame = await g.frameDigest()
+    g.tap('z')
+    const playing = () => g.v('campaign phase') === 'play' && g.n('campaign act index') === 1 && g.v('mode') === 'play'
+    await g.until(() => playing() && g.n('stage_ticks') >= 2, 3500)
+    g.index()
+    const entry = snap()
+
+    // the flight ends before the ambush releases input. sample an idle interval after both locks clear
+    g.hold([])
+    await g.until(() => playing() && g.n('s3k_player_hold') === 0 && g.n('s3k_level_started') > 0
+      && g.n('s3k_transition_lock') === 0 && g.n('obj_controlled') === 0 && g.n('grounded') === 1, 3000)
+    const idleStart = snap()
+    await g.until(() => g.n('stage_ticks') >= Number(idleStart.stage_ticks) + 16, 80)
+    const start = snap()
+    const frameBefore = await g.frameDigest()
+    g.press('ArrowRight', true)
+    try {
+      await g.until(() => g.n('stage_ticks') >= Number(start.stage_ticks) + 120, 300)
+    } finally {
+      g.press('ArrowRight', false)
+    }
+    const after = snap()
+    const frameAfter = await g.frameDigest()
+    return {
+      titleState, titleFrame, entry, idleStart, start, frameBefore, after, frameAfter,
+      bytes: g.saveBytes(), contextLost: g.renderer.gl.isContextLost(),
+    }
+  }, {fields: ACT1_FIELDS, restart})
+}
+
+function isControlledAct1Move({entry, idleStart, start, after}: Act1Move) {
+  const free = (state: Act1State) => state.mode === 'play' && Number(state['campaign act index']) === 1
+    && Number(state.s3k_level_started) > 0 && Number(state.s3k_player_hold) === 0
+    && Number(state.s3k_transition_lock) === 0 && Number(state.obj_controlled) === 0
+    && Number(state.s3k_dead) === 0 && Number(state.hurt_active) === 0 && Number(state.deaths) === 0
+  return Number(entry.s3k_player_hold) === 1 && Number(entry.s3k_level_started) === 0
+    && free(start) && free(after) && Number(start.grounded) === 1
+    && Number(start.player_x) === Number(idleStart.player_x) && Number(start.ground_speed) === 0 && Number(start.vx) === 0
+    && Number(after.player_x) > Number(start.player_x) + 100 && Number(after.camera_x) > Number(start.camera_x) + 50
+}
+
+function isCleanAct1Restart(previousAfter: Act1State, {entry, start}: Act1Move) {
+  return Number(entry.stage_ticks) <= 10 && Number(entry.player_x) < Number(start.player_x)
+    && Number(start.player_x) < Number(previousAfter.player_x)
+}
+
 // compact-stock-movement: load in stock browser vm + renderer, move in act 1, green flag restart and move again
 export async function runCompactStockMovement(opts: CliOptions, ctx?: CaseRunContext): Promise<CaseResult> {
   const started = Date.now()
@@ -323,62 +400,30 @@ export async function runCompactStockMovement(opts: CliOptions, ctx?: CaseRunCon
   const session = await openRuntimeSession({mode: 'stock', archivePath, gl: opts.gl, ctx})
   try {
     const boot = await bootVmInPage(session, {slots})
-    const run = await session.page.evaluate(async (fields: readonly string[]) => {
-      const g = (window as any).__msis3
-      const snap = () => g.readFields(fields)
-      g.vm.greenFlag()
-      await g.until(() => g.v('campaign phase') === 'title', 2000)
-      g.index()
-      const titleFrame = await g.frameDigest()
-      const titleState = snap()
-      g.tap('z')
-      await g.until(() => g.v('campaign phase') === 'play' && g.n('campaign act index') === 1 && g.n('stage_ticks') >= 2, 3500)
-      g.index()
+    const initial = await runAct1ControlledMove(session.page)
+    ctx?.throwIfAborted()
+    // green flag restart in the same vm must cleanly reset and move again
+    const restart = await runAct1ControlledMove(session.page, true)
+    const run = {
+      titleState: initial.titleState,
+      titleFrame: initial.titleFrame,
+      playEntry: initial.entry,
+      playIdleStart: initial.idleStart,
+      playStart: initial.start,
+      beforeMoveFrame: initial.frameBefore,
+      afterMove: initial.after,
+      afterMoveFrame: initial.frameAfter,
+      playedBytes: initial.bytes,
+      restartEntry: restart.entry,
+      restartIdleStart: restart.idleStart,
+      restartStart: restart.start,
+      restartBeforeFrame: restart.frameBefore,
+      restartAfter: restart.after,
+      restartAfterFrame: restart.frameAfter,
+      postRestartBytes: restart.bytes,
+      contextLost: initial.contextLost || restart.contextLost,
+    }
 
-      const playStart = snap()
-      const beforeMoveFrame = await g.frameDigest()
-      g.press('ArrowRight', true)
-      for (let i = 0; i < 120; i++) {
-        g.step()
-        if (i % 20 === 19) await g.sleep()
-      }
-      g.press('ArrowRight', false)
-      const afterMove = snap()
-      const afterMoveFrame = await g.frameDigest()
-      const playedBytes = g.saveBytes()
-
-      // green flag restart in the same vm must cleanly reset and move again
-      g.hold([])
-      g.vm.stopAll()
-      g.resetSeed(7001)
-      g.vm.greenFlag()
-      await g.until(() => g.v('campaign phase') === 'title', 2000)
-      g.index()
-      g.tap('z')
-      await g.until(() => g.v('campaign phase') === 'play' && g.n('campaign act index') === 1 && g.n('stage_ticks') >= 2, 3500)
-      g.index()
-
-      const restartStart = snap()
-      const restartBeforeFrame = await g.frameDigest()
-      g.press('ArrowRight', true)
-      for (let i = 0; i < 120; i++) {
-        g.step()
-        if (i % 20 === 19) await g.sleep()
-      }
-      g.press('ArrowRight', false)
-      const restartAfter = snap()
-      const restartAfterFrame = await g.frameDigest()
-      const postRestartBytes = g.saveBytes()
-
-      return {
-        titleState, titleFrame, playStart, beforeMoveFrame, afterMove, afterMoveFrame, playedBytes,
-        restartStart, restartBeforeFrame, restartAfter, restartAfterFrame, postRestartBytes,
-        contextLost: g.renderer.gl.isContextLost(),
-      }
-    }, COMPACT_STATE_FIELDS)
-
-    const movedInitial = Number(run.afterMove.player_x) > Number(run.playStart.player_x) + 100
-    const movedRestart = Number(run.restartAfter.player_x) > Number(run.restartStart.player_x) + 100
     const checks: Record<string, boolean> = {
       staticWithinLimits: staticInfo.withinSaveLimit && staticInfo.withinAssetLimit && staticInfo.withinListLimit && !staticInfo.extensionProblems.length,
       noBrokenAssets: boot.brokenAssets.length === 0,
@@ -387,10 +432,10 @@ export async function runCompactStockMovement(opts: CliOptions, ctx?: CaseRunCon
       playedUnderLimit: run.playedBytes <= COMPACT_SAVE_LIMIT,
       postRestartUnderLimit: run.postRestartBytes <= COMPACT_SAVE_LIMIT,
       titleRendered: run.titleFrame.nonEmpty,
-      initialMoved: movedInitial && run.afterMove.mode === 'play' && Number(run.afterMove.deaths) === 0,
+      initialMoved: isControlledAct1Move(initial),
       initialFrameChanged: run.beforeMoveFrame.nonEmpty && run.afterMoveFrame.nonEmpty && run.beforeMoveFrame.sha256 !== run.afterMoveFrame.sha256,
-      restartResetCleanly: Number(run.restartStart.player_x) < Number(run.afterMove.player_x) && Number(run.restartStart.stage_ticks) <= 10,
-      restartMoved: movedRestart && run.restartAfter.mode === 'play' && Number(run.restartAfter.deaths) === 0,
+      restartResetCleanly: isCleanAct1Restart(initial.after, restart),
+      restartMoved: isControlledAct1Move(restart),
       restartFrameChanged: run.restartBeforeFrame.nonEmpty && run.restartAfterFrame.nonEmpty && run.restartBeforeFrame.sha256 !== run.restartAfterFrame.sha256,
       cleanBrowser: session.errors.length === 0 && session.unexpected.length === 0,
     }
@@ -747,6 +792,7 @@ export async function runCompactSaveReopen(opts: CliOptions, ctx?: CaseRunContex
   let boot1: any
   let freshBefore: any
   let freshExport: any
+  let playedMove: Act1Move
   let playedBefore: any
   let playedExport: any
   try {
@@ -755,22 +801,8 @@ export async function runCompactSaveReopen(opts: CliOptions, ctx?: CaseRunContex
     freshExport = await exportVmSb3(vm1, freshPath, 'window.__msis3.vm', ctx)
 
     ctx?.throwIfAborted()
-    await vm1.page.evaluate(async () => {
-      const g = (window as any).__msis3
-      g.vm.greenFlag()
-      await g.until(() => g.v('campaign phase') === 'title', 2000)
-      g.index()
-      g.tap('z')
-      await g.until(() => g.v('campaign phase') === 'play' && g.n('campaign act index') === 1 && g.n('stage_ticks') >= 2, 3500)
-      g.index()
-      g.press('ArrowRight', true)
-      for (let i = 0; i < 150; i++) {
-        g.step()
-        if (i % 20 === 19) await g.sleep()
-      }
-      g.press('ArrowRight', false)
-      g.vm.stopAll()
-    })
+    playedMove = await runAct1ControlledMove(vm1.page)
+    await vm1.page.evaluate(() => (window as any).__msis3.vm.stopAll())
     playedBefore = await captureStagePersistence(vm1, COMPACT_STATE_FIELDS)
     playedExport = await exportVmSb3(vm1, playedPath, 'window.__msis3.vm', ctx)
     errors.push(...vm1.errors, ...vm1.unexpected.map(u => 'vm1 unexpected: ' + u))
@@ -797,41 +829,25 @@ export async function runCompactSaveReopen(opts: CliOptions, ctx?: CaseRunContex
   let playedBoot: any
   let playedAfter: any
   let secondExport: any
-  let restartCheck: any
+  let restartCheck: Act1Move
   try {
     playedBoot = await bootVmInPage(vmPlayed, {slots})
     playedAfter = await captureStagePersistence(vmPlayed, COMPACT_STATE_FIELDS)
     secondExport = await exportVmSb3(vmPlayed, secondPath, 'window.__msis3.vm', ctx)
 
-    restartCheck = await vmPlayed.page.evaluate(async (fields: readonly string[]) => {
-      const g = (window as any).__msis3
-      g.vm.greenFlag()
-      await g.until(() => g.v('campaign phase') === 'title', 2000)
-      g.index()
-      g.tap('z')
-      await g.until(() => g.v('campaign phase') === 'play' && g.n('campaign act index') === 1 && g.n('stage_ticks') >= 2, 3500)
-      g.index()
-      const start = g.readFields(fields)
-      const frameBefore = await g.frameDigest()
-      g.press('ArrowRight', true)
-      for (let i = 0; i < 120; i++) {
-        g.step()
-        if (i % 20 === 19) await g.sleep()
-      }
-      g.press('ArrowRight', false)
-      const after = g.readFields(fields)
-      const frameAfter = await g.frameDigest()
-      return {start, after, frameBefore, frameAfter, bytes: g.saveBytes(), contextLost: g.renderer.gl.isContextLost()}
-    }, COMPACT_STATE_FIELDS)
+    ctx?.throwIfAborted()
+    restartCheck = await runAct1ControlledMove(vmPlayed.page)
     errors.push(...vmPlayed.errors, ...vmPlayed.unexpected.map(u => 'vmPlayed unexpected: ' + u))
   } finally {
     await vmPlayed.close()
   }
 
-  const scalarDiffs = Object.keys(playedBefore.scalars).filter(k => !isDeepStrictEqual(playedBefore.scalars[k], playedAfter.scalars[k]))
+  // scratch can return -0 for cos(270). project.json stores either sign of zero as the number 0
+  const sameScalar = (a: unknown, b: unknown) => (a === 0 && b === 0) || isDeepStrictEqual(a, b)
+  const scalarDiffs = Object.keys(playedBefore.scalars).filter(k => !sameScalar(playedBefore.scalars[k], playedAfter.scalars[k]))
   const listDiffs = Object.keys(playedBefore.lists).filter(k => !isDeepStrictEqual(playedBefore.lists[k], playedAfter.lists[k]))
-  const trackedDiffs = Object.keys(playedBefore.tracked).filter(k => !isDeepStrictEqual(playedBefore.tracked[k], playedAfter.tracked[k]))
-  const freshScalarDiffs = Object.keys(freshBefore.scalars).filter(k => !isDeepStrictEqual(freshBefore.scalars[k], freshAfter.scalars[k]))
+  const trackedDiffs = Object.keys(playedBefore.tracked).filter(k => !sameScalar(playedBefore.tracked[k], playedAfter.tracked[k]))
+  const freshScalarDiffs = Object.keys(freshBefore.scalars).filter(k => !sameScalar(freshBefore.scalars[k], freshAfter.scalars[k]))
   const freshListDiffs = Object.keys(freshBefore.lists).filter(k => !isDeepStrictEqual(freshBefore.lists[k], freshAfter.lists[k]))
 
   const checks: Record<string, boolean> = {
@@ -839,13 +855,19 @@ export async function runCompactSaveReopen(opts: CliOptions, ctx?: CaseRunContex
     freshSaveUnderLimit: freshExport.vmJsonBytes <= COMPACT_SAVE_LIMIT && freshAfter.bytes <= COMPACT_SAVE_LIMIT && freshExport.jsonExactMatch,
     freshCleanReopenNoBroken: freshBoot.brokenAssets.length === 0 && !freshBoot.contextLost,
     freshStatePreserved: freshScalarDiffs.length === 0 && freshListDiffs.length === 0,
-    playedMovedBeforeSave: Number(playedBefore.tracked.player_x) > 200 && Number(playedBefore.tracked.stage_ticks) >= 200,
+    playedMovedBeforeSave: isControlledAct1Move(playedMove)
+      && playedMove.frameBefore.nonEmpty && playedMove.frameAfter.nonEmpty
+      && playedMove.frameBefore.sha256 !== playedMove.frameAfter.sha256
+      && Number(playedBefore.tracked.player_x) === Number(playedMove.after.player_x)
+      && Number(playedBefore.tracked.stage_ticks) === Number(playedMove.after.stage_ticks)
+      && !playedMove.contextLost,
     playedSaveUnderLimit: playedExport.vmJsonBytes <= COMPACT_SAVE_LIMIT && playedAfter.bytes <= COMPACT_SAVE_LIMIT && playedExport.jsonExactMatch,
     playedCleanReopenNoBroken: playedBoot.brokenAssets.length === 0 && !playedBoot.contextLost,
     playedScalarsPreserved: scalarDiffs.length === 0 && trackedDiffs.length === 0,
     playedListsPreserved: listDiffs.length === 0,
     secondSaveUnderLimit: secondExport.vmJsonBytes <= COMPACT_SAVE_LIMIT && secondExport.jsonExactMatch,
-    reopenedGreenFlagRestartMoved: Number(restartCheck.after.player_x) > Number(restartCheck.start.player_x) + 100
+    reopenedGreenFlagRestartMoved: isCleanAct1Restart(playedAfter.tracked, restartCheck)
+      && isControlledAct1Move(restartCheck)
       && restartCheck.frameBefore.nonEmpty && restartCheck.frameAfter.nonEmpty
       && restartCheck.frameBefore.sha256 !== restartCheck.frameAfter.sha256
       && restartCheck.bytes <= COMPACT_SAVE_LIMIT && !restartCheck.contextLost,
@@ -868,10 +890,24 @@ export async function runCompactSaveReopen(opts: CliOptions, ctx?: CaseRunContex
     checks,
     evidence: {
       boot1, freshExport, freshBoot, freshScalarDiffs, freshListDiffs,
-      playedBeforeTracked: playedBefore.tracked, playedAfterTracked: playedAfter.tracked,
+      playedMove, playedBeforeTracked: playedBefore.tracked, playedAfterTracked: playedAfter.tracked,
       playedExport, playedBoot, secondExport, scalarDiffs, listDiffs, trackedDiffs, restartCheck,
     },
   }
+}
+
+// a campaign handoff can start the next act halfway through a two-tick frame. use only the timing from the receipt
+async function tallyTicks(path: string, act: number, tape: CampaignEdge[]) {
+  const reference = await loadReferenceReceipt(path)
+  const edges = reference.applied.filter(row => row[1] === act)
+  if (edges.length !== tape.length) throw Error(`Reference input count differs for act ${act}`)
+  return edges.map(([, , tick, key, down], i) => {
+    const [requested, button, pressed] = tape[i]
+    if (key !== button || down !== pressed || (tick !== requested && tick !== requested + 1)) {
+      throw Error(`Reference does not match act ${act} input ${i + 1}`)
+    }
+    return tick
+  })
 }
 
 // compact-transition-tally: real browser stock vm boss defeat, results tally and act handoff save-size samples
@@ -891,6 +927,7 @@ export async function runCompactTransitionTally(opts: CliOptions, ctx?: CaseRunC
   if (!Array.isArray(tape) || !tape.length) {
     throw new Error(`Missing segment ${segmentIndex} for act ${act} in ${keysPath}`)
   }
+  const ticks = opts.campaignReference ? await tallyTicks(opts.campaignReference, act, tape) : null
 
   const staticInfo = await inspectArchiveStatic(archivePath, {
     saveLimit: COMPACT_SAVE_LIMIT, assetLimit: COMPACT_ASSET_LIMIT, strictAssetLt: true,
@@ -901,7 +938,10 @@ export async function runCompactTransitionTally(opts: CliOptions, ctx?: CaseRunC
   try {
     // recorded key-tape replay requires deterministic one-pass stepping while keeping per-step gl.finish()
     const boot = await bootVmInPage(session, {slots, deterministicStep: true, syncGpu: true})
-    const run = await session.page.evaluate(async (cfg: {act: number, tape: CampaignEdge[], limit: number}) => {
+    await session.page.exposeFunction('tallyProgress', (message: string) => console.error(message))
+    const run = await session.page.evaluate(async (cfg: {
+      act: number, tape: CampaignEdge[], ticks: number[] | null, limit: number
+    }) => {
       const g = (window as any).__msis3
       const samples: SaveSample[] = []
       const record = (label: string) => {
@@ -935,6 +975,26 @@ export async function runCompactTransitionTally(opts: CliOptions, ctx?: CaseRunC
       let nextActReached = false
       let cause = 'timeout'
       const lastEdgeTick = cfg.tape.at(-1)![0]
+      const applied: number[] = []
+      const pressDue = (tick: number) => {
+        while (cursor < cfg.tape.length && (cfg.ticks?.[cursor] ?? cfg.tape[cursor][0]) <= tick) {
+          const [, key, down] = cfg.tape[cursor++]
+          applied.push(tick)
+          g.press(key, down)
+        }
+      }
+
+      // the menu starts on even ticks. deliver mid-frame input at the game's own keyboard poll
+      const keyboard = g.vm.runtime.ioDevices.keyboard
+      const readKey = keyboard.getKeyIsDown
+      if (cfg.ticks) {
+        keyboard.getKeyIsDown = function (key: string) {
+          if (cursor < cfg.tape.length && g.n('campaign act index') === cfg.act && g.v('campaign phase') === 'play') {
+            pressDue(g.n('stage_ticks'))
+          }
+          return readKey.call(this, key)
+        }
+      }
 
       for (let frame = 0; frame < 9000; frame++) {
         const curAct = g.n('campaign act index')
@@ -943,6 +1003,11 @@ export async function runCompactTransitionTally(opts: CliOptions, ctx?: CaseRunC
         const trans = g.n('s3k_transition_state')
         const defeated = g.n('obj_boss_defeated')
 
+        if (frame % 240 === 0 || phase !== prevPhase || trans !== prevTransition || defeated > prevBossDefeated) {
+          await (window as any).tallyProgress(
+            `Tally frame ${frame} act ${curAct} ${phase} tick ${tick} inputs ${cursor}/${cfg.tape.length} boss ${defeated} transition ${trans}`,
+          )
+        }
         if (phase !== prevPhase) {
           if (phase === 'enter') transitionObserved = true
           record(`phase-${prevPhase}-to-${phase}-act${curAct}`)
@@ -970,10 +1035,7 @@ export async function runCompactTransitionTally(opts: CliOptions, ctx?: CaseRunC
             cause = 'death'
             break
           }
-          while (cursor < cfg.tape.length && cfg.tape[cursor][0] <= tick) {
-            const [, key, down] = cfg.tape[cursor++]
-            g.press(key, down)
-          }
+          pressDue(tick)
           if (tick > lastEdgeTick + 3900) {
             cause = 'tape-exhausted'
             break
@@ -984,20 +1046,22 @@ export async function runCompactTransitionTally(opts: CliOptions, ctx?: CaseRunC
         g.step()
         if (frame % 25 === 24) await g.sleep()
       }
+      keyboard.getKeyIsDown = readKey
       g.hold([])
       const frameDigest = await g.frameDigest()
       const peak = samples.reduce((best, cur) => (cur.bytes > best.bytes ? cur : best), samples[0])
       return {
-        cause, bossDefeated, tallyObserved, transitionObserved, nextActReached,
+        cause, applied, bossDefeated, tallyObserved, transitionObserved, nextActReached,
         deaths: g.n('deaths'), score: g.n('score'), finalAct: g.n('campaign act index'),
         finalPhase: String(g.v('campaign phase')), sampleCount: samples.length, peak, samples, frameDigest,
       }
-    }, {act, tape, limit: COMPACT_SAVE_LIMIT})
+    }, {act, tape, ticks, limit: COMPACT_SAVE_LIMIT})
 
     const checks: Record<string, boolean> = {
       staticWithinLimits: staticInfo.withinSaveLimit && staticInfo.withinAssetLimit && staticInfo.withinListLimit && !staticInfo.extensionProblems.length,
       noBrokenAssets: boot.brokenAssets.length === 0,
       bossDefeated: run.bossDefeated,
+      inputsApplied: run.applied.length === tape.length && (!ticks || isDeepStrictEqual(run.applied, ticks)),
       tallyObserved: run.tallyObserved,
       transitionObserved: run.transitionObserved,
       nextActReached: run.nextActReached && run.cause === 'handoff' && run.deaths === 0,
@@ -1021,7 +1085,7 @@ export async function runCompactTransitionTally(opts: CliOptions, ctx?: CaseRunC
       archiveSha256: staticInfo.sha256,
       errors: [...session.errors, ...session.unexpected.map(u => 'unexpected request: ' + u)],
       checks,
-      evidence: {act, segmentIndex, keysPath, boot, ...run},
+      evidence: {act, segmentIndex, keysPath, reference: opts.campaignReference, boot, ...run},
     }
   } finally {
     await session.close()

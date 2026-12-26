@@ -102,7 +102,7 @@ export const CASE_SPECS: readonly CaseSpec[] = Object.freeze([
     assetLimit: COMPACT_ASSET_LIMIT,
     description: 'real browser stock vm act boss, results tally and act-handoff optical transition save-size samples against the 5,000,000 cap',
     requiredFlags: ['--compact', '--campaign-keys'],
-    optionalFlags: ['--manifest', '--gl', '--transition-act'],
+    optionalFlags: ['--manifest', '--gl', '--transition-act', '--campaign-reference'],
   },
   {
     id: 'compact-campaign-tw',

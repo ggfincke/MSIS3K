@@ -19,7 +19,7 @@ const USAGE = `node tools/verify/scratch.ts [options]
   --compact FILE.sb3             compact 6-zone Scratch campaign archive (5,000,000 byte JSON cap)
   --hydrocity PATH               Hydrocity standalone .sb3 or release-hydrocity dir (5,242,880 byte JSON cap)
   --campaign-keys FILE.json      private campaign key tape JSON (10 segment edge arrays)
-  --campaign-reference PATH      private reference campaign receipt.json or directory containing it
+  --campaign-reference PATH      campaign receipt or its folder (also supplies exact input ticks for tally)
   --manifest FILE.json           optional compact build manifest JSON (for compiled.slots & sha256)
   --gl gl-egl|swiftshader        ANGLE WebGL backend (default: gl-egl)
   --cpu-throttle N               optional CPU throttle factor for optical loading (default: 1)
