@@ -48,7 +48,7 @@ for _name, _anim in ANIMS.items():
     OFFSETS[_name] = len(FRAME_TABLE)
     FRAME_TABLE.extend(_anim['frames'])
 PIECES = ['piece' + str(k) for k in range(5)]
-# sub_49982 launches only while a piece's anim_frame is below $30 (-1 where it never reaches it, as js's findIndex)
+# a piece that never reaches anim_frame $30 has no launch cutoff before it deactivates
 PIECE_LAUNCH_UNTIL = [next((t for t, step in enumerate(ANIMS[piece]['steps']) if step >= 0x30), -1) for piece in PIECES]
 
 
@@ -640,8 +640,9 @@ def _piece_motion(C, pieces):
     def piece_item(table):
         return L[table][C.g('subtype') + 1]
 
+    launch_until = piece_item('hcz_boss2_piece_launch')
     lifted = all_(
-        C.g('timer') < piece_item('hcz_boss2_piece_launch'), ~V.grounded, V.obj_controlled.eq(0),
+        (launch_until < 0) | (C.g('timer') < launch_until), ~V.grounded, V.obj_controlled.eq(0),
         V.obj_boss_controlled.eq(0), ~(V.player_x < C.g('x') - 0xc), V.player_x < C.g('x') + 0xc,
         V.player_y > C.g('y') - 8, ~(V.player_y > C.g('y') + 0x38),
     )

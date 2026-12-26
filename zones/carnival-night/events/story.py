@@ -274,12 +274,14 @@ def _shake_tick():
 
 
 # every stage start (either act's, so no act 2 state reaches an act 1 start) & respawn starts lit w/ line 2 as
-# Pal_CNZ, the water flags clear (clearRAM _unkFA80), the flash, music wait, pin, forced walk & shake off, the 2B
-# layout bytes back & the objects' palette set lit
+# Pal_CNZ, the water flags clear (clearRAM _unkFA80), the flash, music wait & its pending fade, pin, forced walk &
+# shake off, the 2B layout bytes back & the objects' palette set lit
 def story_reset():
     return [
         V.cnz_lights.set(0), V.cnz_line2.set(0), V.cnz_water_cork.set(0), V.cnz_drain_armed.set(0),
-        V.cnz_flash.set(0), V.cnz_music_wait.set(0), V.cnz_pin.set(0), V.cnz_pin_x.set(0), V.cnz_story_input.set(0),
+        V.cnz_flash.set(0),
+        when((V.cnz_music_wait > 0) & V.s3k_music_override.eq('fade'), [V.s3k_music_override.set('')]),
+        V.cnz_music_wait.set(0), V.cnz_pin.set(0), V.cnz_pin_x.set(0), V.cnz_story_input.set(0),
         V.s3k_shake_timed.set(0), V.s3k_shake_offset.set(0), V.obj_palette_set.set(0),
         when(V.cnz_knux_layout, layout_2b(undo=True)),
     ]
