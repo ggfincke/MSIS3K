@@ -152,6 +152,7 @@ Game factory: `camera_limits`, `camera_reset`, `camera_tick`, `s3k_water_tick`, 
 Call sites:
 
 - `afterWindow`: the piece pool's flight (platforms, while `mgz_piece_live > 0`), `mgz_top_tick` (carriers), `mgz_boss_motion` (act 1), then `mgz_boss2_motion`, `mgz_drill_motion`, `mgz_collapse_tick` (act 2).
+- `afterContactsP2` checks the miniboss and the ground fight for the partner. The airborne carry remains scripted.
 - `afterContacts`: `mgz_boss_contacts` (act 1), `mgz_boss2_contacts` (act 2).
 - `resetTail` (`objects_reset`: `begin_stage` and the act switch): gates' `clear_triggers`, `mgz_events_reset`, `mgz_boss2_reset` (builds holding act 2).
 - `respawnHead`: badniks send a Tunnelbot still at work back to its home bob (act 1); a finished one stays gone.

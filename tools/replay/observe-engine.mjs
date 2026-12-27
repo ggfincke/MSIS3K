@@ -188,6 +188,7 @@ export async function createObserveEngine ({persistent = false, maxWarmPages = 2
   const pendingCalls = new Set()
   // warm pages keyed by `${sha256}:${scale ?? 1}` -> array of {key, context, page, clock, inUse, lastUsed, blockedCount, guards}
   const warmPages = []
+  let pendingPages = 0
 
   function evictSlot (slot) {
     slot.failed = true
@@ -295,18 +296,19 @@ export async function createObserveEngine ({persistent = false, maxWarmPages = 2
     return meta
   }
 
-  async function evictIdlePages () {
-    while (warmPages.length > maxWarmPages) {
+  async function evictIdlePages (partnerKey = null) {
+    while (warmPages.length + pendingPages > maxWarmPages) {
       const idle = warmPages.filter(slot => !slot.inUse).sort((a, b) => a.lastUsed - b.lastUsed)
       if (!idle.length) break
-      const victim = idle[0]
+      // a cached partner may still need its page for rows, pixels or the terminal tick
+      const victim = idle.find(slot => slot.key !== partnerKey) ?? idle[0]
       warmPages.splice(warmPages.indexOf(victim), 1)
       await victim.context.close().catch(() => {})
     }
   }
 
-  async function checkoutPage (side, snapshotScale, storageSeed, logErr) {
-    const key = side.subject.sha256 + ':' + (snapshotScale ?? 1)
+  async function checkoutPage (side, snapshotScale, storageSeed, logErr, partnerKey) {
+    const key = side.pageKey
     if (persistent && browser && !lostError) {
       const reusable = warmPages.find(slot => slot.key === key && !slot.inUse && !slot.failed && !slot.page?.isClosed?.())
       if (reusable) {
@@ -341,14 +343,17 @@ export async function createObserveEngine ({persistent = false, maxWarmPages = 2
         }
       }
     }
-    await ensureBrowser(logErr)
-    if (browser.version() !== side.key.browser.version) throw new Error('Browser changed after cache lookup')
+    const target = await ensureBrowser(logErr)
+    if (target.version() !== side.key.browser.version) throw new Error('Browser changed after cache lookup')
     const route = '/a-' + side.subject.sha256.slice(0, 16) + '.sb3'
     servedArchives.set(route, [side.subject.bytes, 'application/octet-stream'])
     servedRefs.set(route, (servedRefs.get(route) ?? 0) + 1)
     let context = null, slot = null
+    if (persistent) pendingPages++
     try {
-      context = await browser.newContext({
+      // reserve before yielding so simultaneous misses each make room before loading
+      if (persistent) await evictIdlePages(partnerKey)
+      context = await target.newContext({
         viewport: {width: 880, height: 480},
         ...(snapshotScale === null ? {} : {deviceScaleFactor: snapshotScale}),
       })
@@ -409,10 +414,7 @@ export async function createObserveEngine ({persistent = false, maxWarmPages = 2
       }
       slot.clock = await whileConnected(() => page.evaluate(() => window.msis3Observer.clock))
       if (slot.clock !== side.clock) throw new Error('Archive ' + side.name + ' runs on the ' + slot.clock + ' clock, but its settings name the ' + side.clock + ' clock')
-      if (persistent) {
-        warmPages.push(slot)
-        await evictIdlePages()
-      }
+      if (persistent) warmPages.push(slot)
       logErr('observe: page side=' + side.name + ' archive=' + side.subject.sha256.slice(0, 12) + ' source=fresh pageId=' + slot.pageId + ' reuse=0 warmPages=' + warmPages.length + ' browser=#' + browserLaunchSeq + ' browserPid=' + (browserPid ?? '-'))
       return slot
     } catch (error) {
@@ -424,6 +426,7 @@ export async function createObserveEngine ({persistent = false, maxWarmPages = 2
       if (context) await context.close().catch(() => {})
       throw error
     } finally {
+      if (persistent) pendingPages--
       const left = (servedRefs.get(route) ?? 1) - 1
       if (left <= 0) { servedRefs.delete(route); servedArchives.delete(route) }
       else servedRefs.set(route, left)
@@ -437,7 +440,10 @@ export async function createObserveEngine ({persistent = false, maxWarmPages = 2
       evictSlot(slot)
       slot.inUse = false
       await slot.context.close().catch(() => {})
-    } else slot.inUse = false
+    } else {
+      slot.inUse = false
+      await evictIdlePages()
+    }
   }
 
   async function runOne (argv, {onStdout = s => console.log(s), onStderr = s => console.error(s), requestId = null} = {}) {
@@ -657,6 +663,7 @@ export async function createObserveEngine ({persistent = false, maxWarmPages = 2
 
       sides = subjects.map((subject, i) => ({
         i, name: 'ab'[i], subject, offset: i ? shift : 0, clock: clocks[i], slot: null, page: null,
+        pageKey: subject.sha256 + ':' + (snapshotScale ?? 1),
         live: false, cached: null, cacheStatus: traceCache ? 'miss' : 'off',
         phase: 'init', targetTicks: tapes[i].ticks, windows: 0, ensureTick: null,
         initial: null, rows: [], recorded: 0, done: false, at: 0, replayed: 0,
@@ -712,7 +719,9 @@ export async function createObserveEngine ({persistent = false, maxWarmPages = 2
 
       async function openSide (side) {
         side.phase = 'checkout'
-        const slot = await checkoutPage(side, snapshotScale, storageSeeds[side.i], onStderr)
+        const partner = sides[1 - side.i]
+        const partnerKey = partner?.cached && !partner.page ? partner.pageKey : null
+        const slot = await checkoutPage(side, snapshotScale, storageSeeds[side.i], onStderr, partnerKey)
         if (runAborted) { await releasePage(slot, true); throw runError }
         checkedOut.push(slot)
         side.slot = slot

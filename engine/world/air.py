@@ -1,16 +1,21 @@
 # engine/world/air.py
-# sonic's air underwater (Obj_AirCountdown): the 30 s timer, its chimes, drowning track & drown, and the bubbles & numbers
+# underwater air (Obj_AirCountdown), the players' timers, warning bubbles & drowning
 
 from engine.core.blocks import L, V, broadcast, call, costume, declare, floor, join, list_, named, procedure, receive, repeat, \
     stamp, when
-from engine.player.physics import abs_
 from engine.core.tables import read_table
+from engine.player import assist, sidekick
+from engine.player.characters import P1, P2, characters_live
+from engine.player.physics import abs_
 from engine.world.terrain import active, sprite
 
 # air_left's full count, in seconds of air (Player_ResetAirTimer)
 AIR_FULL = 30
 # the bubble & number pool: Obj_AirCountdown's children take free object slots (AllocateObject); a full pool spawns none
 AIR_SLOTS = 16
+# one number lasts less than the two seconds until the next one
+SIDEKICK_NUMBER = AIR_SLOTS + 1
+SIDEKICK_AIR = {'s3k_sidekick_air_left': AIR_FULL, 's3k_sidekick_air_second': 0}
 ANIM_END, ANIM_POP, ANIM_FLASH = 0xFC, 0xD, 7
 EMPTY_FRAME = 0x16
 # Ani_AirCountdown's scripts in slot order, each its delay & frames; the end code goes on here
@@ -55,16 +60,64 @@ def _put(field, value):
     return L['s3k_air_' + field].replace(V.s3k_air_i, value)
 
 
+def _start_bubble(player, animation, count):
+    return [
+        _put('routine', INIT), _put('x', player.player_x + 6), _put('y', player.player_y), _put('angle', 0),
+        _put('anim', animation), _put('prev', 0), _put('index', 0), _put('delay', 0), _put('frame', 0),
+        _put('count', count),
+        when(player.facing < 0, [_put('x', player.player_x - 6), _put('angle', 0x40)]),
+    ]
+
+
+def _sidekick_air():
+    left, second = V.s3k_sidekick_air_left, V.s3k_sidekick_air_second
+    number = procedure('s3k_sidekick_air_number', [
+        V.s3k_air_i.set(SIDEKICK_NUMBER),
+        when(_slot('routine').eq(FREE), [V.s3k_air_live.change(1)]),
+        *_start_bubble(P2, floor(left / 2), 0x1C),
+    ], label='show how much air Tails has left',
+        comment='Tails has a separate slot for his numbers. This keeps all 16 slots and the random sequence for player 1.')
+    drown = procedure('s3k_sidekick_drown', [
+        call('s3k_p2_enter'), call('physics_respawn'),
+        V.player_pose.set('death'), V.vy.set(0), V.s3k_dead_ticks.set(120), call('s3k_p2_leave'),
+        assist.drop(), left.set(AIR_FULL), second.set(0),
+    ], label='start sinking as Tails',
+        comment='Respawning inside the swap costs no life. Tails sinks for two seconds before flying back.')
+    tick = procedure('s3k_sidekick_air_tick', [
+        when(sidekick.passing(), [
+            when(P2.in_water & ~P2.obj_shield.eq(BUBBLE_SHIELD), [
+                second.change(-1), when(second < 0, [
+                    second.set(59), left.change(-1),
+                    when(left < 0, [call('s3k_sidekick_drown')], else_=[
+                        when((left < 12) & (left % 2).eq(1), [call('s3k_sidekick_air_number')]),
+                    ]),
+                ]),
+            ], else_=[left.set(AIR_FULL)]),
+        ], else_=[left.set(AIR_FULL), second.set(0)]),
+        when((left > 12) & (L.s3k_air_routine[SIDEKICK_NUMBER] > FREE), [
+            L.s3k_air_routine.replace(SIDEKICK_NUMBER, FREE), V.s3k_air_live.change(-1),
+        ]),
+    ], label='count down air for the partner',
+        comment='Only following or carrying uses air. Surfacing restores 30 seconds and keeps the 60-tick clock.')
+    return [tick, number, drown]
+
+
 # the air's declarations & procedures for engine/game.py (a build holding a wet act): every scalar resets w/ the stage
 # (s3k_air_stage_reset), as Level clears the object ram & Sonic_Init fills air_left; view is the build's profile, whose view
 # a bubble rising out of is deleted
 def create_air(view):
+    # the bubbler uses this module's air & shield constants
+    from engine.objects.bubbler import breathe_bubble
+
+    chars = characters_live(view)
+    slots = SIDEKICK_NUMBER if chars else AIR_SLOTS
+    state = {**AIR_STATE, **SIDEKICK_AIR} if chars else AIR_STATE
     starts = [0]
     for script in AIR_ANIMS[:-1]:
         starts.append(starts[-1] + len(script))
     declarations = [
-        *(named(id, value) for id, value in AIR_STATE.items()),
-        *(list_('s3k_air_' + field, [0] * AIR_SLOTS) for field in SLOT_FIELDS),
+        *(named(id, value) for id, value in state.items()),
+        *(list_('s3k_air_' + field, [0] * slots) for field in SLOT_FIELDS),
         list_('s3k_air_anim_start', [start + 1 for start in starts]),
         list_('s3k_air_anim_bytes', [byte for script in AIR_ANIMS for byte in script]),
         list_('s3k_air_wobble', AIR_WOBBLE),
@@ -72,8 +125,8 @@ def create_air(view):
     ]
     procedures = []
 
-    def proc(id, body):
-        procedures.append(procedure(id, body))
+    def proc(id, body, *, label=None, comment=None):
+        procedures.append(procedure(id, body, label=label, comment=comment))
 
     # Player_ResetAirTimer: once the countdown has started (air 12 or less) the level's music comes back (engine/presentation/audio.py
     # picks invincibility's or the boss's as the source does), then the air is full
@@ -84,10 +137,12 @@ def create_air(view):
     # a breathed bubble (sub_2FBA8, which a zone's bubbler calls w/ its own sfx_Bubble cue): the air resets & sonic stops,
     # out of his jump & any air move, his roll undone, w/ a 35-tick move lock
     # adaptation: his anim $15 (the gulp) has no advance pose in our catalogs, so his pose follows his state
-    proc('s3k_air_bubble', [
-        call('s3k_air_reset'), call('s3k_cancel_air_moves'), V.vx.set(0), V.vy.set(0), V.ground_speed.set(0),
+    proc('s3k_air_bubble', breathe_bubble(chars), label='check who can breathe the bubble',
+         comment='Both players can breathe the same bubble. Stopping its rise tells the object to pop it once.')
+    proc('s3k_air_gulp', [
+        call('s3k_cancel_air_moves'), V.vx.set(0), V.vy.set(0), V.ground_speed.set(0),
         V.move_lock.set(35), V.s3k_jumping.set(0), V.jump_cut_possible.set(0), V.rolling.set(0),
-    ])
+    ], label='stop to take a breath')
 
     # Animate_Sprite over Ani_AirCountdown for slot s3k_air_i: a new anim restarts its script; the delay counts down past
     # zero, then the next byte is the frame, or $FC, which moves the slot to its next routine
@@ -126,9 +181,7 @@ def create_air(view):
                            V.s3k_air_i.change(1)]),
         when(V.s3k_air_s > 0, [
             V.s3k_air_i.set(V.s3k_air_s), V.s3k_air_live.change(1),
-            _put('routine', INIT), _put('x', V.player_x + 6), _put('y', V.player_y), _put('angle', 0), _put('anim', 6),
-            _put('prev', 0), _put('index', 0), _put('delay', 0), _put('frame', 0), _put('count', 0),
-            when(V.facing < 0, [_put('x', V.player_x - 6), _put('angle', 0x40)]),
+            *_start_bubble(P1, 6, 0),
             when(V.s3k_air_drown > 0, [
                 V.s3k_air_next.set(V.s3k_air_next % 8), _put('y', V.player_y + 12),
                 call('s3k_random_number'), _put('angle', V.s3k_rng_word % 256),
@@ -172,6 +225,8 @@ def create_air(view):
         V.s3k_air_next.change(-1), when(V.s3k_air_next < 0, [call('s3k_air_make_item')]),
     ])])
     between = call('s3k_air_between')
+    if chars:
+        procedures.extend(_sidekick_air())
     proc('s3k_air_tick', [
         # Sonic_InWater & Sonic_OutWater: each crossing resets the air; Obj_BubbleShield's setup does too
         when(V.s3k_dead.eq(0), [
@@ -181,13 +236,16 @@ def create_air(view):
         ]),
         # the in-level title card of an act switch (transition state 3; loc_2D810 & Obj_TitleCardWait) fills the air w/o
         # Player_ResetAirTimer, beside its Restore_LevelMusic
-        when(V.s3k_transition_state.eq(3) & ~V.s3k_air_card.eq(3), [V.s3k_air_left.set(AIR_FULL)]),
+        when(V.s3k_transition_state.eq(3) & ~V.s3k_air_card.eq(3), [
+            V.s3k_air_left.set(AIR_FULL), V.s3k_sidekick_air_left.set(AIR_FULL) if chars else [],
+        ]),
         V.s3k_air_card.set(V.s3k_transition_state),
         when(V.s3k_air_drown > 0, [
             V.s3k_air_drown.change(-1), when(V.s3k_air_drown.eq(0), [V.s3k_dead.set(1)], else_=[between]),
         ], else_=[when(V.s3k_dead.eq(0) & ~V.obj_shield.eq(BUBBLE_SHIELD) & V.in_water, [
             V.s3k_air_second.change(-1), when(V.s3k_air_second < 0, second, else_=[between]),
         ])]),
+        call('s3k_sidekick_air_tick') if chars else [],
     ])
 
     # sonic's routine $C: MoveSprite_TestGravity2 then $10 gravity, through the floor; the splash still plays out
@@ -202,8 +260,14 @@ def create_air(view):
     view_x, view_y = view['halfWidth'] + 16, 180 + 16
     routine = V.s3k_air_state
     free = [_put('routine', FREE), V.s3k_air_live.change(-1)]
+    in_tunnel = V.obj_tunnel > 0
+    restored = V.s3k_air_left > 12
+    if chars:
+        partner = V.s3k_air_i.eq(SIDEKICK_NUMBER)
+        in_tunnel = (~partner & in_tunnel) | (partner & (P2.obj_tunnel > 0))
+        restored = ~partner & restored
     rise = [
-        when(V.obj_tunnel > 0, [_put('base', _slot('base') + 4)]),
+        when(in_tunnel, [_put('base', _slot('base') + 4)]),
         _put('x', _slot('base') + L.s3k_air_wobble[_slot('angle') % 128 + 1]), _put('angle', (_slot('angle') + 1) % 256),
         call('s3k_air_show_number'),
         when(_slot('routine') < NUMBER, [
@@ -214,7 +278,7 @@ def create_air(view):
     ]
     display = [call('s3k_air_show_number'), call('s3k_air_animate')]
     # * the pool is walked only while a slot is live (s3k_air_live)
-    proc('s3k_air_bubbles', [when(V.s3k_air_live > 0, [V.s3k_air_i.set(1), repeat(AIR_SLOTS, [
+    proc('s3k_air_bubbles', [when(V.s3k_air_live > 0, [V.s3k_air_i.set(1), repeat(slots, [
         routine.set(_slot('routine')),
         when(routine > FREE, [
             when(routine.eq(GONE) | routine.eq(DONE), free),
@@ -231,7 +295,7 @@ def create_air(view):
             when(_slot('routine').eq(POPPED), display),
             # AirCountdown_AirLeft & _DisplayNumber: a number on the screen goes once the air is back over 12 s
             when(routine.eq(NUMBER) | routine.eq(FLASH), [
-                when(V.s3k_air_left > 12, free, else_=[
+                when(restored, free, else_=[
                     when(routine.eq(NUMBER), [
                         _put('count', _slot('count') - 1),
                         when(_slot('count').eq(0), [_put('routine', FLASH), _put('anim', _slot('anim') + 7), *display],
@@ -246,8 +310,8 @@ def create_air(view):
     # the stage reset (Level's object ram clear & Sonic_Init's air_left), which engine/game.py's stage_resets call; the
     # cursor & reads are set before every use
     proc('s3k_air_stage_reset', [
-        *(V[id].set(value) for id, value in AIR_STATE.items() if id not in AIR_SCRATCH),
-        V.s3k_air_i.set(1), repeat(AIR_SLOTS, [_put('routine', FREE), V.s3k_air_i.change(1)]),
+        *(V[id].set(value) for id, value in state.items() if id not in AIR_SCRATCH),
+        V.s3k_air_i.set(1), repeat(slots, [_put('routine', FREE), V.s3k_air_i.change(1)]),
     ])
     return {'declarations': declarations, 'procedures': procedures}
 
@@ -271,7 +335,7 @@ def air_sprite(*, catalog, place, wet_sonic, recolour, emit, read_art, size, res
     name = join('air-countdown-', at('frame'))
     look = when(y < V.s3k_water_visual_y - V.camera_y, [costume(join(name, '-wet'))], else_=[costume(name)]) if wet \
         else costume(name)
-    draw = [when(V.s3k_air_live > 0, [i.set(1), repeat(AIR_SLOTS, [
+    draw = [when(V.s3k_air_live > 0, [i.set(1), repeat(L.s3k_air_routine.length, [
         when((at('routine') > FREE) & ~at('frame').eq(EMPTY_FRAME), [
             x.set(at('x')), y.set(at('y')),
             when(at('routine') < NUMBER, [x.set(x - V.camera_x), y.set(y - V.camera_y)]),

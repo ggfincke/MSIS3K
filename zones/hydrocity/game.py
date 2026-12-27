@@ -16,6 +16,7 @@ from engine.objects.rows import all_, get, put
 from engine.world.shake import view_shake
 from engine.world.water import water_load, water_state, water_tick
 from zones.hydrocity.manifest import manifest
+from zones.hydrocity.objects.machinery import sidekick_move
 
 # the water rules' block hooks by the name manifest.json's water gives them: act 1's boss lock holds its last level, and
 # act 2's target freezes while the act switch's lock holds
@@ -330,6 +331,7 @@ def _transition_player(c, hold):
 
 
 ZONE = {
+    'sidekickMove': sidekick_move,
     'cameraLock': _camera_lock,
     'cameraReset': _camera_reset,
     'cameraTick': _camera_tick,

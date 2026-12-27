@@ -2,10 +2,12 @@
 # rising bubbles (Obj_Bubbler) in a zone's effect slots: each subtype's growth, the breath at full size & the surface
 
 from engine.core.tables import read_table
-from engine.world.air import BUBBLE_SHIELD
+from engine.world.air import AIR_FULL, BUBBLE_SHIELD
 from engine.core.blocks import V, broadcast, call, procedure, when
 from engine.objects.rows import all_, get, put
 from engine.objects.runtime import effect_slot_start, free_slot_search
+from engine.player import assist, sidekick
+from engine.player.characters import P1, P2
 
 # Ani_Bubbler's rising scripts by subtype: a frame's ticks (its delay + 1) & its frames; reaching the breathable frame
 # sets $2E (loc_2F9B0), so the smaller bubbles can't be breathed
@@ -58,13 +60,23 @@ def bubble_pool_spawn(c, spawns):
     ])
 
 
-# sub_2FBA8: a full-size bubble (frame 6, $2E) under which sonic's centre comes, 16 px either side & 16 below its
-# centre, w/o the bubble shield or full object control (a carrier's or a duct's), gives him air (engine/world/air.py
-# s3k_air_bubble) w/ sfx_Bubble & pops: it stops & shows Ani_Bubbler's pop (routine 6, anim + 4)
-def breathed():
-    return all_(V.s3k_dead.eq(0), ~V.obj_controlled, V.obj_tunnel.eq(0), V.player_x > get('x') - 16,
-                ~(V.player_x > get('x') + 16), V.player_y < get('y'), ~(V.player_y < get('y') - 16),
-                ~V.obj_shield.eq(BUBBLE_SHIELD))
+# sub_2FBA8 checks both centres against the same full-size bubble before it pops
+def breathed(player=P1):
+    return all_(player.s3k_dead.eq(0), ~player.obj_controlled, player.obj_tunnel.eq(0), player.player_x > get('x') - 16,
+                ~(player.player_x > get('x') + 16), player.player_y < get('y'), ~(player.player_y < get('y') - 16),
+                ~player.obj_shield.eq(BUBBLE_SHIELD))
+
+
+def breathe_bubble(chars):
+    """Check the rising bubble in obj_i during object motion, with player 1 live."""
+    first = when(breathed(), [call('s3k_air_reset'), call('s3k_air_gulp'), put('vy', 0)])
+    if not chars:
+        return [first]
+    return [first, when(sidekick.passing() & breathed(P2), [
+        V.s3k_sidekick_air_left.set(AIR_FULL),
+        call('s3k_p2_enter'), call('s3k_air_gulp'), call('s3k_char_clear'), call('s3k_p2_leave'),
+        assist.drop(), put('vy', 0),
+    ])]
 
 
 def bubble_spawn(state, subtype, *, life, rise=BUBBLE_RISE):
@@ -88,8 +100,9 @@ def bubble_tick(state, subtype, *, life):
     ]
     underwater = []
     if BREATHABLE_FRAME in frames:
-        underwater = [when((get('timer') > 0) & get('frame').eq(BREATHABLE_FRAME) & breathed(), [
-            call('s3k_air_bubble'), broadcast('sfx_air_bubble'), put('vy', 0), put('timer', 10), put('frame', 7),
+        underwater = [when((get('timer') > 0) & get('frame').eq(BREATHABLE_FRAME), [
+            call('s3k_air_bubble'),
+            when(get('vy').eq(0), [broadcast('sfx_air_bubble'), put('timer', 10), put('frame', 7)]),
         ])]
     rising.append(when(~(get('y') < V.s3k_water_y), [put('timer', 0)], else_=underwater))
     if underwater:

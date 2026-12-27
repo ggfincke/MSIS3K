@@ -102,6 +102,7 @@ boss2 = {
     'afterWindow': lambda c: for_act(c['acts'], 2, [
         call('mgz_boss2_motion'), call('mgz_drill_motion'), call('mgz_collapse_tick'),
     ]),
+    'afterContactsP2': lambda c: for_act(c['acts'], 2, [call('mgz_boss2_touch_body')]),
     'afterContacts': lambda c: for_act(c['acts'], 2, [call('mgz_boss2_contacts')]),
     # tails carries sonic as a boss hold; the zone polish catalog's carried pose hangs him from tails' row, while the
     # anchor hold under the view keeps his own pose
@@ -338,7 +339,8 @@ class _Boss2:
         ride = self._ride()
         procedures = [
             *self._reset_procedures(), self._motion_procedure(), self._drill_motion_procedure(ride),
-            self._collapse_procedure(), self._player_tick_procedure(), self._contacts_procedure(),
+            self._collapse_procedure(), self._player_tick_procedure(), self._touch_procedure(),
+            self._contacts_procedure(),
         ]
         return {'declarations': _declarations(), 'procedures': procedures}
 
@@ -1034,8 +1036,17 @@ class _Boss2:
             ]),
         ])
 
+    # the drill's touch alone: tails' pass runs it too, w/o the capsule button only player 1 presses
+    def _touch_procedure(self):
+        return procedure('mgz_boss2_touch_body', [
+            when((V.mgz_boss2_kind > 0) & self.B.g('visible').eq(1), [
+                V.obj_i.set(self.body), call('s3k_object_delta'), self._body_touch(),
+            ]),
+        ], label='touch the drill boss',
+           comment='Sonic runs this after his other contacts. A computer-controlled Tails runs it in his own pass.')
+
     def _contacts_procedure(self):
-        B, CAP = self.B, self.CAP
+        CAP = self.CAP
         # loc_546C2: sonic moving up through the hanging button's box (-$1A..$1A, -$1C..$1C) curled presses it in & opens
         # the capsule (frame 1, $40 ticks)
         # loc_86770 takes player 1 rolling or as tails (character_id 1)
@@ -1047,9 +1058,7 @@ class _Boss2:
             abs_(V.player_x - V.mgz_capsule_x) < 0x1a, abs_(V.player_y - V.mgz_button_y) < 0x1c,
         )
         return procedure('mgz_boss2_contacts', [
-            when((V.mgz_boss2_kind > 0) & B.g('visible').eq(1), [
-                V.obj_i.set(self.body), call('s3k_object_delta'), self._body_touch(),
-            ]),
+            call('mgz_boss2_touch_body'),
             when(pressed, [
                 V.mgz_capsule.set(2), V.mgz_capsule_frame.set(1), V.mgz_capsule_timer.set(0x40), CAP.p('vx', 0),
                 broadcast('sfx_switch'),

@@ -8,6 +8,8 @@ from zones.icecap.objects.terrain import object_sensor
 
 # states 0 & 1 are the badniks' off-screen wait
 WALK, DIVE, FALL, SLIDE, RISE, BRAKE, WAIT, TURN_WAIT = range(2, 10)
+# ObjSlot_Penguinator reserves four DPLC art slots shared across active Penguinators in an act
+SLOTS = 4
 SNOWDUST = 'icz-penguinator-snowdust'
 DUST_STATE = 64
 

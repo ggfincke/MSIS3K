@@ -435,8 +435,7 @@ const tapePath = (zone, tape) => join(root, 'zones', zone, 'tapes', tape + '.jso
 
 let failures = 0
 const summary = join(runDir, 'summary.txt')
-// * hosted jobs run the gate again after the time limit, so a failure may not get lost between rounds. each goes to
-// failures.txt at once & a resumed round judges a failed pair's saved evidence again (tools/verify/hosted.ts)
+// * hosted jobs & local releases can span rounds. log failures at once & judge saved evidence again on resume
 const keepFailures = process.env.MSIS3_KEEP_FAILURES === '1'
 const keepFailure = async line => { if (keepFailures) await appendFile(join(runDir, 'failures.txt'), line + '\n') }
 const note = async (line, failed = false) => {
@@ -449,7 +448,7 @@ await note('gate ' + args.label + ': ' + JSON.stringify({...args, lanes, zones, 
 for (const line of policyWarnings) await note(line)
 
 const deadlineRaw = process.env.MSIS3_DEADLINE_MS
-// a hosted gate stops itself 5 s before the queue would, which leaves time to write its verdict (as tools/verify/run.ts does)
+// when keeping failures the gate reserves its own 5 s to close the worker & write its verdict
 const deadlineMs = deadlineRaw === undefined || deadlineRaw === '' ? null : Number(deadlineRaw) - (keepFailures ? 5000 : 0)
 if (deadlineMs !== null && (!Number.isFinite(deadlineMs) || deadlineMs <= 0)) {
   throw new Error('MSIS3_DEADLINE_MS must be a positive epoch timestamp in milliseconds')
@@ -1661,6 +1660,10 @@ if (lanes.includes(9)) {
   }
 }
 
+// count each standalone or held zone once, even if the deadline cuts off its traces
+const reachZones = lanes.includes(6) ? tapeZones.filter(zone => policies[zone].water?.reach) : []
+planLane(6, reachZones.length)
+
 // the comparisons run --jobs at a time; a tape's L3 fixed-vs-hfr group runs sequentially in one slot
 await runTaskPool(tasks, jobs)
 
@@ -1693,10 +1696,8 @@ if (lanes.includes(5)) for (const zone of zones.filter(zone => policies[zone].va
 
 // the water reach over every trace this run wrote of each zone whose policy asks for it, a multi-zone project's
 // held zones included (its traces of a held zone's tapes start w/ that zone's name); reach-check fails over no trace
-const gameZones = [...new Set(zones.flatMap(zone => multiNames.has(zone) ? heldOf(zone) : [zone]))]
-if (lanes.includes(6)) for (const zone of gameZones.filter(zone => policies[zone].water?.reach)) {
+for (const zone of reachZones) {
   if (deadlineReached()) break
-  planLane(6)
   const result = await run(['tools/replay/reach-check.mjs', '--zone', zone, '--traces', runDir], join(runDir, 'reach-check-' + zone + '.log'))
   recordLane(6, 'executed', zone)
   const total = result.output.split('\n').find(text => text.startsWith('total: '))

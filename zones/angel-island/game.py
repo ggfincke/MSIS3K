@@ -17,6 +17,7 @@ from engine.world.water import water_load, water_state, water_tick
 from zones.angel_island.bosses.fire_breath import BOSS_FLAG, ENCOUNTER_T0, FIGHT_SPAWN, FIRE_REQUEST
 from zones.angel_island.events.act1_story import LOCK_X, TRIGGER_X
 from zones.angel_island.manifest import manifest
+from zones.angel_island.objects.machinery import sidekick_move
 from zones.angel_island.objects.native_draw import (NATIVE_COMPLETE, NATIVE_FRONT_COMPLETE, NATIVE_FRONT_RENDER,
                                             NATIVE_HIGH_COMPLETE, NATIVE_HIGH_RENDER, NATIVE_LOW_FRONT_COMPLETE,
                                             NATIVE_LOW_FRONT_RENDER)
@@ -931,6 +932,7 @@ def _zone_for(*, cells, loop_rows, layout):
         'cameraLock': _camera_lock,
         'cameraReset': _camera_reset,
         'cameraTick': _camera_tick,
+        'sidekickMove': sidekick_move,
         'playTail': _play_tail,
         # a held player's capture (the engine sets obj_controlled for the hold before the player's tick)
         'capture': lambda c: for_act(c['acts'], 1, [OPENING_CAPTURE]),

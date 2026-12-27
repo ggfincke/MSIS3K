@@ -3,7 +3,8 @@
 
 from engine.core.tables import read_table
 from engine.core.blocks import L, V, broadcast, call, floor, list_, procedure, replace, when
-from engine.player.characters import characters_live, source_radius
+from engine.player.assist import CARRY
+from engine.player.characters import P2, characters_live, source_radius
 from engine.objects.rows import abs_, all_, any_, get, put
 from engine.objects.runtime import hold_pose
 from zones.launch_base.world.sine import read_sine
@@ -218,6 +219,19 @@ def _reset(c):
     return [replace(name, slot, 0) for name in ('lbz_drum_angle', 'lbz_drum_cell', 'lbz_drum_rider') for slot in (1, 2)]
 
 
+def _partner_left(c):
+    if not characters_live(c['view']) or not c['live'](DRUM):
+        return []
+    row = L.lbz_drum_rider[2]
+    return [when(~(V.s3k_sidekick.eq(1) | V.s3k_sidekick.eq(CARRY)) & (row > 0), [
+        when(P2.obj_standing.eq(row), [P2.obj_standing.set(0), P2.grounded.set(0)]),
+        when(P2.obj_player_pose.eq('twirl') & P2.obj_player_pose_object.eq(row), [
+            P2.obj_player_pose.set(''), P2.obj_player_pose_object.set(0),
+        ]),
+        replace('lbz_drum_rider', 2, 0),
+    ])]
+
+
 def _home(c):
     return when(c['rowIs'](JET, REAR, FRONT), [put('visible', 0)])
 
@@ -245,6 +259,6 @@ family = {
     'solidKinds': [NOZZLE], 'platformKinds': [DRUM], 'travel': {NOZZLE: 112},
     'initRow': _init_row, 'childRows': _child_rows, 'rowEach': _rows, 'damageKinds': _hurt,
     'platformContactHead': _support, 'machineryContact': _contact, 'machineryContactP2': _partner_contact,
-    'resetTail': _reset, 'respawnTail': _reset, 'homeResets': _home, 'poses': _pose,
+    'resetTail': _reset, 'respawnTail': _reset, 'afterWindow': _partner_left, 'homeResets': _home, 'poses': _pose,
     'declarationsAfterSprings': _declarations, 'proceduresAfterContacts': _procedures,
 }

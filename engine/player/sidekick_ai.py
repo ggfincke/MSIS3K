@@ -137,11 +137,17 @@ def _respawn():
 def _catch_up():
     cleared = ['vx', 'vy', 'ground_speed', 's3k_char_state', 'move_lock', 'spin_charge', 'rolling', 'grounded',
                'obj_standing', 'invulnerable_ticks', 's3k_shoes_ticks']
-    return [when(_every(0x3F) & ~V.obj_controlled, [
+    fly = [when(_every(0x3F) & ~V.obj_controlled, [
         V.s3k_cpu_routine.set(ROUTINE['fly_in']), _p2('player_x').set(V.player_x), V.s3k_cpu_target_x.set(V.player_x),
         V.s3k_cpu_target_y.set(V.player_y), _p2('player_y').set(V.player_y + 0xC0),
         *(_p2(id).set(0) for id in cleared), _p2('player_pose').set('fly'),
     ]), *_flying_anim()]
+    # only a drown delays the fly-in. sink through the floor like s3k_air_sink, then wait off screen
+    sinking = _p2('s3k_dead_ticks')
+    return [when(sinking > 0, [
+        _p2('player_y').change(_p2('vy')), _p2('vy').change(-16 / 256),
+        sinking.change(-1), when(sinking.eq(0), _respawn()),
+    ], else_=fly)]
 
 
 # loc_13C50's x step: |dx| / 16 up to 12, plus player 1's whole x speed & 1; one that would pass the target lands
@@ -247,8 +253,7 @@ def _steer():
     return [
         V.s3k_cpu_dx.set(V.s3k_cpu_target_x),
         when(~(V.obj_standing > 0) & (V.ground_speed < 4), [V.s3k_cpu_dx.change(-0x20)]),
-        *(V['s3k_cpu_held_' + action].set(_bit_value(action)) for action in _PAD),
-        V.s3k_cpu_press.set(_bit_value('press')), V.s3k_cpu_branch.set(0),
+        V.s3k_cpu_branch.set(0),
         when(_p2('player_pose').eq('push') & ~_bit('push'), [V.s3k_cpu_branch.set(1)],
              else_=[*_toward(), *_height_test()]),
         # loc_13E9C: on a 64-frame beat, unless ducking, jump held & pressed & the auto jump set
@@ -266,9 +271,17 @@ def _follow(view):
         _p2('grounded').set(0), _p2('obj_standing').set(0), _p2('player_pose').set('fly'), *_flying_anim(),
     ], else_=[
         *_off_screen(view),
-        when(V.s3k_sidekick.eq(1) & ~_p2('obj_controlled'), [
-            when((_p2('move_lock') > 0) & _p2('ground_speed').eq(0), [V.s3k_cpu_routine.set(ROUTINE['spindash'])]),
-            *_steer(),
+        when(V.s3k_sidekick.eq(1), [
+            # a rider can jump off or pump a barrel without the steering step nudging his x
+            *(V['s3k_cpu_held_' + action].set(_bit_value(action)) for action in _PAD),
+            V.s3k_cpu_press.set(_bit_value('press')),
+            when(_p2('obj_controlled'), [
+                # a ride can spend player 1's press before the history sees it. use the rider's last pad for that edge
+                when(V.s3k_cpu_held_jump & ~_p2('z_prev'), [V.s3k_cpu_press.set(1)]),
+            ], else_=[
+                when((_p2('move_lock') > 0) & _p2('ground_speed').eq(0), [V.s3k_cpu_routine.set(ROUTINE['spindash'])]),
+                *_steer(),
+            ]),
         ]),
     ])
 

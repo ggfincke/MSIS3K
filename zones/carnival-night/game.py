@@ -15,6 +15,7 @@ from zones.carnival_night.events.end import end_game
 from zones.carnival_night.events.triggers import events_game
 from zones.carnival_night.events.intro import intro_game
 from zones.carnival_night.manifest import manifest
+from zones.carnival_night.objects.machinery import sidekick_move
 from zones.carnival_night.events.story import story_game, story_rows
 
 if TYPE_CHECKING:
@@ -113,6 +114,7 @@ def _blend(c, knuckles):
 
 # each field is called w/ engine/game.py's c = {view, acts, has, both, half, actData}
 ZONE = {
+    'sidekickMove': sidekick_move,
     **{field: JOIN.blocks(field) for field in JOINED},
     # the dry act's line, then the parts' own stage starts
     'stageStart': lambda c: [_dry_start(c), *JOIN.each('stageStart', c)],

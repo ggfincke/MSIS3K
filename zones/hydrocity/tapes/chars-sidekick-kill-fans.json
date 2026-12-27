@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "the sidekick's death must not reset the fans sonic is riding: act1-tour-play's inputs in sonic & tails mode w/ one added set at 5041, mid-ride in the fan shaft (obj_tunnel 9): the cpu sidekick is put under the kill line (s3k_p2_player_y -4000), so his own pass kills him (s3k_sidekick 1 -> 2). His kill no longer runs the zone's machinery reset, so the ride goes on through the shaft's fans (obj_tunnel 9, 7 at 5081, 5 at 5111, the shaft's own end after 5113) w/ the current on; before the fix the shared fan & water-wall rows reset and sonic dropped out of the duct. End: the tour's own end, mode play, deaths 0",
+  "description": "the sidekick's death must not reset the fans sonic is riding: act1-tour-play's inputs in sonic & tails mode w/ a bubble shield for tails at 4745 to refill his air on the bar. Remove it at 4746 so the kill test starts with tails active and unshielded while sonic rides the fans. At 5041, midway through the fan shaft (obj_tunnel 9), the cpu sidekick is put under the kill line (s3k_p2_player_y -4000), so his own pass kills him (s3k_sidekick 1 -> 2). His kill no longer runs the zone's machinery reset, so the ride goes on through the shaft's fans (obj_tunnel 9, 7 at 5081, 5 at 5111, the shaft's own end after 5113) w/ the current on; before the fix the shared fan & water-wall rows reset and sonic dropped out of the duct. End: the tour's own end, mode play, deaths 0",
   "ticks": 5457,
   "inputs": [
     {"tick": 1, "set": {"s3k_character": 0}},
@@ -32,6 +32,8 @@
     {"key": "left", "from": 3801, "to": 3933},
     {"key": "right", "from": 3933, "to": 5457},
     {"key": "z", "from": 4233, "to": 4253},
+    {"tick": 4745, "set": {"s3k_p2_obj_shield": 7}},
+    {"tick": 4746, "set": {"s3k_p2_obj_shield": 0}},
     {"key": "z", "from": 4853, "to": 4859},
     {"tick": 5041, "set": {"s3k_p2_player_y": -4000}}
   ],

@@ -163,8 +163,12 @@ if (values.freeze) {
   if (values.repairs) process.env.MSIS3_REPAIR_REVIEW = '1'
   else delete process.env.MSIS3_REPAIR_REVIEW
   if (values.cold || values.repairs) flags.push('--trace-cache','off')
-  // reserve time to close the worker and persist coverage before the outer deadline
-  process.env.MSIS3_DEADLINE_MS = String(Number(process.env.MSIS3_DEADLINE_MS)-5000)
+  // save failed pairs from the first attempt so a bounded release can recheck them on resume
+  if (release && !values.cold) process.env.MSIS3_KEEP_FAILURES ??= '1'
+  // the gate reserves its own shutdown time when keeping failures
+  if (process.env.MSIS3_KEEP_FAILURES !== '1') {
+    process.env.MSIS3_DEADLINE_MS = String(Number(process.env.MSIS3_DEADLINE_MS)-5000)
+  }
   process.env.MSIS3_CHECKPOINT_DIR = join(dir,'proof')
   process.env.MSIS3_RESUME = values.resume ? '1' : '0'
   note('gate',Object.entries(work.lanes).flatMap(([lane,items])=>items.map(id=>lane+'/'+id)))

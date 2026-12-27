@@ -7,11 +7,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypedDict
 
-from engine.core.blocks import (V, append, block, broadcast, call, change, clear, eq, floor, item, join, length, list_,
+from engine.core.blocks import (L, V, append, block, broadcast, call, change, clear, eq, floor, item, join, length, list_,
                            procedure, receive, repeat, replace, scalar, set_, until, when)
 from engine.core.fence import stamper
 from engine.core.js_compat import js_dumps, js_entries, js_string, js_truthy
 from engine.objects.kinds import starpost_ball
+from engine.objects.monitor import icon_y
 from engine.objects.rows import get
 from zones.angel_island.manifest import manifest
 from zones.angel_island.objects.native_oneup import OneupSwap, oneup_twins
@@ -378,6 +379,7 @@ class _Tables:
                 if not self.known(kind):
                     raise ValueError(f'AIZ native draw state {pool} {state} names {kind}, which has no native pose')
                 self.state_sheet[index * self.state_count + int(state)] = self.sheet_of(kind)
+        self.icon_sheet = self.sheet_of('monitor-content')
         self.K = len(self.sheets) - 1
 
     # per act & sheet: the pose act (own or fallback), the frame range & the frame -> pose list
@@ -1352,6 +1354,11 @@ class _Stamp:
             # a low sheet row in a high pass is there for its pose's high pieces
             _put('split', 0),
             when((_r('k') > 0) & (_r('pass') > 1), [when(item(NATIVE_HIGH, _r('row')).eq(0), [_put('split', 1)])]) if 1 in T.sheet_mixed else [],
+            # only the rising icon can submit an inactive monitor. keep its frame, but draw the whole high pose
+            when(self.draws('monitor') & g('active').eq(0), [
+                _put('k', T.icon_sheet), _put('split', 0),
+                _put('at_y', icon_y(L.obj_monitor_rows.index_of(_r('row')), self.c['view']['interpolated'])),
+            ]),
             when(_r('k') < 0, [set_(_f('state'), g('state')),
                                when(self.state_ok(), [pull('k', 'state_sheet', self.state_index(_r('k')))], else_=[_put('k', 0)])]),
             when(_r('k') > 0, drawn, else_=[change(_f('faults'), 1)]),
@@ -1402,6 +1409,12 @@ class _Stamp:
         end = [
             # counting sort: the pass's back bucket first, each bucket's rows from its last slot to its first
             [when(_r('pass').eq(p), walk_buckets(buckets)) for p, buckets in enumerate(PASS_BUCKETS)],
+            # the high sprite band behind the player carries the rising screen
+            when(_r('pass').eq(2) & V.mode_active.eq(1), [
+                _put('i', 1), repeat(L.obj_monitor_rows.length, [
+                    append(_f('order'), L.obj_monitor_rows[_r('i')]), change(_f('i'), 1),
+                ]),
+            ]),
             self.pull('scene', 'scene_of_state', (V.s3k_act - 1) * T.max_states + V.aiz_world_state),
             when(V[NATIVE_PALETTE] > 0, [self.pull('pscene', 'palette_scene', V[NATIVE_PALETTE])]) if palettes else [],
             _put('n', 1), repeat(length(_f('order')), [_put('row', item(_f('order'), _r('n'))), resolve, change(_f('n'), 1)]),

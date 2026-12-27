@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "description": "Wake two Penguinators on the upper path, then three on the lower path in the same horizontal load window. A homing hit on the fifth must miss. The fourth must still award a defeat.",
+  "ticks": 166,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 1, "s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {
+      "tick": 150,
+      "set": {
+        "player_x": 19220, "player_y": -239,
+        "previous_x": 19220, "previous_y": -239,
+        "camera_x": 19220, "camera_y": -239,
+        "camera_native_x": 19220, "camera_native_y": -255, "s3k_camera_follow_y": -239,
+        "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "obj_standing": 0,
+        "rolling": 0, "hurt_active": 0, "invulnerable_ticks": 0, "rings": 10,
+        "obj_shield": 0, "obj_invincibility_ticks": 0, "s3k_collision_plane": 0, "icz_entry_phase": 0
+      }
+    },
+    {
+      "tick": 155,
+      "set": {
+        "player_x": 19276, "player_y": -1456,
+        "previous_x": 19276, "previous_y": -1456,
+        "camera_x": 19276, "camera_y": -1456,
+        "camera_native_x": 19276, "camera_native_y": -1472, "s3k_camera_follow_y": -1456,
+        "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "obj_standing": 0
+      }
+    },
+    {"tick": 161, "set": {"hit_request": 403}},
+    {"tick": 165, "set": {"hit_request": 401}}
+  ],
+  "expect": {
+    "156": {"icz_penguinator_count": 4},
+    "161": {"obj_enemy_defeats": "0", "obj_homing_hits": "0", "score": "0"},
+    "165": {"obj_enemy_defeats": 1, "obj_homing_hits": 1, "score": 100, "rings": 10}
+  }
+}

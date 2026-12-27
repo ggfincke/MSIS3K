@@ -82,6 +82,7 @@ boss = {
     'initRow': _init_row,
     'retained': _retained,
     'afterWindow': lambda c: for_act(c['acts'], 1, [call('mgz_boss_motion')]),
+    'afterContactsP2': lambda c: for_act(c['acts'], 1, [call('mgz_boss_contacts')]),
     'afterContacts': lambda c: for_act(c['acts'], 1, [call('mgz_boss_contacts')]),
 }
 

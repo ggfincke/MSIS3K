@@ -293,7 +293,8 @@ class _EndBoss:
 
     def build(self):
         return {'declarations': _declarations(), 'procedures': [
-            self._reset_procedure(), self._respawn_procedure(), self._motion_procedure(), self._contacts_procedure(),
+            self._reset_procedure(), self._respawn_procedure(), self._motion_procedure(), self._touch_procedure(),
+            self._contacts_procedure(),
         ]}
 
     # ---- reset & respawn
@@ -726,18 +727,23 @@ class _EndBoss:
             ]),
         ]
 
+    # the body & parts' touch alone: tails' pass runs it too, w/o the button, cannon & pull that are sonic's
+    def _touch_procedure(self):
+        return procedure('cnz_end_touch_body', [self._hits(), *self._flash()], label='touch the end boss',
+                         comment='Sonic runs this after his other contacts. A computer-controlled Tails runs it in his own pass.')
+
     def _contacts_procedure(self):
         BTN, CN = self.BTN, self.CN
         caught = all_(END.eq(CANNON), V.cnz_cannon.eq(self.one['cannon']), V.cnz_cannon_phase.eq(1))
         return procedure('cnz_end_contacts', [
-            self._hits(),
+            call('cnz_end_touch_body'),
             # loc_8672A: a standing sonic presses the button (frame $C); the capsule opens on the next tick
             when(V.cnz_end_cap.eq(1) & V.obj_standing.eq(self.one['button']), [
                 BTN.p('frame', 0xC), V.cnz_end_cap.set(-1),
             ]),
             # loc_6E7B6: sonic in the cannon (its state 1): Ctrl_1_locked, Camera_target_max_Y_pos $200 (end.py), $BF
             when(caught, [END.set(CAUGHT), V.cnz_end_aim.set(0xBF), V.s3k_ctrl_locked.set(1)]),
-            self._pull(), *self._flash(),
+            self._pull(),
             CN.p('dx', 0),
         ])
 
@@ -770,5 +776,6 @@ end_boss = {
     'respawnTail': lambda c: _act2(c, [call('cnz_end_respawn')]),
     # the parts move once a tick by row number, before the standing carry reads the capsule's (zero) deltas
     'afterWindow': lambda c: _act2(c, [call('cnz_end_motion')]),
+    'afterContactsP2': lambda c: _act2(c, [call('cnz_end_touch_body')]),
     'afterContacts': lambda c: _act2(c, [call('cnz_end_contacts')]),
 }

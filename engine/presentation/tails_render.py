@@ -143,7 +143,7 @@ def _carried(rec, c, name):
     ]
 
 
-# player 1 under a carrier's pose: each named pose's stand-in drawn & char_carried set, which keeps his own draw out;
+# either rider under a carrier's pose: each named pose's stand-in drawn & char_carried set, which keeps his own draw out;
 # a pose the table leaves out keeps his own, as do the hurt & death poses over a pose a hit or the kill left
 def _carried_draw(rec, c):
     stand_ins = [when(test, _carried(rec, c, name)) for name, test in c['objectPoseTests'](rec, 0)]
@@ -173,11 +173,14 @@ def draw(rec, c):
         grip = when(tired & ~scripted, [carry_grip_position(place, rec.facing, hand_x=2, hand_y=3.5)],
                     else_=[carry_grip_position(place, rec.facing)])
         return [
-            when(dead | carrying, [], else_=tail), *_surface_angle(rec), *_place(rec, c),
-            when(dead, [death], else_=[
-                when(scripted & carrying, [_timed(rec, c['animations']['tails_fly'], V.stage_ticks)], else_=body),
-                when(carrying, [grip]),
-            ]), c['stamp'](),
+            *_carried_draw(rec, c),
+            when(V.char_carried.eq(0), [
+                when(dead | carrying, [], else_=tail), *_surface_angle(rec), *_place(rec, c),
+                when(dead, [death], else_=[
+                    when(scripted & carrying, [_timed(rec, c['animations']['tails_fly'], V.stage_ticks)], else_=body),
+                    when(carrying, [grip]),
+                ]), c['stamp'](),
+            ]),
         ]
     carried = V.char_carried.eq(1)
     return [

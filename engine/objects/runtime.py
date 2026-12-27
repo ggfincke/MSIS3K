@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 from engine.player import assist, tails
+from engine.objects import monitor
 from engine.core.acts import act_dir, for_act
 from engine.objects.animals import ANIMAL_KIND, animal_rows, animal_state_kinds, create_animals
 from engine.core.animate import flicker
@@ -385,6 +386,8 @@ class ObjectDescriptor(TypedDict, total=False):
     enemyContactP2: ObjectFragment
     contactsDrop: ObjectFragment
     afterContacts: ObjectFragment
+    # detached boss hazards can reach the sidekick even when their parent is out of his contact box
+    afterContactsP2: ObjectFragment
     drawPasses: Callable[[dict], DrawPasses | None]
     # row -> truthy for the rows drawPasses sends to the front pass (the build-time obj_front column)
     front: Callable[[dict], object]
@@ -409,7 +412,7 @@ OBJECT_FIELDS = (
     'projectileHead', 'projectileTail', 'nearMotion',
     'afterWindow', 'platformContactHead', 'platformLanding', 'story', 'targetExclusions', 'recheckTargetExclusions',
     'boss2', 'proceduresAfterContacts',
-    'damageKinds', 'contactsHead', 'enemyContact', 'enemyContactP2', 'contactsDrop', 'afterContacts',
+    'damageKinds', 'contactsHead', 'enemyContact', 'enemyContactP2', 'contactsDrop', 'afterContacts', 'afterContactsP2',
     'drawPasses', 'front', 'zoneRows', 'stamp', 'animals',
 )
 
@@ -417,7 +420,7 @@ OBJECT_FIELDS = (
 _FAMILY_FRAGMENTS = [
     'rowEach', 'nearMotion', 'resetTail', 'respawnHead', 'respawnTail', 'poses', 'afterWindow', 'platformContactHead',
     'spawnProjectile', 'spawnEffectHead', 'spawnEffectTail', 'projectileHead', 'projectileTail', 'enemyMotion',
-    'enemyContact', 'machineryContact', 'machineryContactP2', 'contactsDrop', 'afterContacts', 'damageKinds',
+    'enemyContact', 'machineryContact', 'machineryContactP2', 'contactsDrop', 'afterContacts', 'afterContactsP2', 'damageKinds',
     'targetExclusions',
     'proceduresAfterEffects', 'proceduresAfterContacts',
 ]
@@ -1032,6 +1035,7 @@ class _ObjectsBuilder:
         else:
             declarations.extend(list_('obj_' + name, items) for name, items in js_entries(self.draw_tables['lists']))
         declarations.extend(list_(id, []) for id in ('obj_nearby', 'obj_nearby_paths', 'obj_slots', 'obj_platforms'))
+        declarations.extend(monitor.declarations())
         # the sidekick's own side of each plane switcher (_path_reset_p2)
         if self.chars:
             declarations.append(list_('s3k_p2_path_side', []))
@@ -1197,6 +1201,7 @@ class _ObjectsBuilder:
         # * the shield & invincibility are sonic's, cleared by begin_stage through physics_reset, so the seamless
         # act switch keeps both (HCZ1BGE_DoTransition & MGZ1BGE_Transition leave them alone)
         procedures.append(procedure('objects_reset', [
+            monitor.clear_icons(),
             V.obj_i.set(V.obj_row_start), repeat(V.obj_row_count, [call('s3k_object_home'), V.obj_i.change(1)]),
             _fragment(zone, 'resetState', c), V.obj_checkpoint_priority.set(0), V.obj_checkpoint_number.set(0),
             V.s3k_player_priority.set(0),
@@ -1300,6 +1305,7 @@ class _ObjectsBuilder:
             site=self.site,
         )
         procedures.append(_object_row(self.row_params))
+        procedures.append(monitor.rise_icons())
         windows = (self._window_act(1) if self.has(1) else [], self._window_act(2) if self.has(2) else [])
         sparkling = all_(get('active').eq(2), self.dispatch.row_test('ring')) if self.ring_span_rows else None
         procedures.append(_objects_motion(view=self.view, within=self.within, acts=self.acts, windows=windows,
@@ -1366,7 +1372,8 @@ class _ObjectsBuilder:
         procedures.extend(_object_contacts(params))
         if self.chars:
             procedures.extend(_object_contacts_p2(params, self._sidekick_box(), self.wdy,
-                                                  _fragment(zone, 'machineryContactP2', c)))
+                                                  _fragment(zone, 'machineryContactP2', c),
+                                                  _fragment(zone, 'afterContactsP2', c)))
 
     # the sidekick's contact box: past the widest & tallest row's half extent (80 px at least, past the zones' own
     # touch boxes) by a body (tails' 8 px half width & 11 px radius plus a step's travel)
@@ -1374,7 +1381,7 @@ class _ObjectsBuilder:
         def widest(field):
             return max((_number(row.get(field)) or 0 for row in self.rows if row['kind'] != 'path'), default=0)
 
-        return max(widest('width'), 80) + 48, max(widest('top'), 80) + 48
+        return max(widest('width'), 80) + 48, max(widest('top'), widest('contactHeight'), 80) + 48
 
     # the gates' flag lists & the ring row, once every gated chain is built, then the kind write check & scratch's nest
     def _finish_procedures(self):
@@ -1465,9 +1472,15 @@ class _ObjectsBuilder:
         zone_rows = coalesce(_call(self.zone, 'zoneRows', self.c), {})
         zone_metadata = coalesce(_call(self.zone, 'metadata', self.c), {})
         giant = self.giant
+        targets = [target, giant['target']]
+        # native pages already own the separate screen poses. the other zones get their crops from stage.py
+        if not self.stamping and self.live('monitor'):
+            wet = any(entry['name'] == 'monitor-2-wet' for entry in self.assets)
+            targets.append(monitor.icon_target(chars=self.chars, place=self.place, wdy=self.wdy, wet=wet,
+                                               interpolated=self.view['interpolated']))
         return {
             'declarations': self.declarations, 'procedures': self.procedures, 'rowsFill': 'obj_rows_fill',
-            'targets': [target, giant['target']], 'fencedTargets': [target['name'], giant['target']['name']],
+            'targets': targets, 'fencedTargets': [sprite['name'] for sprite in targets],
             'compactTargets': [target['name']],
             'media': {'targetName': target['name'], 'entries': self.art['entries'], 'bitmapResolution': 2},
             'giantMedia': giant['media'],
@@ -1855,6 +1868,7 @@ def _relist(view, within):
 # that list. objects_reset's closing pass does it for a stage start, where every row is home & a tick costs nothing
 def _respawn_sync(head, pose_reset, tail, relist):
     return procedure('s3k_object_respawn_sync', [
+        monitor.clear_icons(),
         call('s3k_boss_reset'), call('s3k_scattered_ring_reset'),
         V.obj_invincibility_ticks.set(0),
         head,
@@ -2009,6 +2023,7 @@ def _objects_motion(*, view, within, acts, windows, after_window, first_scattere
     roam_i = V.obj_win_roam_i
     dropped = [L.obj_win_roam.remove(roam_i), put('win_roaming', 0)]
     return procedure('objects_motion', [
+        when(L.obj_monitor_rows.length > 0, [call('s3k_raise_monitor_icons')]),
         when(V.obj_invincibility_ticks > 0, [V.obj_invincibility_ticks.change(-1)]),
         call('s3k_scattered_ring_motion'),
         L.obj_nearby.clear(), L.obj_nearby_paths.clear(), L.obj_slots.clear(), L.obj_platforms.clear(),
@@ -2814,8 +2829,9 @@ def _object_contacts(params: _ContactParams):
     subtype = get('subtype')
     same_life = V.deaths.eq(V.deaths_before)
     helpers = []
-    monitor = on_kind('monitor', [when(near(22, 24) | V.hit_request.eq(V.obj_i), [
+    break_monitor = on_kind('monitor', [when(near(22, 24) | V.hit_request.eq(V.obj_i), [
         when(attacking(), [
+            monitor.release_icon(),
             when(subtype.eq(1), [call('s3k_extra_life')]),
             # Monitor_Give_Rings ends in sfx_RingRight, or in the 1-up alone when the ten earn a ring life
             when(subtype.eq(3), [V.rings.change(10), when(~_ring_life_due(), [broadcast('sfx_ring')])]),
@@ -2874,7 +2890,7 @@ def _object_contacts(params: _ContactParams):
         *dispatch.gate_runs([
             _touch_response(helpers, live, [
                 _ring_pickup(on_kind, params['stray_rings']), _scattered_ring_pickup(on_kind, same_life), enemy_contact,
-                monitor,
+                break_monitor,
             ], name='s3k_touch_rings_and_enemies', label='touch rings, monitors and enemies', note=_TOUCH_NOTE,
                 dispatch=dispatch),
             spring, on_kind('spikes', _spikes_contact(lambda: V.stage_ticks, same_life, site=site)),
@@ -2900,7 +2916,7 @@ def _object_contacts(params: _ContactParams):
 
 # the cpu sidekick's contact pass inside the swap: the nearby rows in a box (x, y) around tails touch as sonic's do,
 # less what takes Player_1 alone, w/ this pass's stamps. detail: engine/NOTES.md#object_contacts_p2
-def _object_contacts_p2(params: _ContactParams, box, wdy, machinery_contact):
+def _object_contacts_p2(params: _ContactParams, box, wdy, machinery_contact, after_contacts):
     live, on_kind, is_ = params['live'], params['on_kind'], params['is_']
     same_life = None
     helpers = []
@@ -2937,6 +2953,7 @@ def _object_contacts_p2(params: _ContactParams, box, wdy, machinery_contact):
         V.obj_n.set(1), repeat(L.obj_nearby.length, [
             V.obj_i.set(L.obj_nearby[V.obj_n]), when(near_tails & walking, touches), V.obj_n.change(1),
         ]),
+        when(walking, after_contacts) if _some(after_contacts) else [],
         V.hit_request.set(0),
     ])]
 

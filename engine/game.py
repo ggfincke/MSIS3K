@@ -12,7 +12,7 @@ from typing import NotRequired, TypedDict
 from engine.core.campaign import HFR_OPTIONS, MULTI_MESSAGES, MULTI_SCALARS, ZONE_CARRIED, ZONE_STARTS
 from engine.player import sidekick
 from engine.core.acts import act_names, act_shown, for_act
-from engine.world.air import create_air, wet_acts
+from engine.world.air import AIR_FULL, create_air, wet_acts
 from engine.core.animate import random_number
 from engine.core.blocks import (DEFAULT_KEYS, L, V, add, and_, block, broadcast, call, erase, floor, forever, flag, go, held,
                            list_, named, or_, procedure, receive, repeat, stop, storage, when)
@@ -292,7 +292,7 @@ ENGINE_RENDERS = {
                'knuckles_render'],
     'player': ['shield_rear_render', 'trail_render', 'sonic_render', 'boost_render', 'dust_render', 'shield_front_render',
                'particles_render', 'impact_render', 'sparks_render'],
-    'high': ['terrain_high_render'],
+    'high': ['terrain_high_render', 'monitor_icons_render'],
     # view_restore runs last: it takes the boost shake back off the drawn camera before anything reads it again
     'after': ['boss_bubble_front_render', 'water_render', 'homing_target_render', 'hud_render', 'hud_update',
               'overlay_render', 'overlay_front_render', 'code_render', 'audio_update', 'view_restore'],
@@ -558,9 +558,16 @@ def _check_autoscroll(scroll: Autoscroll):
     return speed, period, loop_at, loop_rows
 
 
-# sonic's native screen edge $18 past the camera's left, $A0 - $18 behind its centre
+# native screen edge $18 past the camera's left, $A0 - $18 behind its centre
 def _screen_left():
     return V.camera_native_x - (0xa0 - 0x18)
+
+
+# sub_50318: hold a player in the native screen's $18..$A0, setting ground speed to 4 ($400) on the left push
+def _autoscroll_clamp(rec):
+    return when(rec.player_x < _screen_left(), [rec.player_x.set(_screen_left()), rec.ground_speed.set(4)], else_=[
+        when(~(rec.player_x < V.camera_native_x), [rec.player_x.set(V.camera_native_x)]),
+    ])
 
 
 # the volumes stop at each end, the key layout cycles & the rest toggle on either arrow; a dead row
@@ -1266,9 +1273,11 @@ class _GameBuilder:
                     # Obj_LevelResultsWait: act-complete 71 ticks in; after 6 s each bonus pays 100 a tick w/ sfx_Switch
                     # every 4th frame; "Reset air for Hydrocity": air_left 30 as the jingle starts, w/o
                     # Player_ResetAirTimer's music
-                    when(V.s3k_transition_ticks.eq(RESULTS_JINGLE), [V.s3k_music_once_name.set('act-complete'),
-                                                                     broadcast('music_once'),
-                                                                     V.s3k_air_left.set(30) if self.wet else []]),
+                    when(V.s3k_transition_ticks.eq(RESULTS_JINGLE), [
+                        V.s3k_music_once_name.set('act-complete'), broadcast('music_once'),
+                        V.s3k_air_left.set(AIR_FULL) if self.wet else [],
+                        V.s3k_sidekick_air_left.set(AIR_FULL) if self.wet and self.chars else [],
+                    ]),
                     when(V.s3k_transition_ticks > 360, [
                         when((V.s3k_results_time > 0) | (V.s3k_results_ring > 0), [
                             _pay('s3k_results_time'), _pay('s3k_results_ring'),
@@ -1349,8 +1358,9 @@ class _GameBuilder:
             when(~(V.s3k_cam_min_y > V.s3k_inc_end_y), _end_inc_y()),
         ])])
 
-    # autoscroll: AIZ2_DoShipLoop under Scroll_lock, run before objects & sonic while s3k_autoscroll is 1: the native
-    # camera moves speed px & loops the frame & rows back by period at loopAt(), holding sonic in $18..$A0 (sub_50318)
+    # autoscroll: AIZ2_DoShipLoop under Scroll_lock, run before objects & players while s3k_autoscroll is 1: the native
+    # camera moves speed px & loops the frame & rows back by period at loopAt(), holding sonic & an active partner in
+    # $18..$A0 (sub_50318) while leaving fly-in, scripted & parked sidekick states alone
     # detail: engine/NOTES.md#autoscroll
     def _autoscroll(self):
         view = self.view
@@ -1366,7 +1376,12 @@ class _GameBuilder:
             ]),
         ] for first, last in loop_rows]
         ease, cap = view['cameraLeadEase'], speed - 1
-        self.proc('s3k_autoscroll_tick', [
+        partner_clamp = when(sidekick.passing(), [_autoscroll_clamp(P2)]) if self.chars else []
+        scroll_comment = (
+            'Hold both players between 24 and 160 pixels from the left edge. Let Tails fly back in freely.'
+            if self.chars else None
+        )
+        self.procedures.append(procedure('s3k_autoscroll_tick', [
             V.s3k_scroll_lead.set(V.camera_x - V.camera_native_x),
             when(V.s3k_scroll_lead * ease > cap, [V.s3k_scroll_lead.change(-cap)], else_=[
                 when(V.s3k_scroll_lead * ease < -cap, [V.s3k_scroll_lead.change(cap)],
@@ -1382,11 +1397,9 @@ class _GameBuilder:
             ]),
             V.camera_native_x.change(speed), V.s3k_cam_min_x.set(V.camera_native_x),
             V.s3k_cam_max_x.set(V.camera_native_x),
-            when(V.player_x < _screen_left(), [V.player_x.set(_screen_left()), V.ground_speed.set(4)], else_=[
-                when(~(V.player_x < V.camera_native_x), [V.player_x.set(V.camera_native_x)]),
-            ]),
+            _autoscroll_clamp(V), partner_clamp,
             V.camera_x.set(V.camera_native_x + V.s3k_scroll_lead),
-        ])
+        ], comment=scroll_comment))
         # the bounds hold the native camera; the drawn one keeps its easing lead, and the lead the follow would ease from
         # is where sonic ended the tick
         self.proc('camera_scroll_tick', [

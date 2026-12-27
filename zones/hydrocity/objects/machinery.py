@@ -4,7 +4,7 @@
 from engine.core.tables import read_table
 from engine.core.acts import for_act
 from engine.core.blocks import L, V, call, floor, held, list_, math, or_, procedure, repeat, scalar, when
-from engine.objects.rows import by_act, get, put
+from engine.objects.rows import any_, by_act, get, put
 from engine.objects.runtime import define_block, number_param
 from engine.player.physics import carried_tick
 
@@ -132,8 +132,9 @@ def _twist_step():
 # loc_38700: a top mouth (subtype bit 7 clear) takes a centre within 8 px & 0..47 px below, moving its way (X-flipped:
 # moving left, speed turned to the descent); loc_38796: a bottom mouth takes one within 16 px & up to 16 px above,
 # moving left. both test ground_vel, kept in the air by s3, so a sonic let go at the top isn't taken back down
-def _twist_capture():
-    free = _all(V.hcz_twist.eq(0), V.obj_controlled.eq(0), ~V.hurt_active, V.deaths.eq(V.deaths_before))
+def _twist_capture(chars=False):
+    same_life = (V.s3k_p2_pass | V.deaths.eq(V.deaths_before)) if chars else V.deaths.eq(V.deaths_before)
+    free = _all(V.hcz_twist.eq(0), V.obj_controlled.eq(0), ~V.hurt_active, same_life)
     at_top_mouth = _all(~(V.obj_ax < -8), V.obj_ax < 8, ~(V.obj_ay < 0), V.obj_ay < 0x30)
     at_bottom_mouth = _all(~(V.obj_ax < -16), V.obj_ax < 16, ~(V.obj_ay < -16), V.obj_ay < 0, V.hcz_twist_speed < 0)
     top_mouth = when(get('flip', V.obj_i).eq(1), [V.obj_phase.set(~(V.hcz_twist_speed < 0))], else_=[
@@ -147,6 +148,7 @@ def _twist_capture():
         ]),
         # progress is sonic's depth below the loop's top y; the capture tick already runs sub_38806 & the stage lookup
         when(V.obj_phase, [
+            when(V.s3k_p2_pass, [call('s3k_char_clear')]) if chars else [],
             V.hcz_twist.set(V.obj_i), V.hcz_twist_entry.set(get('subtype', V.obj_i) % 128 + 1),
             V.hcz_twist_progress.set(0 - V.player_y - _twist_item('top', V.hcz_twist_entry)),
             V.obj_controlled.set(1), V.rolling.set(1), V.player_pose.set('roll'), *_twist_step(),
@@ -245,7 +247,7 @@ def _tunnel(bounds, i, *, fans, entries, first, shared=None):
 
 
 # fan, button & bar lookups search only their own act's row range; ranges holds only the acts this build holds
-def create_hydro_ducts(rows, ranges, acts, *, site=False):
+def create_hydro_ducts(rows, ranges, acts, *, site=False, chars=False):
     def has(act):
         return act in acts
 
@@ -280,9 +282,16 @@ def create_hydro_ducts(rows, ranges, acts, *, site=False):
             if row['kind'] == 'water-wall' and row.get('subtype') == 1 else []
         return [*fan, *wall]
 
+    # * in characters builds, zeroing the per-player hold & fan scalars here places them in the swapped record
+    p2_record_resets = [
+        *(V[id].set(0) for id in twist_state),
+        V.obj_conveyor.set(0), V.obj_column.set(0), V.obj_bar_facing.set(1), V.obj_bar_y.set(0),
+        V.obj_fan.set(0), V.obj_fan_previous.set(0), V.obj_fan_family.set(0), V.obj_fan_family_previous.set(0),
+    ] if chars else []
     reset = [
         V.hcz_twist.set(0), V.obj_controlled.set(0), V.hcz_intro_flow.set(0), V.obj_tunnel.set(0),
         V.obj_tunnel_previous.set(0), V.obj_tunnel_fan.set(0), V.obj_geyser.set(0),
+        *p2_record_resets,
         by_act(rows, ranges, reset_row),
     ]
 
@@ -295,10 +304,20 @@ def create_hydro_ducts(rows, ranges, acts, *, site=False):
     # a hit drops the loop ride so the hurt arc owns sonic
     held_by_object = ((V.obj_geyser > 0) | (V.obj_bar > 0)) | ((V.obj_grab > 0) | (V.hcz_twist > 0))
     if has(2):
-        held_by_object = held_by_object | V.hcz_boss2_end.eq(3)
+        boss_exit = V.hcz_boss2_end.eq(3) & ~V.s3k_p2_pass if chars else V.hcz_boss2_end.eq(3)
+        held_by_object = held_by_object | boss_exit
     column_twist = (V.obj_column > 0) & ~V.hurt_active
+    p2_drops = [when(V.s3k_p2_pass, [
+        when(V.hurt_active, [V.obj_column.set(0), V.obj_geyser.set(0)]),
+        when((V.obj_bar > 0) & (~get('active', V.obj_bar).eq(1) | (get('state', V.obj_bar) > 0)), [V.obj_bar.set(0)]),
+        when((V.obj_geyser > 0) & (~get('active', V.obj_geyser).eq(1) | get('state', V.obj_geyser).eq(2)), [
+            V.obj_geyser.set(0), V.obj_tunnel.set(0), V.obj_controlled.set(0),
+            V.launch_preserve_vx.set(0), V.launch_vx.set(0), V.launch_vy.set(12), call('physics_launch'), V.vy.set(12),
+        ]),
+    ])] if chars else []
     select = [
         when(V.hurt_active, [V.hcz_twist.set(0)]),
+        *p2_drops,
         V.obj_tunnel_previous.set(V.obj_tunnel), V.obj_tunnel.set(0), V.obj_tunnel_fan.set(0),
         V.obj_controlled.set(held_by_object | column_twist),
         V.hcz_intro_flow.set(intro_open()) if has(1) else [],
@@ -339,8 +358,9 @@ def create_hydro_ducts(rows, ranges, acts, *, site=False):
     # where the last substep left him & changes nothing
     tunnel_ride = _tunnel_ride()
     # the exit's carry keeps anim $1A (the hurt pose) through the clear's fall pose
+    exit_pose = V.hcz_boss2_end.eq(3) & ~V.s3k_p2_pass if chars else V.hcz_boss2_end.eq(3)
     tick = carried_tick([
-        when(V.hcz_boss2_end.eq(3), [V.player_pose.set('hurt')]),
+        when(exit_pose, [V.player_pose.set('hurt')]),
         when(V.hcz_twist > 0, _twist_ride(), else_=[tunnel_ride]),
     ] if has(2) else tunnel_ride)
     return {
@@ -348,7 +368,25 @@ def create_hydro_ducts(rows, ranges, acts, *, site=False):
         'procedures': [
             *([shared] if shared else []),
             procedure('s3k_machinery_reset', reset), procedure('s3k_machinery_controlled', select),
-            procedure('s3k_controlled_tick', tick), *([_twist_capture()] if has(2) else []),
+            procedure('s3k_controlled_tick', tick), *([_twist_capture(chars=chars)] if has(2) else []),
         ],
         'introOpen': intro_open, 'introBars': intro_bars,
     }
+
+
+# sidekick movement inside the player-2 swap: select ducts/holds every tick so water tunnels can capture tails too
+def sidekick_move(_c, ordinary):
+    posed = any_(
+        V.s3k_slide_active, V.obj_tunnel > 0, V.obj_geyser > 0, V.obj_column > 0,
+        V.obj_conveyor > 0, V.obj_grab > 0, V.obj_bar > 0, ~V.obj_player_pose.eq(''),
+    )
+    return [
+        V.obj_fan_previous.set(V.obj_fan), V.obj_fan.set(0),
+        V.obj_fan_family_previous.set(V.obj_fan_family), V.obj_fan_family.set(0),
+        call('s3k_machinery_controlled'),
+        when(V.obj_controlled, [
+            call('physics_sample_input'), call('s3k_cancel_air_moves'), call('s3k_char_clear'),
+            call('s3k_controlled_tick'), call('s3k_char_carried_pose'),
+        ], else_=ordinary),
+        when(posed, [call('s3k_player_pose_update')]),
+    ]

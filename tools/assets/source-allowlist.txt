@@ -33,6 +33,7 @@ engine/objects/draw.py
 engine/objects/end_sign.py
 engine/objects/giant_ring.py
 engine/objects/kinds.py
+engine/objects/monitor.py
 engine/objects/rows.py
 engine/objects/runtime.py
 engine/objects/terrain.py
@@ -641,7 +642,9 @@ zones/icecap/tapes/objects-freezer-sidekick-rescue.json
 zones/icecap/tapes/objects-freezer-sidekick-timeout.json
 zones/icecap/tapes/objects-lift-duo.json
 zones/icecap/tapes/objects-lift-sidekick.json
+zones/icecap/tapes/objects-penguinator-limit.json
 zones/icecap/tapes/objects-shattering-ice.json
+zones/icecap/tapes/objects-star-pointer-shield.json
 zones/icecap/tapes/objects-vertical-spin.json
 zones/icecap/tapes/opening-direct-knuckles.json
 zones/icecap/tapes/opening-direct-tails.json

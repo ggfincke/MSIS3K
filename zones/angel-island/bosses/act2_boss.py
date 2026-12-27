@@ -725,6 +725,7 @@ family = {
     'afterWindow': lambda c: for_act(c['acts'], 2, [call(_s('tick'))]) if c['has'](2) else [],
     'resetTail': lambda c: _reset(c) if c['has'](2) else [],
     'respawnTail': lambda c: for_act(c['acts'], 2, _respawn(c)) if c['has'](2) else [],
+    'afterContactsP2': lambda c: for_act(c['acts'], 2, [call(_s('contacts'))]) if c['has'](2) else [],
     'afterContacts': lambda c: for_act(c['acts'], 2, [call(_s('contacts'))]) if c['has'](2) else [],
     'damageKinds': _damage_kinds,
     'proceduresAfterContacts': lambda c: _procedures(c) if c['has'](2) else [],

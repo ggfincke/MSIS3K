@@ -175,6 +175,7 @@ Call sites:
 - `machineryContact`: the vine handles' capture, the hollow tree's capture, the twisted ramp and the cork floor's breaks (traversal-a).
 - `afterContacts`: the tree reveal driver and consumer, `AIZ_vine_angle` and the tumble (traversal-a), then `Water_entered_counter` and the buttons (traversal-b).
 - `afterWindow`: traversal-b's rock debris and explosion animations, act 1's encounter (`aiz_encounter_motion`), the fight (`aiz_fight_motion`, act 2), the boss explosions (`aiz_boss_blasts`) and the boss pieces (`aiz_boss_pieces`), then common.py `piece_tick`, so a piece revealed this tick also moves this tick.
+- `afterContactsP2` checks the encounter, fight and end boss for the partner without moving the camera.
 - `afterContacts` (bosses/fire_breath.py): `aiz_boss_contacts`, the live body's hits, its jet's touch, `is_target`, line 2's palette state and, in the fight's lock, `Player_LevelBound`; `damageKinds`: the fight's flames, their explosions and the ground flame (not against a fire shield).
 - `spawnEffectTail`, `projectileTail`, `proceduresAfterEffects` (bosses/fire_breath.py): the end sign's objects (`objects/sign.py` `SIGN`, effect states 10 and 11, `aiz_signpost_spawn`); `respawnTail`: the hidden monitors' reset, once their cue is admitted.
 - `boss` (bosses/fire_breath.py `create_aiz_boss`): `s3k_boss_reset` (both bodies reload waiting, the parts, line 2 and the boss pieces go, the fight's lock lets go), and the procedures above.
@@ -401,7 +402,6 @@ TurboWarp builds read the title's mode (`s3k_character`) through the engine's `s
 - The background's act 2 shift input during the fire.
 - **Act 2's end, world side**: the background's 15- and 7-row redraws after `Events_fg_5` and the screen's ship redraws (the shift shows at once); `HInt3`'s cut at line 200; the FG waviness the ship band's H-scroll cancels (FG deformation is not modelled).
 - The level-select cheat `sub_2219E` on the vine handles; the rock's bottom-break routine, non-trigger breakable walls, plant mode 6, auto-spin subtype bit 6 and disappearing-floor periods other than 7, none of which AIZ places (each throws at build); the giant vine's damped mode `loc_224BC` (no writer); the falling log's dead trigger deletion.
-- The monitor's rising content icon (`Obj_MonitorContents`), as in the other zones.
 - Tails' and Knuckles' own art for the vines' grip and the hollow tree's run-around: the catalogs hold none, so a Tails or Knuckles player 1 draws the stand-ins of `engine/player/characters.py` `OBJECT_POSES` (the grip as Tails' flight frames and Knuckles' glide fall, the tree as each one's run), upright at his own place ([engine/NOTES.md](../../engine/NOTES.md#characters)).
 
 **Open**: The excluded fire bridge on the Knuckles route may show submerged in Sonic's run before the ship clears; check before trusting the exclusion.

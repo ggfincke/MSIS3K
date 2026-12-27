@@ -2049,7 +2049,6 @@ def s3k_scatter_rings():
         replace('obj_frame', var('obj_ring_row'), 0)
         replace('obj_x', var('obj_ring_row'), var('player_x'))
         replace('obj_y', var('obj_ring_row'), var('player_y'))
-        replace('obj_range', var('obj_ring_row'), var('s3k_collision_plane'))
         set_('cached 1', var('obj_ring_row') - var('campaign first spill') + 1)
         call(
             'hcz boss2 motion / obj_vx %s %s %s',
@@ -2082,7 +2081,6 @@ def s3k_attracted_ring_drop():
         replace('obj_y', var('obj_j'), item('obj_y', var('obj_i')))
         replace('obj_vx', var('obj_j'), item('obj_vx', var('obj_i')))
         replace('obj_vy', var('obj_j'), item('obj_vy', var('obj_i')))
-        replace('obj_range', var('obj_j'), var('s3k_collision_plane'))
         with if_(lt(abs_(item('obj_x', var('obj_i')) - var('camera_x')), text(320))):
             with if_(lt(abs_(item('obj_y', var('obj_i')) - var('camera_y')), text(250))):
                 append('obj_slots', var('obj_j'))
@@ -2093,6 +2091,13 @@ def s3k_attracted_ring_drop():
 def s3k_scattered_ring_motion():
     set_('obj_ring_saved_plane', var('s3k_collision_plane'))
     with if_(gt(var('obj_ring_ticks'), text(0))):
+        note(
+            'Dropped rings always land on the main path. Sonic gets his own path back after the loop.',
+            at=(24300, 165700),
+            size=(300, 80),
+            minimized=True,
+        )
+        set_('s3k_collision_plane', 0)
         set_('obj_ring_accum', (var('obj_ring_accum') + var('obj_ring_ticks')) % 65536)
         change('obj_ring_ticks', -1)
         set_('obj_ring_row', var('campaign first spill'))
@@ -2104,7 +2109,6 @@ def s3k_scattered_ring_motion():
                 call('hcz boss2 motion / obj_x 2 %s', var('obj_ring_row'))
                 replace('obj_vy', var('obj_ring_row'), item('obj_vy', var('obj_ring_row')) - 0.09375)
                 with if_(lt(var('obj_ring_step_y'), text(0))):
-                    set_('s3k_collision_plane', item('obj_range', var('obj_ring_row')))
                     set_('s3k_sensor_x', item('obj_x', var('obj_ring_row')))
                     set_('s3k_sensor_y', var('obj_ring_floor_y'))
                     set_('s3k_sensor_direction', 0)

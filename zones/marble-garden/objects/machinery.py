@@ -4,6 +4,7 @@
 from engine.core.tables import read_table
 from engine.core.acts import for_act
 from engine.core.blocks import L, V, broadcast, call, floor, held, list_, math, procedure, repeat, scalar, when
+from engine.player.characters import characters_live
 from engine.objects.rows import abs_, all_, get, item, put
 from engine.player.physics import carried_tick
 from zones.marble_garden.objects.gates import break_floor, break_wall
@@ -30,6 +31,8 @@ CARRIER_SCALARS = ['mgz_pulley', 'mgz_top', 'mgz_twist', 'mgz_top_side', 'mgz_to
 # (the top's floor sensor pair keeps its first sensor in mgz_top_floor_*)
 PRIVATE_SCALARS = ['mgz_top_lean', 'mgz_top_sub', 'mgz_top_skid', 'mgz_top_face', 'mgz_carry_row', 'mgz_carry_y',
                    'mgz_carry_a', 'mgz_top_floor_f', 'mgz_top_floor_d', 'mgz_top_floor_a']
+# cpu tails's own twisting-loop ride state so p1 & p2 can ride the same twisting-loop row simultaneously
+P2_TWIST_SCALARS = ['mgz_p2_twist_offset', 'mgz_p2_twist_phase', 'mgz_p2_twist_speed', 'mgz_p2_twist_jump']
 # the per-top state by top slot (a top row's range): ground velocity, angle, launched ($34), rail ($35), rail phase &
 # travel, spin counter ($24)
 TOP_LISTS = ['mgz_top_gvel', 'mgz_top_angle', 'mgz_top_launched', 'mgz_top_rail', 'mgz_top_rail_phase', 'mgz_top_rail_t',
@@ -135,6 +138,7 @@ def _straight_to(x, y):
 # detail: zones/marble-garden/docs/NOTES.md#create_mgz_machinery
 def create_mgz_machinery(c):
     acts, view, wdy, act1_count, top_rows = c['acts'], c['view'], c['wdy'], c['act1Count'], c['z']['topRows']
+    chars = characters_live(view)
 
     # each act's top slots, which mgz_top_tick walks by row number
     def slots_of(act):
@@ -145,6 +149,7 @@ def create_mgz_machinery(c):
     rail_base = {act: i * 7 for i, act in enumerate(rail_acts)}
     declarations = [
         *(scalar(id) for id in CARRIER_SCALARS), *(scalar(id) for id in PRIVATE_SCALARS),
+        *(scalar(id) for id in P2_TWIST_SCALARS if chars),
         *(list_(id, [0] * len(top_rows)) for id in TOP_LISTS),
         list_('mgz_top_row', top_rows), list_('mgz_rails', [n for act in rail_acts for rail in RAILS[act] for n in rail]),
     ]
@@ -159,10 +164,12 @@ def create_mgz_machinery(c):
     # sub_3472C, HurtCharacter & the pulley's loc_33EE2: a hit drops every carrier, a pulley rider w/ its 60-tick regrab
     # cooldown, a loop rider back at low priority; the top falls away in mgz_top_tick once mgz_top lets go of it
     # (rider_hurt_guard already kept a top rider's rings & shield in physics_damage)
+    pulley_wait = when(V.s3k_p2_pass, [put('vy', V.stage_ticks + 60, V.mgz_pulley - 8)],
+                       else_=[put('cooldown', 60, V.mgz_pulley - 8)]) if chars else put('cooldown', 60, V.mgz_pulley - 8)
     select = [
         V.mgz_top_side.set(0), V.mgz_top_ceiling.set(0),
         when(V.hurt_active, [
-            when(V.mgz_pulley > 0, [put('cooldown', 60, V.mgz_pulley - 8)]),
+            when(V.mgz_pulley > 0, [pulley_wait]),
             when(V.mgz_twist > 0, [V.s3k_player_priority.set(0)]),
             V.mgz_pulley.set(0), V.mgz_top.set(0), V.mgz_twist.set(0),
         ]),
@@ -175,9 +182,9 @@ def create_mgz_machinery(c):
         return V.player_y + wdy(row_y + offset - V.player_y)
 
     tick = carried_tick([
-        when(V.mgz_pulley > 0, _pulley(pin_y)),
+        when(V.mgz_pulley > 0, _pulley(pin_y, chars=chars)),
         when(V.mgz_top > 0, _top_ride(c, pin_y, wdy)),
-        when(V.mgz_twist > 0, _twist(pin_y)),
+        when(V.mgz_twist > 0, _twist(pin_y, chars=chars)),
     ])
     top_step = _top_step(acts, view, wdy, rail_base, rail_acts)
 
@@ -194,15 +201,17 @@ def create_mgz_machinery(c):
 
 # loc_33EF0 pins the hanger to the handle at (x - $26 - ext/2, y + $2E + ext), mirrored for a flipped pulley (timer
 # holds ext); sub_33E82 lets go on a fresh a/b/c at -4 (+4 flipped) across & 6 up, curled
-def _pulley(pin_y):
+def _pulley(pin_y, *, chars=False):
     def handle(name):
         return get(name, V.mgz_carry_row)
 
+    wait = when(V.s3k_p2_pass, [put('vy', V.stage_ticks + 60, V.mgz_carry_row)],
+                else_=[put('cooldown', 60, V.mgz_carry_row)]) if chars else put('cooldown', 60, V.mgz_carry_row)
     return [
         V.mgz_carry_row.set(V.mgz_pulley - 8),
         when(V.edge_z, [
             V.vx.set(-4 * handle('flip')), V.ground_speed.set(V.vx), V.vy.set(6), V.mgz_pulley.set(0),
-            put('cooldown', 60, V.mgz_carry_row),
+            wait,
             V.rolling.set(1), V.player_pose.set('jump'), V.s3k_jumping.set(0), *_free_z(),
         ], else_=[
             V.player_x.set(handle('x') - handle('flip') * (38 + handle('timer') / 2)),
@@ -387,55 +396,83 @@ def _rider_look():
     ]
 
 
-# loc_32FD6: the loop's helix around its pillar. obj_i is the loop row: timer the offset below its top, state the phase
-# ($80 left, 0 right), vy the carried speed, vx the jump-off flight's remaining ticks
-def _twist(pin_y):
+# loc_32FD6: the loop's helix around its pillar. obj_i is the loop row: p1 keeps offset/phase/speed/jump on the row
+# (timer/state/vy/vx), p2 uses P2_TWIST_SCALARS so both players can twist around the same pillar simultaneously
+def _twist_body(pin_y, *, p2=False):
+    offset_r = (lambda: V.mgz_p2_twist_offset) if p2 else (lambda: get('timer'))
+    phase_r = (lambda: V.mgz_p2_twist_phase) if p2 else (lambda: get('state'))
+    speed_r = (lambda: V.mgz_p2_twist_speed) if p2 else (lambda: get('vy'))
+    jump_r = (lambda: V.mgz_p2_twist_jump) if p2 else (lambda: get('vx'))
+    set_offset = (lambda v: V.mgz_p2_twist_offset.set(v)) if p2 else (lambda v: put('timer', v))
+    set_speed = (lambda v: V.mgz_p2_twist_speed.set(v)) if p2 else (lambda v: put('vy', v))
+    set_jump = (lambda v: V.mgz_p2_twist_jump.set(v)) if p2 else (lambda v: put('vx', v))
+
     def twist_angle():
-        return (floor(get('timer') * 0x155 / 256) + get('state')) % 256 * (360 / 256)
+        return (floor(offset_r() * 0x155 / 256) + phase_r()) % 256 * (360 / 256)
 
     # Sonic_SlopeResist adds $20 a tick down the wall; Sonic_Move adds $C toward 6 when held the way he runs, takes
     # $80 against it & $C w/o input; the loop holds the speed in 4..12
     run_speed = [
-        V.obj_ax.set(1 - 2 * (get('state') > 0)), V.obj_ay.set(get('vy') + 0x20 / 256),
+        V.obj_ax.set(1 - 2 * (phase_r() > 0)), V.obj_ay.set(speed_r() + 0x20 / 256),
         when(V.input_axis.eq(0), [V.obj_ay.change(-ACCEL)], else_=[
             when(V.input_axis.eq(V.obj_ax), [when(V.obj_ay < TOP_SPEED, [V.obj_ay.change(ACCEL)])], else_=[
                 V.obj_ay.change(-DECEL),
             ]),
         ]),
-        when(V.obj_ay < 4, [V.obj_ay.set(4)]), when(V.obj_ay > 12, [V.obj_ay.set(12)]), put('vy', V.obj_ay),
+        when(V.obj_ay < 4, [V.obj_ay.set(4)]), when(V.obj_ay > 12, [V.obj_ay.set(12)]), set_speed(V.obj_ay),
     ]
     # the loop's foot: sonic runs on down the pillar's wall at the carried speed (the other wall for a flipped loop)
     foot = [
         V.mgz_twist.set(0), V.s3k_player_priority.set(0), V.grounded.set(1), V.player_pose.set('run'),
         V.obj_ax.set(~(_cos(twist_angle()) < 0)), when(get('flip').eq(-1), [V.obj_ax.set(~V.obj_ax)]),
-        when(V.obj_ax, [V.surface_angle.set(-90), V.ground_speed.set(get('vy'))], else_=[
-            V.surface_angle.set(90), V.ground_speed.set(-1 * get('vy')),
+        when(V.obj_ax, [V.surface_angle.set(-90), V.ground_speed.set(speed_r())], else_=[
+            V.surface_angle.set(90), V.ground_speed.set(-1 * speed_r()),
         ]),
     ]
     return [
         V.obj_i.set(V.mgz_twist),
-        when(get('vx') > 0, [
+        when(jump_r() > 0, [
             # loc_32F18: 8 ticks of the object moving sonic w/ $38 gravity, then control returns
-            V.player_x.change(V.vx), V.player_y.change(V.vy), V.vy.change(-0.21875), put('vx', get('vx') - 1),
+            V.player_x.change(V.vx), V.player_y.change(V.vy), V.vy.change(-0.21875), set_jump(jump_r() - 1),
             V.player_pose.set('fall'),
-            when(get('vx').eq(0), [V.mgz_twist.set(0)]),
+            when(jump_r().eq(0), [V.mgz_twist.set(0)]),
         ], else_=[
             when(V.edge_z, [
                 # a fresh a/b/c jumps off sideways at 8 away from the pillar & 2 up
-                put('vx', 8), V.vx.set(8), when(V.player_x < get('x'), [V.vx.set(-8)]), V.vy.set(2), V.facing.set(_sign(V.vx)),
-                V.s3k_player_priority.set(0), V.player_pose.set('fall'), *_free_z(),
+                set_jump(8), V.vx.set(8), when(V.player_x < get('x'), [V.vx.set(-8)]), V.vy.set(2),
+                V.facing.set(_sign(V.vx)), V.s3k_player_priority.set(0), V.player_pose.set('fall'), *_free_z(),
             ], else_=[
                 *run_speed,
                 # the offset grows 0.75 of the speed & theta turns once per 192 px of it; sonic draws in front of the pillar
                 # for theta < $80
-                put('timer', get('timer') + 0.75 * get('vy')),
+                set_offset(offset_r() + 0.75 * speed_r()),
                 V.player_x.set(get('x') + _cos(twist_angle()) * (32 + V.collision_radius)),
-                V.player_y.set(pin_y(get('y'), 0 - get('timer'))),
+                V.player_y.set(pin_y(get('y'), 0 - offset_r())),
                 V.s3k_player_priority.set(0), when(twist_angle() < 180, [V.s3k_player_priority.set(1)]),
-                V.vx.set(0), V.vy.set(-1 * get('vy')),
-                when(~(get('timer') < get('top')), foot),
+                V.vx.set(0), V.vy.set(-1 * speed_r()),
+                when(~(offset_r() < get('top')), foot),
             ]),
         ]),
+    ]
+
+
+def _twist(pin_y, *, chars=False):
+    if not chars:
+        return _twist_body(pin_y, p2=False)
+    return [when(V.s3k_p2_pass, _twist_body(pin_y, p2=True), else_=_twist_body(pin_y, p2=False))]
+
+
+# sidekick movement inside the player-2 swap: validate & tick a held pulley or twisting loop instead of dropping it
+def sidekick_move(_c, ordinary):
+    held_carrier = (V.mgz_pulley > 0) | (V.mgz_twist > 0)
+    posed = held_carrier | V.obj_player_pose.eq('hang') | V.obj_player_pose.eq('twirl')
+    return [
+        when(held_carrier, [call('s3k_machinery_controlled')]),
+        when(held_carrier, [
+            call('physics_sample_input'), call('s3k_cancel_air_moves'),
+            call('s3k_controlled_tick'), call('s3k_char_carried_pose'),
+        ], else_=ordinary),
+        when(posed, [call('s3k_player_pose_update')]),
     ]
 
 

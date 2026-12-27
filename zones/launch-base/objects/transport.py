@@ -3,7 +3,8 @@
 
 from engine.core.tables import read_table
 from engine.core.blocks import L, V, broadcast, call, declare, floor, list_, procedure, scalar, when
-from engine.player.characters import characters_live
+from engine.player.assist import CARRY
+from engine.player.characters import P2, characters_live
 from engine.objects.rows import abs_, all_, get, put
 from engine.player.physics import carried_tick, reset_air_moves
 from zones.launch_base.objects import transport_effects
@@ -103,10 +104,12 @@ def _platform_top(c):
     ])
 
 
-def _release_spin(deadline, underneath):
+def _release_spin(c, deadline, underneath):
     # sub_28E76 fires from underneath; sub_28F40 drops a standing player from the facing half.
     release = [
-        call('s3k_cancel_air_moves'), V.player_x.set(get('x') + 16 * get('flip') + V.player_x % 1),
+        call('s3k_cancel_air_moves'),
+        when(V.s3k_p2_pass, [call('s3k_char_clear')]) if characters_live(c['view']) else [],
+        V.player_x.set(get('x') + 16 * get('flip') + V.player_x % 1),
         V.vx.set(0), V.grounded.set(0),
         V.obj_standing.set(0), V.s3k_jumping.set(0), V.jump_cut_possible.set(0),
         V.rolling.set(int(underneath)), V.vy.set(10 if underneath else 0),
@@ -126,7 +129,7 @@ def _spin_side(dx):
     ]
 
 
-def _spin_contact(deadline):
+def _spin_contact(c, deadline):
     row = V.obj_i
     dx = floor(V.player_x) - get('x')
     facing_x = dx * get('flip')
@@ -136,12 +139,12 @@ def _spin_contact(deadline):
     underside = SPIN_DEPTH > half
     side = ~((43 - abs_(dx)) > SPIN_PENETRATION) & (SPIN_PENETRATION > 4)
     overlap = all_(_in_range(dx, -43, 44), _in_range(SPIN_DEPTH, 0, 2 * half))
-    bottom = when(_in_range(facing_x, -24, 24), _release_spin(deadline, True), else_=[
+    bottom = when(_in_range(facing_x, -24, 24), _release_spin(c, deadline, True), else_=[
         when(~V.grounded | (V.vy > 0), [V.player_y.change(0 - SPIN_BOTTOM), V.vy.set(0)]),
     ])
     # each rider measures its own overlap before any contact response moves it
     return when(all_(~V.obj_controlled, ~(V.stage_ticks < get(deadline))), [
-        when(stand, [when(_in_range(facing_x, 0, 32), _release_spin(deadline, False))], else_=[
+        when(stand, [when(_in_range(facing_x, 0, 32), _release_spin(c, deadline, False))], else_=[
             SPIN_DEPTH.set(floor(0 - V.player_y) + get('y') + _ramp_height(row) + radius + 3),
             when(overlap, [
                 SPIN_BOTTOM.set(2 * half + 4 - SPIN_DEPTH),
@@ -168,7 +171,7 @@ def _load_leg():
     return [V.vx.set(_point('vx')), V.vy.set(_point('vy')), V.lbz_leg_ticks.set(_point('ticks'))]
 
 
-def _enter_tunnel():
+def _enter_tunnel(c):
     dx = floor(V.player_x) - get('x')
     dy = floor(0 - V.player_y) + get('y')
     open_pipe = get('parent').eq(0) | ((get('timer') > 0) & ~(V.stage_ticks < get('timer')))
@@ -177,6 +180,7 @@ def _enter_tunnel():
     # tunnel_tick keeps clear=False for tunnel roll, so entry cancels & re-arms air moves here
     return when(entry, [
         *reset_air_moves(),
+        when(V.s3k_p2_pass, [call('s3k_char_clear')]) if characters_live(c['view']) else [],
         V.obj_tunnel.set(V.obj_i), V.obj_controlled.set(1), V.lbz_tunnel_point.set(get('range')),
         V.lbz_exit_ticks.set(0), V.ground_speed.set(8), V.grounded.set(0), V.obj_standing.set(0),
         V.s3k_push_side.set(0), V.s3k_jumping.set(0), V.jump_cut_possible.set(0), V.player_pose.set('roll'),
@@ -192,9 +196,26 @@ def _contacts(c, *, partner=False):
     count, deadline = ('state', 'vy') if partner else ('timer', 'vx')
     return [
         on(LAUNCHER, [_launcher_contact(count, deadline)]),
-        on(SPINNER, [_spin_contact(deadline)]),
-        on(TUNNEL, [_enter_tunnel()]),
+        on(SPINNER, [_spin_contact(c, deadline)]),
+        on(TUNNEL, [_enter_tunnel(c)]),
     ]
+
+
+def _reset_partner(c):
+    if not characters_live(c['view']):
+        return []
+    return [when((P2.obj_tunnel > 0) | (P2.lbz_tunnel_point > 0), [
+        P2.obj_tunnel.set(0), P2.obj_tunnel_previous.set(0), P2.obj_controlled.set(0),
+        *(P2[key].set(0) for key in RIDER_STATE),
+    ])]
+
+
+def _after_window(c):
+    blocks = [call('lbz_step_transport_effects')]
+    if characters_live(c['view']):
+        # a sidekick kill or despawn leaves the swap without clearing his tunnel cursor
+        blocks.append(when(~(V.s3k_sidekick.eq(1) | V.s3k_sidekick.eq(CARRY)), _reset_partner(c)))
+    return blocks
 
 
 def reset_rider():
@@ -320,6 +341,8 @@ family = {
     'initRow': _init_row, 'childRows': _pipe_child, 'declarationsAfterSprings': _declarations,
     'machineryContact': _contacts, 'machineryContactP2': lambda c: _contacts(c, partner=True),
     'platformContactHead': _platform_top,
-    'afterWindow': lambda _: [call('lbz_step_transport_effects')],
-    'resetTail': transport_effects.reset, 'proceduresAfterEffects': _effect_procedures,
+    'afterWindow': _after_window,
+    'resetTail': lambda c: [*transport_effects.reset(c), *_reset_partner(c)],
+    'respawnTail': _reset_partner,
+    'proceduresAfterEffects': _effect_procedures,
 }

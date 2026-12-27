@@ -27,7 +27,7 @@ interface ReferenceReceipt {
 }
 
 // resolve either a direct receipt.json path or a historical campaign folder holding receipt.json
-async function loadReferenceReceipt(refPath: string): Promise<ReferenceReceipt> {
+export async function loadReferenceReceipt(refPath: string): Promise<ReferenceReceipt> {
   const resolved = resolve(refPath)
   const info = await stat(resolved)
   const file = info.isDirectory() ? join(resolved, 'receipt.json') : resolved
@@ -352,10 +352,10 @@ export async function runCompactCampaignTw(opts: CliOptions, ctx?: CaseRunContex
       const state = (window as any).__campaign
       g.hold([])
       state.recordSave('campaign-end')
-      const finalFrame = await g.frameDigest()
+      const {png, ...finalFrame} = await g.frameDigest(true)
       const samples: SaveSample[] = state.saveSamples
       const peak = samples.reduce((best, cur) => (cur.bytes > best.bytes ? cur : best), samples[0])
-      return {samples, peak, finalFrame, contextLost: g.renderer.gl.isContextLost()}
+      return {samples, peak, finalFrame, png, contextLost: g.renderer.gl.isContextLost()}
     })
 
     const actualAnalysis = analyzeTrace(trace)
@@ -370,6 +370,8 @@ export async function runCompactCampaignTw(opts: CliOptions, ctx?: CaseRunContex
     const outDir = join(opts.out, 'compact-campaign-tw')
     await mkdir(outDir, {recursive: true})
     ctx?.throwIfAborted()
+    const finalFramePath = join(outDir, 'final-frame.png')
+    await writeFile(finalFramePath, Buffer.from(tail.png, 'base64'))
     const summaryPath = join(outDir, 'campaign-summary.json')
     const summary = {
       archive: archivePath,
@@ -453,6 +455,7 @@ export async function runCompactCampaignTw(opts: CliOptions, ctx?: CaseRunContex
         terminalComparison,
         peakSave: tail.peak,
         saveSampleCount: tail.samples.length,
+        finalFramePath,
         finalFrame: tail.finalFrame,
       },
     }

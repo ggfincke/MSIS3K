@@ -58,7 +58,7 @@ Sonic's board ride uses the source's slope pull (`Player_SlopeResist`), friction
 
 Act 1 wraps vertically during the descent. Near the end of its map, the game loads Act 2 terrain and shifts the world by −26752 horizontally and −256 vertically. The HUD continues to show Act 1. The six-hit miniboss, sign and results run on the new terrain. The sign saves a restart on the upper or lower path according to the character. Direct Act 2 selection enters with both act numbers set to 2. The eight-hit end encounter opens the capsule. After results, walking into the last snow pile awards the Launch Base code.
 
-The source runs at most four Penguinators at once (`ObjSlot_Penguinator`). That limit is not ported. Shields do not deflect a Star Pointer's thrown spikes as they do in the source.
+At most four Penguinators can be active at once. A shield deflects Star Pointer spikes, which then shatter.
 
 ## Replay evidence
 

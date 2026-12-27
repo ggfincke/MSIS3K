@@ -19,6 +19,19 @@ SPRING_FIRST, SPRING_HIGH, SPRING_LOW = actor_data.baked_list('campaign_simulati
 TUNNEL_LEFT, TUNNEL_RIGHT = actor_data.baked_list('campaign_simulation.objects', 'act 2 current span')
 
 
+# the engine's over_top for the platform row in hand: its left edge holds sonic & its right edge doesn't
+def _over_platform_top(reach):
+    return and_(
+        not_(lt(var('player_x'), item('obj_x', var('obj_platform_row')) - reach())),
+        lt(var('player_x'), item('obj_x', var('obj_platform_row')) + reach()),
+    )
+
+
+# most tops reach 8 px past the row's width on both sides
+def _wide_top():
+    return item('obj_width', var('obj_platform_row')) + 8
+
+
 @actor.define('s3k machinery reset', at=(12603, 165636))
 def s3k_machinery_reset():
     replace('scene registers', 134, 0)
@@ -220,7 +233,12 @@ def s3k_directional_face():  # noqa: PLR0915
     with if_(eq(var('obj_face_result'), 0)):
         with if_(eq(var('cached 4'), 'spring')):
             with if_(lt(var('cached 2'), text(3))):
-                with if_(lt(var('read mathop in s3k directional face'), var('obj_face_top_x'))):
+                with if_(
+                    and_(
+                        not_(lt(var('obj_face_dx'), 0 - var('obj_face_top_x'))),
+                        lt(var('obj_face_dx'), var('obj_face_top_x')),
+                    ),
+                ):
                     with if_(not_(lt(var('player_y'), var('obj_face_top') + 1))):
                         with if_(not_(gt(var('player_y'), var('obj_face_top') + 4))):
                             with if_(not_(gt(var('vy'), text(0)))):
@@ -411,12 +429,14 @@ def s3k_platform_contact():  # noqa: PLR0915
             ),
         ):
             with if_(gt(item('obj_active', var('obj_platform_row')), text(0))):
-                with if_(
-                    lt(
-                        abs_(var('player_x') - item('obj_x', var('obj_platform_row'))),
-                        item('obj_width', var('obj_platform_row')) + 8,
-                    ),
-                ):
+                note(
+                    'A top holds Sonic at its exact left edge and lets go at its right edge, so tops that meet leave '
+                    'no gap and never share him.',
+                    at=(7600, 173600),
+                    size=(320, 96),
+                    minimized=True,
+                )
+                with if_(_over_platform_top(_wide_top)):
                     with if_(
                         not_(and_(gt(var('vy'), item('obj_dy', var('obj_platform_row'))), gt(var('vy'), text(0)))),
                     ):
@@ -498,17 +518,7 @@ def s3k_platform_contact():  # noqa: PLR0915
                                                     call('run code at %s', 102097)
                                             with else_():
                                                 with if_(lt(var('obj_solid_oy'), text(16))):
-                                                    with if_(
-                                                        lt(
-                                                            abs_(
-                                                                sub(
-                                                                    var('player_x'),
-                                                                    item('obj_x', var('obj_platform_row')),
-                                                                ),
-                                                            ),
-                                                            item('obj_width', var('obj_platform_row')) + 8,
-                                                        ),
-                                                    ):
+                                                    with if_(_over_platform_top(_wide_top)):
                                                         with if_(
                                                             not_(
                                                                 and_(
@@ -673,10 +683,7 @@ def s3k_platform_land():
         or_(
             not_(and_(eq(var('campaign zone'), num(5)), eq(var('cached 2'), 'swing-deck-contact'))),
             or_(
-                lt(
-                    abs_(var('player_x') - item('obj_x', var('obj_platform_row'))),
-                    item('obj_width', var('obj_platform_row')),
-                ),
+                _over_platform_top(lambda: item('obj_width', var('obj_platform_row'))),
                 eq(var('obj_standing'), var('obj_platform_row')),
             ),
         ),
@@ -1473,10 +1480,7 @@ def route_resolve_breakable_surfaces():
                     and_(eq(item('obj_state', var('obj_platform_row')), num(0)), eq(var('stomp_active'), num(1))),
                 ),
                 and_(
-                    lt(
-                        abs_(var('player_x') - item('obj_x', var('obj_platform_row'))),
-                        item('obj_width', var('obj_platform_row')) + 8,
-                    ),
+                    _over_platform_top(_wide_top),
                     and_(
                         gt(var('previous_y') - var('collision_radius'), var('obj_platform_top') - 4),
                         lt(var('player_y') - var('collision_radius'), var('obj_platform_top') + 3),
@@ -1640,7 +1644,21 @@ def s3k_directional_face_obj_face_time():
     set_('obj_face_time', (arg('value') - var('previous_y')) / var('obj_face_step_y'))
     call('update directional face position')
     with if_(lt(var('obj_face_time'), var('obj_face_best'))):
-        with if_(lt(abs_(var('obj_face_x') - item('obj_x', var('obj_face_row'))), arg('value 2'))):
+        note(
+            'Face 1 is the top. Its exact left edge holds Sonic too. The underside takes neither edge.',
+            at=(13900, 221500),
+            size=(300, 80),
+            minimized=True,
+        )
+        with if_(
+            or_(
+                lt(abs_(var('obj_face_x') - item('obj_x', var('obj_face_row'))), arg('value 2')),
+                and_(
+                    eq(arg('value 3'), num(1)),
+                    eq(var('obj_face_x'), item('obj_x', var('obj_face_row')) - arg('value 2')),
+                ),
+            ),
+        ):
             set_('obj_face_best', var('obj_face_time'))
             set_('obj_face_result', arg('value 3'))
 

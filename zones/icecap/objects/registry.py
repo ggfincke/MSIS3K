@@ -11,7 +11,7 @@ from zones.icecap.bosses import encounter_visuals, miniboss
 from zones.icecap.bosses.arenas import FROST, boss
 from zones.icecap.events.end import capsule_animal_pass, capsule_tail_rows, end_objects, is_hidden_monitor
 from zones.icecap.objects import badniks, barriers, freezer, ice_hazards, platforms, ride_children, terrain
-from zones.icecap.objects.machinery import create_icz_machinery, reset_partner
+from zones.icecap.objects.machinery import create_icz_machinery, partner_left, reset_partner
 from zones.icecap.manifest import manifest
 
 ENGINE_IDS = {
@@ -102,6 +102,7 @@ def _zone_descriptor(boss_explosion=False):
         'homeResets': lambda c: _home_resets(c, joined),
         'resetTail': lambda c: [*concat('resetTail')(c), reset_partner(c)],
         'respawnTail': lambda c: [*concat('respawnTail')(c), reset_partner(c)],
+        'afterWindow': lambda c: [*concat('afterWindow')(c), partner_left(c)],
         'declarationsAfterSprings': lambda c: [motion['declaration'](c), *concat('declarationsAfterSprings')(c)],
         'machinery': create_icz_machinery,
         'machineryMotion': motion['machineryMotion'],

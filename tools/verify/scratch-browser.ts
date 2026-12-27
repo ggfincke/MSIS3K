@@ -511,7 +511,9 @@ export async function bootVmInPage(
       return Array.from(hash, b => b.toString(16).padStart(2, '0')).join('')
     }
 
-    const frameDigest = async () => {
+    const frameDigest = async (capture = false) => {
+      // turbowarp skips clean draws, but the browser may have discarded the buffer since the last step
+      if (cfg.isTurboWarp) renderer.dirty = true
       renderer.draw()
       const gl = renderer.gl
       if (gl.isContextLost()) throw new Error('WebGL context lost')
@@ -519,6 +521,10 @@ export async function bootVmInPage(
       if (err) throw new Error('WebGL error ' + err)
       const px = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4)
       gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px)
+      if (cfg.isTurboWarp) {
+        const readError = gl.getError()
+        if (readError) throw new Error('WebGL readPixels error ' + readError)
+      }
       // require visible non-black rgb pixels so black opaque (0,0,0,255) & transparent clears fail
       let nonBlackPixels = 0
       for (let i = 0; i < px.length; i += 4) {
@@ -527,7 +533,10 @@ export async function bootVmInPage(
         }
       }
       const nonEmpty = nonBlackPixels > 0
+      // capture while the same drawing buffer is still available, before yielding to the browser
+      const png = capture ? gl.canvas.toDataURL('image/png').split(',')[1] : undefined
       return {
+        png,
         sha256: await digestBytes(px),
         nonEmpty,
         nonBlackPixels,

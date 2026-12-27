@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, NotRequired, Required, TypedDict
 from engine.presentation import knuckles_render as knux_render, minimal_hud, tails_render
 from engine.core.acts import act_shown
 from engine.core.campaign import HELD_COSTUME_TARGETS
+from engine.objects import monitor
 from engine.world.air import air_sprite
 from engine.core.blocks import (L, V, add, block, broadcast, call, change, clipping, costume, declare, div, floor, go, held, join, list_,
                            math, mul, procedure, receive, repeat, replace, script, set_, stamp, sub, when)
@@ -828,8 +829,7 @@ class _PresentationBuilder:
     # playerHold a held sonic (object_control $53 on mapping frame 0, which is blank) hides too; rec is player 1's
     def player_shown(self, rec=P1):
         shown = rec.s3k_ring_hold.eq(0) & (rec.s3k_dead < 2)
-        held_too = js_truthy(self.zone.get('playerHold')) and rec is P1
-        return shown & V.s3k_player_hold.eq(0) if held_too else shown
+        return shown & rec.s3k_player_hold.eq(0) if self.zone.get('playerHold') else shown
 
     # the invulnerability blink, 4 ticks off in 8; the knockback arc holds it at its full count, so it waits for the
     # landing
@@ -2639,6 +2639,7 @@ class _PresentationBuilder:
     def _media(self):
         polish = self.polish
         shields_media = [a for a in polish['boost'] if a.get('kind') in ('fireShield', 'lightningShield', 'bubbleShield')]
+        icons = monitor.icon_art(self.catalog, self.zone['id'], self.chars, self.emit)
         return [
             *self.world['media'],
             {'targetName': 'S3K Menu', 'entries': self.menu_art, 'bitmapResolution': ART_RESOLUTION},
@@ -2657,6 +2658,7 @@ class _PresentationBuilder:
             {'targetName': self.particles['name'],
              'entries': [a for a in polish['boost'] if a.get('kind') in ('invincibility', 'lightningSpark')],
              'bitmapResolution': ART_RESOLUTION},
+            *([{'targetName': monitor.ICON_TARGET, 'entries': icons, 'bitmapResolution': ART_RESOLUTION}] if icons else []),
             *([] if self.air_media is None else [self.air_media]),
             *self.surface_media,
             {'targetName': 'S3K Homing Reticle', 'entries': self.reticle_frames, 'bitmapResolution': ART_RESOLUTION},

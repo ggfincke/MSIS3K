@@ -3,6 +3,7 @@
 
 from engine.core.tables import read_table
 from engine.core.blocks import L, V, broadcast, call, floor, held, list_, procedure, repeat, replace, scalar, when
+from engine.player.assist import CARRY
 from engine.player.characters import CHAR, MODE, P2, characters_live
 from engine.objects.kinds import default_carrier
 from engine.objects.rows import abs_, all_, any_, get, put
@@ -431,7 +432,18 @@ def sidekick_move(c, default):
 
 
 def _reset_partner(c):
-    return [P2[OWNER].set(0)] if characters_live(c['view']) else []
+    if not characters_live(c['view']):
+        return []
+    return [when(P2[OWNER] > 0, [
+        when(P2.obj_standing.eq(P2[OWNER]), [P2.obj_standing.set(0), P2.grounded.set(0)]),
+        P2[OWNER].set(0), P2.obj_controlled.set(0),
+    ])]
+
+
+def _partner_left(c):
+    if not characters_live(c['view']):
+        return []
+    return [when(~(V.s3k_sidekick.eq(1) | V.s3k_sidekick.eq(CARRY)), _reset_partner(c))]
 
 
 def _respawn(c):
@@ -480,7 +492,7 @@ family = {
     'motionKinds': [CUP, TUBE],
     'travel': {CUP: 784, TUBE: 1024},
     'initRow': _init, 'childRows': _children, 'homeResets': _home,
-    'resetTail': _reset_partner, 'respawnTail': _respawn,
+    'resetTail': _reset_partner, 'respawnTail': _respawn, 'afterWindow': _partner_left,
     'declarationsAfterSprings': _declarations, 'proceduresAfterContacts': _procedures,
     'machineryMotion': _motion, 'machineryContact': _contact, 'machineryContactP2': _contact,
 }

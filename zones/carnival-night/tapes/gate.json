@@ -8,7 +8,30 @@
   ],
   "ignorePattern": ["cnz", "cnz2"],
   "intended": [
-    {"why": "The object draw tables hold the end sign's new art.", "tapes": ["smoke"], "from": 0, "names": ["obj_draw_table (list)", "obj_sheet_base (list)", "obj_sheet_by_state (list)", "obj_sheet_cycle (list)", "obj_sheet_first (list)", "obj_sheet_flash (list)", "obj_sheet_max (list)", "obj_sheet_twin (list)"]}
+    {
+      "why": "Broken monitors now have a separate icon sprite and lists. Tails has his own air timer and a 17th countdown slot. At tick 13 the reset cursor advances to 18 and the stage clears his ride, fan, hold and pose state even in solo play.",
+      "tapes": ["smoke"],
+      "from": 0,
+      "names": [
+        "obj monitor slot", "clones:S3K Monitor Icons",
+        "broken monitor rows (list)", "monitor icon y (list)", "monitor icon age (list)",
+        "s3k_sidekick_air_left", "s3k_sidekick_air_second", "s3k_air_i",
+        "s3k_air_routine (list)", "s3k_air_x (list)", "s3k_air_y (list)", "s3k_air_base (list)",
+        "s3k_air_angle (list)", "s3k_air_anim (list)", "s3k_air_prev (list)", "s3k_air_index (list)",
+        "s3k_air_delay (list)", "s3k_air_frame (list)", "s3k_air_count (list)",
+        "s3k_p2_obj_controlled", "s3k_p2_s3k_player_hold", "s3k_p2_obj_player_pose",
+        "s3k_p2_obj_player_pose_ticks", "s3k_p2_obj_player_pose_object",
+        "s3k_p2_cnz_cylinder", "s3k_p2_cnz_cyl_angle", "s3k_p2_cnz_cyl_offset",
+        "s3k_p2_cnz_cyl_fresh", "s3k_p2_cnz_cyl_cue", "s3k_p2_cnz_carry_w",
+        "s3k_p2_cnz_cannon", "s3k_p2_cnz_cannon_phase", "s3k_p2_cnz_cannon_wait",
+        "s3k_p2_cnz_tube", "s3k_p2_cnz_tube_phase", "s3k_p2_cnz_tube_angle",
+        "s3k_p2_cnz_tube_count", "s3k_p2_cnz_tube_at", "s3k_p2_cnz_tube_left",
+        "s3k_p2_cnz_cage", "s3k_p2_cnz_cage_angle", "s3k_p2_cnz_cage_slow",
+        "s3k_p2_cnz_pole", "s3k_p2_cnz_pole_pos", "s3k_p2_cnz_pole_mid", "s3k_p2_cnz_pole_turn",
+        "s3k_p2_cnz_vacuum", "s3k_p2_cnz_vacuum_timer", "s3k_p2_cnz_fan",
+        "s3k_p2_cnz_fan_family", "s3k_p2_cnz_fan_family_previous"
+      ]
+    }
   ],
   "hfrBlended": ["cnz_tails_[xy]$", "cnz_bg_offset$"]
 }
