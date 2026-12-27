@@ -128,12 +128,9 @@ def _machinery_motion(c, kinds=None):
         when(get('timer') < _rest_of(get('subtype')), [put('timer', get('timer') + 2)]),
         when(get('timer') > _rest_of(get('subtype')), [put('timer', get('timer') - 2)]),
     ]
-    ridden_by = V.mgz_pulley.eq(V.obj_i + 8)
-    if characters_live(c['view']):
-        ridden_by = ridden_by | (V.s3k_sidekick.eq(1) & P2.mgz_pulley.eq(V.obj_i + 8))
     return [c['onKind']('pulley', [
         V.obj_ax.set(get('timer')),
-        when(ridden_by, ridden, else_=free),
+        when(V.mgz_pulley.eq(V.obj_i + 8), ridden, else_=free),
         when(~get('timer').eq(V.obj_ax), [put('frame', 4 * get('frame').eq(0))], else_=[put('frame', 0)]),
         # obj_ay is the whole segment count, obj_ax the remainder that shifts them all
         V.obj_ay.set(floor((get('timer') + 24) / 48)), V.obj_ax.set((get('timer') + 24) % 48),
@@ -235,8 +232,7 @@ def _machinery_contact_p2(c):
         V.obj_ay.set(c['wdy'](get('y') - 46 - get('timer') - V.player_y)),
         when(in_window, [
             *reset_air_moves(), call('s3k_char_clear'),
-            V.mgz_pulley.set(V.obj_i + 8),
-            when(~V.s3k_p1_mgz_pulley.eq(V.obj_i + 8), [put('state', 16)]),
+            V.mgz_pulley.set(V.obj_i + 8), put('state', 16),
             V.obj_controlled.set(1), V.player_x.set(V.player_x - V.obj_ax), V.player_y.set(V.player_y + V.obj_ay),
             V.vx.set(0), V.vy.set(0), V.ground_speed.set(0), V.grounded.set(0), V.rolling.set(0),
             V.obj_standing.set(0), V.facing.set(get('flip')), V.player_pose.set('fall'),

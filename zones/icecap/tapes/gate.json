@@ -7,5 +7,97 @@
   "costWindows": [
     {"id":"turbowarp","tape":"smoke","window":"140..340"},
     {"id":"turbowarp","tape":"act2-boss","window":"220..520"}
+  ],
+  "intended": [
+    {
+      "why": "The stage adds monitor icons, partner air and hold state, Penguinator slots and spike deflection data. The new dispatch groups and object resets change the gate, range and parent lists.",
+      "tapes": ["smoke"],
+      "from": 0,
+      "names": [
+        "broken monitor rows (list)", "clones:S3K Monitor Icons", "icz_penguinator_count", "icz_penguinator_left",
+        "icz_penguinator_row", "icz_penguinator_rows (list)", "icz_spike_player_radius",
+        "icz_spike_reflect_speed (list)", "icz_spike_shield_tick (list)", "monitor icon age (list)",
+        "monitor icon y (list)", "obj monitor slot", "obj_gate_3 (list)", "obj_gate_4 (list)", "obj_gate_5 (list)",
+        "obj_gate_6 (list)", "obj_parent (list)", "obj_range (list)", "s3k_air_angle (list)",
+        "s3k_air_anim (list)", "s3k_air_base (list)", "s3k_air_count (list)", "s3k_air_delay (list)",
+        "s3k_air_frame (list)", "s3k_air_i", "s3k_air_index (list)", "s3k_air_prev (list)",
+        "s3k_air_routine (list)", "s3k_air_x (list)", "s3k_air_y (list)", "s3k_arctan", "s3k_arctan_ax",
+        "s3k_arctan_ay", "s3k_arctan_table (list)", "s3k_arctan_x", "s3k_arctan_y", "s3k_p1_s3k_player_hold",
+        "s3k_p2_s3k_player_hold", "s3k_sidekick_air_left", "s3k_sidekick_air_second"
+      ]
+    },
+    {
+      "why": "The same stage changes apply. The fifth Penguinator stays inactive at tick 156, so the first hit misses and only the fourth Penguinator awards points.",
+      "tapes": ["objects-penguinator-limit"],
+      "from": 0,
+      "names": [
+        "S3K SFX@sound", "S3K SFX@soundOrder", "broken monitor rows (list)", "camera_native_y", "camera_step",
+        "camera_y", "camera_y_target", "clones:S3K Monitor Icons", "coyote_ticks", "ground_speed", "grounded",
+        "icz_penguinator_count", "icz_penguinator_left", "icz_penguinator_row", "icz_penguinator_rows (list)",
+        "icz_slide_chunk", "icz_spike_player_radius", "icz_spike_reflect_speed (list)",
+        "icz_spike_shield_tick (list)", "monitor icon age (list)", "monitor icon y (list)", "obj monitor slot",
+        "obj_active (list)", "obj_ax", "obj_current_kind", "obj_current_kind_id", "obj_distance", "obj_dx (list)",
+        "obj_dy (list)", "obj_effect_type", "obj_enemy_defeats", "obj_flip (list)", "obj_frame (list)",
+        "obj_gate_3 (list)", "obj_gate_4 (list)", "obj_gate_5 (list)", "obj_gate_6 (list)", "obj_homing_hits",
+        "obj_i", "obj_j", "obj_n", "obj_nearby (list)", "obj_new_x", "obj_new_y", "obj_parent (list)",
+        "obj_path_saved_row", "obj_phase", "obj_platform_i", "obj_platforms (list)", "obj_player_anchor_y",
+        "obj_player_dx", "obj_player_dy", "obj_projectile_slot", "obj_range (list)", "obj_ray_count", "obj_ray_dx",
+        "obj_ray_dy", "obj_ray_step", "obj_slots (list)", "obj_state (list)", "obj_target_best",
+        "obj_target_score", "obj_timer (list)", "obj_visible (list)", "obj_vx (list)", "obj_vy (list)",
+        "obj_x (list)", "obj_y (list)", "picture", "player_pose", "player_y", "previous_y", "render", "rolling",
+        "s3k_air_angle (list)", "s3k_air_anim (list)", "s3k_air_base (list)", "s3k_air_count (list)",
+        "s3k_air_delay (list)", "s3k_air_frame (list)", "s3k_air_i", "s3k_air_index (list)", "s3k_air_prev (list)",
+        "s3k_air_routine (list)", "s3k_air_x (list)", "s3k_air_y (list)", "s3k_animal_a", "s3k_animal_j",
+        "s3k_animal_s", "s3k_arctan", "s3k_arctan_ax", "s3k_arctan_ay", "s3k_arctan_table (list)", "s3k_arctan_x",
+        "s3k_arctan_y", "s3k_cam_from_y", "s3k_camera_follow_y", "s3k_ceiling_attach_eligible",
+        "s3k_ceiling_attach_vy", "s3k_ceiling_movement_eligible", "s3k_chain", "s3k_ground_angle",
+        "s3k_ground_attached", "s3k_ground_x", "s3k_ground_y", "s3k_idle_ticks", "s3k_p1_s3k_player_hold",
+        "s3k_p2_s3k_player_hold", "s3k_probe_y", "s3k_rng_seed", "s3k_rng_word", "s3k_sensor_angle",
+        "s3k_sensor_boundary", "s3k_sensor_candidate", "s3k_sensor_candidate_angle", "s3k_sensor_check_x",
+        "s3k_sensor_check_y", "s3k_sensor_y", "s3k_sidekick_air_left", "s3k_sidekick_air_second",
+        "s3k_step_was_grounded", "s3k_surface_direction", "s3k_tile_flip_x", "s3k_tile_local_x",
+        "s3k_tile_local_y", "s3k_tile_queries", "s3k_tile_row", "s3k_tile_word", "s3k_tile_y", "s3k_view_y",
+        "score", "snapshot", "sonic_body_y", "step_count", "step_index", "surface_angle", "target_valid", "vx",
+        "vy"
+      ]
+    },
+    {
+      "why": "The same stage changes apply. The fire shield deflects three orbiting spikes at ticks 152 and 153 and a thrown spike at 305. Keeping the shield prevents knockback and changes the camera and sound.",
+      "tapes": ["objects-star-pointer-shield"],
+      "from": 0,
+      "names": [
+        "S3K SFX@sound", "S3K SFX@soundOrder", "air_action_used", "broken monitor rows (list)", "camera_fall_lead",
+        "camera_lead", "camera_lead_target", "camera_native_x", "camera_native_y", "camera_shown_lead",
+        "camera_step", "camera_x", "camera_y", "camera_y_target", "clones:S3K Monitor Icons", "coyote_ticks",
+        "damage_source_x", "facing", "ground_speed", "grounded", "hurt_active", "icz_landing_roll",
+        "icz_penguinator_count", "icz_penguinator_left", "icz_penguinator_row", "icz_penguinator_rows (list)",
+        "icz_spike_player_radius", "icz_spike_reflect_speed (list)", "icz_spike_shield_tick (list)",
+        "icz_spike_view_dx", "icz_spike_view_dy", "icz_wall_depth", "invulnerable_ticks",
+        "monitor icon age (list)", "monitor icon y (list)", "obj monitor slot", "obj_ax", "obj_controlled",
+        "obj_current_kind", "obj_current_kind_id", "obj_distance", "obj_dx (list)", "obj_dy (list)", "obj_face_dx",
+        "obj_face_dy", "obj_face_step_x", "obj_face_step_y", "obj_frame (list)", "obj_gate_3 (list)",
+        "obj_gate_4 (list)", "obj_gate_5 (list)", "obj_gate_6 (list)", "obj_i", "obj_n", "obj_nearby (list)",
+        "obj_new_x", "obj_new_y", "obj_parent (list)", "obj_path_saved_row", "obj_phase", "obj_platform_i",
+        "obj_platform_row", "obj_platform_ticks", "obj_platform_top", "obj_platforms (list)",
+        "obj_player_anchor_x", "obj_player_anchor_y", "obj_player_dx", "obj_player_dy", "obj_player_pose_facing",
+        "obj_range (list)", "obj_ray_blocked", "obj_ray_count", "obj_ray_dx", "obj_ray_dy", "obj_ray_empty",
+        "obj_ray_step", "obj_shield", "obj_slots (list)", "obj_solid_dy", "obj_solid_ox", "obj_solid_oy",
+        "obj_standing", "obj_state (list)", "obj_target_best", "obj_target_score", "obj_timer (list)",
+        "obj_visible (list)", "obj_vx (list)", "obj_vy (list)", "obj_win_left", "obj_win_obj_lo", "obj_x (list)",
+        "obj_y (list)", "picture", "player_pose", "player_x", "player_y", "previous_x", "previous_y", "rolling",
+        "s3k_air_angle (list)", "s3k_air_anim (list)", "s3k_air_base (list)", "s3k_air_count (list)",
+        "s3k_air_delay (list)", "s3k_air_frame (list)", "s3k_air_i", "s3k_air_index (list)", "s3k_air_prev (list)",
+        "s3k_air_routine (list)", "s3k_air_shield", "s3k_air_x (list)", "s3k_air_y (list)", "s3k_arctan",
+        "s3k_arctan_ax", "s3k_arctan_ay", "s3k_arctan_table (list)", "s3k_arctan_x", "s3k_arctan_y",
+        "s3k_cam_from_x", "s3k_cam_from_y", "s3k_camera_follow_y", "s3k_ceiling_attach_eligible",
+        "s3k_ceiling_attach_vy", "s3k_ceiling_movement_eligible", "s3k_hurt_facing", "s3k_hurt_ticks",
+        "s3k_idle_ticks", "s3k_p1_s3k_player_hold", "s3k_p2_s3k_player_hold", "s3k_probe_x", "s3k_probe_y",
+        "s3k_sensor_dx", "s3k_sensor_dy", "s3k_sensor_x", "s3k_sensor_y", "s3k_sidekick_air_left",
+        "s3k_sidekick_air_second", "s3k_step_was_grounded", "s3k_tile_chunk", "s3k_tile_queries", "s3k_tile_row",
+        "s3k_tile_word", "s3k_tile_x", "s3k_tile_y", "s3k_view_x", "s3k_view_y", "snapshot", "sonic_body_x",
+        "sonic_body_y", "step_count", "step_index", "target_index", "target_valid", "target_x", "target_y", "vx",
+        "vy"
+      ]
+    }
   ]
 }

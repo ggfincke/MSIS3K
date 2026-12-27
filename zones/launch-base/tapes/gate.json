@@ -4,6 +4,37 @@
   "soakTapes": ["act1-sonic-and-tails-through-mushroom-hill-code", "act1-sonic-through-mushroom-hill-code", "act1-tails-through-mushroom-hill-code", "act1-knuckles-through-mushroom-hill-code"],
   "traceSounds": ["S3K SFX"],
   "traceLocals": ["S3K SFX.s3k_audio_step"],
+  "intended": [
+    {
+      "why": "Each player saves their own hold flag. Tails gets an air timer and a seventeenth bubble slot. The monitor icon lists stay empty.",
+      "tapes": ["act1-smoke"],
+      "from": 0,
+      "names": [
+        "s3k_p1_s3k_player_hold", "s3k_p2_s3k_player_hold",
+        "s3k_sidekick_air_left", "s3k_sidekick_air_second", "s3k_air_i",
+        "s3k_air_routine (list)", "s3k_air_x (list)", "s3k_air_y (list)", "s3k_air_base (list)",
+        "s3k_air_angle (list)", "s3k_air_anim (list)", "s3k_air_prev (list)", "s3k_air_index (list)",
+        "s3k_air_delay (list)", "s3k_air_frame (list)", "s3k_air_count (list)",
+        "obj monitor slot", "clones:S3K Monitor Icons",
+        "broken monitor rows (list)", "monitor icon y (list)", "monitor icon age (list)"
+      ]
+    },
+    {
+      "why": "Each player saves their own hold flag. Tails gets an air timer and a seventeenth bubble slot. The fire shield monitor breaks at tick 309 and its icon rises for 32 ticks and holds for 30.",
+      "tapes": ["act2-smoke"],
+      "from": 0,
+      "names": [
+        "s3k_p1_s3k_player_hold", "s3k_p2_s3k_player_hold",
+        "s3k_sidekick_air_left", "s3k_sidekick_air_second", "s3k_air_i",
+        "s3k_air_routine (list)", "s3k_air_x (list)", "s3k_air_y (list)", "s3k_air_base (list)",
+        "s3k_air_angle (list)", "s3k_air_anim (list)", "s3k_air_prev (list)", "s3k_air_index (list)",
+        "s3k_air_delay (list)", "s3k_air_frame (list)", "s3k_air_count (list)",
+        "obj monitor slot", "clones:S3K Monitor Icons",
+        "broken monitor rows (list)", "monitor icon y (list)", "monitor icon age (list)",
+        "picture", "snapshot"
+      ]
+    }
+  ],
   "costWindows": [
     {"id":"turbowarp","tape":"act1-smoke","window":"140..340"},
     {"id":"turbowarp","tape":"act2-smoke","window":"200..400"}

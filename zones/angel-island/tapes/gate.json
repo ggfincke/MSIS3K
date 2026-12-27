@@ -35,6 +35,36 @@
     }
   ],
   "ignorePattern": ["aiz"],
+  "intended": [
+    {
+      "why": "Per-player hold and hollow-tree state, Tails' air timer and 17th countdown slot, broken-monitor icon lists and Angel Island's native monitor-content and 1-up tables start at tick 0. At tick 13, stage reset writes aiz_tree_w and aiz_tree_frame as text 0 and leaves s3k_air_i at 18.",
+      "tapes": ["smoke"],
+      "from": 0,
+      "names": [
+        "s3k_p1_s3k_player_hold", "s3k_p1_aiz_tree_w", "s3k_p1_aiz_tree_frame",
+        "s3k_p2_s3k_player_hold", "s3k_p2_aiz_tree_w", "s3k_p2_aiz_tree_frame",
+        "s3k_sidekick_air_left", "s3k_sidekick_air_second",
+        "s3k_air_routine (list)", "s3k_air_x (list)", "s3k_air_y (list)", "s3k_air_base (list)",
+        "s3k_air_angle (list)", "s3k_air_anim (list)", "s3k_air_prev (list)", "s3k_air_index (list)",
+        "s3k_air_delay (list)", "s3k_air_frame (list)", "s3k_air_count (list)",
+        "obj monitor slot", "broken monitor rows (list)", "monitor icon y (list)", "monitor icon age (list)",
+        "aiz_native_sheet_base (list)", "aiz_native_sheet_first (list)", "aiz_native_sheet_max (list)",
+        "aiz_native_frame_pose (list)", "aiz_native_entry_of (list)", "aiz_native_pose_high (list)",
+        "aiz_native_sheet_mixed (list)", "aiz_native_sheet_palette (list)",
+        "aiz_native_e_base (list)", "aiz_native_e_water (list)",
+        "aiz_native_e_bank_first (list)", "aiz_native_e_bank_count (list)", "aiz_native_bank_frames (list)",
+        "aiz_native_w_wet (list)", "aiz_native_w_full (list)", "aiz_native_w_first_cut (list)",
+        "aiz_native_w_height (list)", "aiz_native_w_pivot (list)", "aiz_native_w_patch_start (list)",
+        "aiz_native_patches (list)",
+        "aiz_native_c_page (list)", "aiz_native_c_costume (list)",
+        "aiz_native_c_dx (list)", "aiz_native_c_dy (list)", "aiz_native_c_dir (list)",
+        "s3k_char_oneup_comp (list)", "s3k_char_oneup_patch (list)", "s3k_char_oneup_code (list)",
+        "s3k_char_oneup_page (list)", "s3k_char_oneup_costume (list)",
+        "s3k_char_oneup_dx (list)", "s3k_char_oneup_dy (list)",
+        "aiz_tree_w", "aiz_tree_frame", "s3k_air_i"
+      ]
+    }
+  ],
   "hfrBlended": [
     "aiz_world_bg_source$",
     "aiz_fg1$",
