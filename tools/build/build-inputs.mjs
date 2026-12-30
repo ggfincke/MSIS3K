@@ -110,7 +110,12 @@ export async function buildInputs({zoneName,held,multi,engineCatalog}) {
     }))).flat()
     // the row pin & the placement patches (engine/objects/runtime.py read_placement_patches) are opt-in files of the zone folder
     const own=await readdir(z.zoneRoot),pin=['rows.pin.json','placement-patches.json'].filter(name=>own.includes(name)).map(name=>path+name)
-    const menuShots=(await readdir(join(z.zoneRoot,'assets','menu'))).filter(name=>name.endsWith('.png')).map(name=>path+'assets/menu/'+name)
+    // an earned-only map may have no menu preview. compose still requires every image it actually draws.
+    const menu=await readdir(join(z.zoneRoot,'assets','menu')).catch(error=>{
+      if(error.code==='ENOENT')return []
+      throw error
+    })
+    const menuShots=menu.filter(name=>name.endsWith('.png')).map(name=>path+'assets/menu/'+name)
     return [...['manifest.json',...z.zone.manifest.catalogs].map(name=>relative(root,join(z.zoneRoot,name))),...pin,...decoded,...menuShots]
   }
   const {manifestPath}=await readPreparedDonor(root)

@@ -17,14 +17,19 @@ import tempfile
 import zlib
 
 if __package__:
-    from . import catalog, check_source, library
+    from . import catalog, check_source, evidence, library, stage
 else:
     import catalog
     import check_source
+    import evidence
     import library
+    import stage
 
 ROOT = library.ROOT
-FORMAT = 3
+FORMAT = 4
+PREDECESSOR_FORMATS = (3, 4)
+EXPANDED_GROUPS = catalog.COMPACT_SK[len(catalog.BASE):]
+CANDIDATE_PROTECTED = ('zones', 'assets', 'reference', 'engine', 'tools', 'scratch_edition', '.git')
 LOCK = 'assets.lock.json'
 # a restore refuses to download a larger manifest
 MAX_MANIFEST_BYTES = 128 * 1024**2
@@ -38,6 +43,8 @@ AUDIO_PINS = 'assets/flac-pins.json'
 AUDIO_FORMS = ('as it is', 'mono, the left channel', 'mono, the channel mean')
 COMPACT_MEDIA = 'scratch_edition/media/manifest.json'
 COMPACT_BLOBS = 'scratch_edition/media/blobs/'
+COMPACT_SK_MEDIA = 'scratch_edition/sk/media/manifest.json'
+COMPACT_SK_BLOBS = 'scratch_edition/sk/media/blobs/'
 
 
 @dataclass(frozen=True)
@@ -66,17 +73,44 @@ def store_path(name):
     return store
 
 
-def pinned():
+def pinned_with_receipt():
     lock, indexes = catalog.descriptor(ROOT)
-    if lock['format'] != FORMAT or lock['manifest'] is None:
-        raise ValueError(f'This checkout has to pin a format {FORMAT} release first')
+    if lock['format'] not in PREDECESSOR_FORMATS or lock['manifest'] is None:
+        raise ValueError(f'This checkout has to pin a format 3 or {FORMAT} release first')
     # * a file still at an earlier release would look like an edit & undo the pinned one
     receipt = library.settled(library.CACHE, lock['manifest'] + '.installed.json')
     behind = [name for names in indexes.values() for name in names if name not in receipt]
     if behind or not (library.CACHE / (lock['manifest'] + '.json')).is_file():
         raise ValueError(f"{len(behind)} files never matched {lock['version']} here. Restore --zone compact and "
                          f"--zone regeneration first, with your edits set aside: {behind[0] if behind else 'its manifest'}")
-    return library.manifest(lock, indexes)
+    return lock, library.manifest(lock, indexes), receipt
+
+
+def pinned():
+    return pinned_with_receipt()[1]
+
+
+def target_format(previous, entries):
+    if previous['format'] == FORMAT or any(entries.get(key) for key in EXPANDED_GROUPS):
+        return FORMAT
+    return previous['format']
+
+
+def read_path_list(items, files):
+    result = list(items)
+    for path_arg in files:
+        raw = Path(path_arg).read_text(encoding='utf-8')
+        for line in raw.splitlines():
+            if not line.strip() or line.lstrip().startswith('#'):
+                continue
+            result.append(line)
+    if len(result) != len(set(result)):
+        seen = set()
+        for item in result:
+            if item in seen:
+                raise ValueError('Repeated path argument: ' + item)
+            seen.add(item)
+    return result
 
 
 def following(version):
@@ -107,9 +141,14 @@ def candidates(entries):
                 folder = folder.rpartition('/')[0]
     found, refused, used = {}, [], {name.rpartition('/')[0] for name in known}
     # git leaves out its own files here & never follows a link
-    roots = sorted({name.split('/')[0] for name in known})
+    all_roots = {name.split('/')[0] for name in known} | {'assets', 'reference', 'scratch_edition', 'web', 'zones'}
+    roots = sorted(name for name in all_roots if (ROOT / name).is_dir())
+    if not roots:
+        return found, ()
+    # a public source is one before its first commit too. as an asset it would be staged twice
+    public = check_source.parse_allowlist((ROOT / check_source.ALLOWLIST_PATH).read_text(encoding='utf-8'))
     for name in git('ls-files', '-z', '--others', '--', *roots).split('\0'):
-        if not name or name in known:
+        if not name or name in known or name in public:
             continue
         # a line break or invisible character would corrupt the path index
         plain = name.isprintable() and '/ ' not in name and not name.startswith(' ')
@@ -181,8 +220,8 @@ def draft(add, remove, partial=False):
 
 def changes(work):
     result, missing = {}, set(work.missing)
-    for key, old in work.previous['entries'].items():
-        new, rows = work.entries[key], []
+    for key, new in work.entries.items():
+        old, rows = work.previous['entries'].get(key, {}), []
         for name in sorted(old.keys() | new.keys()):
             if name in missing:
                 rows.append(('missing', name))
@@ -204,16 +243,65 @@ def describe(changed, limit=None):
     return lines
 
 
-def load(name, group):
+class _CandidateReader:
+    """Read candidate file bytes from disk when matching, else from the verified cached base bundle."""
+
+    def __init__(self, previous):
+        self.previous = previous
+        self._bundle_members = {}
+
+    def _from_bundle(self, key, name, expected):
+        bundle_meta = self.previous['bundles'].get(key)
+        if not bundle_meta:
+            raise ValueError(f'Pinned bytes for {name} are unavailable (no base bundle for {key})')
+        digest, size = bundle_meta['sha256'], bundle_meta['size']
+        if key not in self._bundle_members:
+            archive = library.CACHE / (digest + '.tar.zst')
+            if not library._verify_cached_entry(archive, size, digest):
+                raise ValueError(f'Pinned bytes for {name} are unavailable: cached bundle {digest}.tar.zst is missing')
+            members = {}
+            with tarfile.open(archive, 'r|zst', stream=True) as stream:
+                for item in stream:
+                    if item.name in self.previous['entries'][key]:
+                        extracted = stream.extractfile(item)
+                        if extracted is None:
+                            raise ValueError(f'Unexpected archive member: {item.name}')
+                        members[item.name] = extracted.read()
+            self._bundle_members[key] = members
+        payload = self._bundle_members[key].get(name)
+        if payload is None or [len(payload), hashlib.sha256(payload).hexdigest()] != expected:
+            raise ValueError(f'Pinned bytes for {name} differ from cached base bundle')
+        return payload
+
+    def read_bytes(self, key, name, expected):
+        path = catalog.safe(ROOT, name)
+        if library._matches_verified(path, *expected):
+            return path.read_bytes()
+        return self._from_bundle(key, name, expected)
+
+
+def read_entry_bytes(name, group, key=None, reader=None):
     if name not in group:
         raise ValueError('Missing from the release: ' + name)
-    return catalog.read(ROOT / name)
+    if reader is None:
+        return catalog.safe(ROOT, name).read_bytes()
+    return reader.read_bytes(key, name, group[name])
 
 
-def check_donor(entries):
+def load(name, group, key=None, reader=None):
+    if name not in group:
+        raise ValueError('Missing from the release: ' + name)
+    if reader is None:
+        return catalog.read(ROOT / name)
+    raw = reader.read_bytes(key, name, group[name])
+    return json.loads(raw.decode('utf-8'), object_pairs_hook=catalog.unique)
+
+
+def check_donor(entries, reader=None):
     # the pin names the prepared manifest, which names every frame. both name the same original
     shared = entries['shared']
-    pin, prepared = load(DONOR_PIN, shared), load(DONOR_MANIFEST, shared)
+    pin = load(DONOR_PIN, shared, 'shared', reader)
+    prepared = load(DONOR_MANIFEST, shared, 'shared', reader)
     source, assets, frames = prepared['source'], prepared['assets'], set()
     if not pin['path'].strip() or [source['path'], source['sha256']] != [pin['path'], catalog.digest(pin['sha256'])]:
         raise ValueError('The prepared donor manifest names another original than its pin')
@@ -231,8 +319,8 @@ def check_donor(entries):
         raise ValueError('The donor frames differ from their prepared manifest')
 
 
-def check_audio(entries):
-    doc = load(AUDIO_PINS, entries['audio'])
+def check_audio(entries, reader=None):
+    doc = load(AUDIO_PINS, entries['audio'], 'audio', reader)
     catalog.fields(doc, ('encoder', 'flags', 'pins'))
     wavs = {row[1] for group in entries.values() for name, row in group.items() if name.endswith('.wav')}
     if type(doc['flags']) is not list or not all(text.strip() for text in [doc['encoder'], *doc['flags']]):
@@ -250,9 +338,9 @@ def check_audio(entries):
             raise ValueError('Missing or changed pinned audio input: ' + row['sound'])
 
 
-def check_hud(entries):
+def check_hud(entries, reader=None):
     # regular play draws this art, so a path outside the shared bundle would only fail at build time
-    doc = load(HUD, entries['shared'])
+    doc = load(HUD, entries['shared'], 'shared', reader)
     if not doc:
         raise ValueError('Empty HUD catalog')
     for name, row in doc.items():
@@ -261,12 +349,12 @@ def check_hud(entries):
             raise ValueError('Missing or changed HUD image: ' + name)
 
 
-def check_levels(entries):
+def check_levels(entries, reader=None):
     for key, group in entries.items():
         for name in group:
             if not key.startswith('zones/') or not name.endswith('/level.json'):
                 continue
-            inputs = load(name, group)['buildInputs']
+            inputs = load(name, group, key, reader)['buildInputs']
             if type(inputs) is not list:
                 raise ValueError('Invalid decoded level: ' + name)
             for item in inputs:
@@ -274,78 +362,130 @@ def check_levels(entries):
                     raise ValueError(f'Missing decoded level input: {item}, named by {name}')
 
 
-def check_compact(entries):
-    # its media manifest names every blob in its own group & the art it borrows from the runtime groups
-    own = entries['scratch-edition']
-    media = load(COMPACT_MEDIA, own)['entries'].values()
+def _check_compact_group(entries, key, media_path, blobs_prefix, dep_groups, label, reader=None):
+    own = entries[key]
+    media = load(media_path, own, key, reader)['entries'].values()
     blobs = {row['path']: [row['size'], row['sha256']] for row in media if row['source'] == 'extracted'}
-    if blobs != {name: row for name, row in own.items() if name.startswith(COMPACT_BLOBS)}:
-        raise ValueError('The compact media blobs differ from their manifest')
-    runtime = {name for key in catalog.RUNTIME for name in entries[key]}
-    lost = sorted({row['path'] for row in media if row['source'] == 'tracked'} - runtime)
+    if blobs != {name: row for name, row in own.items() if name.startswith(blobs_prefix)}:
+        raise ValueError(f'The {label} media blobs differ from their manifest')
+    allowed_tracked = {name for dep in dep_groups for name in entries.get(dep, ())}
+    lost = sorted({row['path'] for row in media if row['source'] == 'tracked'} - allowed_tracked)
     if lost:
-        raise ValueError('The compact campaign needs a file no runtime group holds: ' + lost[0])
+        raise ValueError(f'The {label} campaign needs a file outside its dependency groups: ' + lost[0])
 
 
-def check_regeneration(entries):
+def check_compact(entries, reader=None):
+    # each compact campaign's media manifest names every own blob & must close its tracked refs inside its own deps
+    if entries.get('scratch-edition'):
+        _check_compact_group(entries, 'scratch-edition', COMPACT_MEDIA, COMPACT_BLOBS,
+                             catalog.RUNTIME_S3, 'compact', reader)
+    if entries.get('scratch-sk'):
+        sk_deps = tuple(dep for dep in catalog.COMPACT_SK if dep != 'scratch-sk')
+        _check_compact_group(entries, 'scratch-sk', COMPACT_SK_MEDIA, COMPACT_SK_BLOBS,
+                             sk_deps, 'scratch-sk', reader)
+
+
+def check_regeneration(entries, reader=None):
     # CI runs the same check once the new index is committed
-    for name in entries['regeneration']:
+    for name in entries.get('regeneration', ()):
         if not catalog.safe(ROOT, name.removeprefix('reference/regeneration/').removesuffix('.json')).is_file():
             raise ValueError('Regeneration file without a tool: ' + name)
 
 
-def media_pins(value):
+def media_pins(value, *, previews=True):
     # what collectMediaPins in tools/build/build-inputs.mjs takes for a frame or sound
     if isinstance(value, dict):
-        if value.get('path') and value.get('sha256') and (value.get('pivot') or 'sampleCount' in value):
+        if value.get('path') and value.get('sha256') and (
+                value.get('pivot') or 'sampleCount' in value or previews and set(value) == {'path', 'sha256', 'act'}):
             yield value['path'], value['sha256']
             return
         value = value.values()
     elif not isinstance(value, list):
         return
     for item in value:
-        yield from media_pins(item)
+        yield from media_pins(item, previews=previews)
 
 
-def check_catalogs(entries):
-    # a build stops at a frame or sound that isn't the one its catalog names
-    names = set(catalog.read(ROOT / 'engine/constants.json')['ENGINE_CATALOGS'])
-    for zone in catalog.ZONES:
-        listed = catalog.read(ROOT / f'zones/{zone}/manifest.json')['catalogs']
-        names |= {os.path.normpath(f'zones/{zone}/{name}') for name in listed}
-    runtime = {name: row for key in catalog.RUNTIME for name, row in entries[key].items()}
+def _check_catalog_group(names, allowed, owners, reader=None, *, previews=False):
     for name in sorted(names):
-        if name not in runtime:
-            raise ValueError('Missing from the release: ' + name)
-        payload = (ROOT / name).read_bytes()
-        for path, digest in media_pins(json.loads(gzip.decompress(payload) if name.endswith('.gz') else payload)):
-            if path not in runtime:
-                raise ValueError(f'{name} names a file outside the release: {path}')
-            if runtime[path][1] != digest:
+        if name not in allowed:
+            raise ValueError('Missing from its required release group: ' + name)
+        key = owners[name]
+        payload = read_entry_bytes(name, {name: allowed[name]}, key, reader)
+        document = json.loads(gzip.decompress(payload) if name.endswith('.gz') else payload)
+        for path, digest in media_pins(document, previews=previews):
+            if path not in allowed:
+                raise ValueError(f'{name} names a file outside its required release groups: {path}')
+            if allowed[path][1] != digest:
                 raise ValueError(f'{name} has another hash for {path}. Update its entry')
 
 
-def check_references(entries):
-    for check in (check_donor, check_audio, check_hud, check_levels, check_catalogs, check_compact, check_regeneration):
+def check_catalogs(entries, fmt=FORMAT, reader=None):
+    # a build stops at a frame or sound that isn't the one its catalog names; each zone closes inside BASE + itself
+    base = {name: row for key in catalog.BASE for name, row in entries[key].items()}
+    base_owners = {name: key for key in catalog.BASE for name in entries[key]}
+    engine_names = set(catalog.read(ROOT / 'engine/constants.json')['ENGINE_CATALOGS'])
+    _check_catalog_group(engine_names, base, base_owners, reader)
+    for zone in catalog.FORMAT_ZONES[fmt]:
+        zkey = f'zones/{zone}'
+        if not entries.get(zkey):
+            continue
+        listed = catalog.read(ROOT / f'zones/{zone}/manifest.json')['catalogs']
+        zone_names = {os.path.normpath(f'zones/{zone}/{name}') for name in listed}
+        allowed = base | entries[zkey]
+        owners = base_owners | dict.fromkeys(entries[zkey], zkey)
+        _check_catalog_group(zone_names, allowed, owners, reader, previews=fmt == 4 and zone in catalog.SK_MAPS)
+
+
+def check_references(entries, fmt=FORMAT, reader=None, sources=None):
+    def check_maps():
+        if fmt == 4:
+            if 'regeneration' not in entries:
+                raise ValueError('Missing regeneration inputs')
+            evidence.check(ROOT, entries, sources, reader=reader, development=isinstance(reader, _CandidateReader))
+
+    checks = (
+        ('check donor', lambda: check_donor(entries, reader)),
+        ('check audio', lambda: check_audio(entries, reader)),
+        ('check hud', lambda: check_hud(entries, reader)),
+        ('check levels', lambda: check_levels(entries, reader)),
+        ('check catalogs', lambda: check_catalogs(entries, fmt, reader)),
+        ('check compact', lambda: check_compact(entries, reader)),
+        ('check regeneration', lambda: check_regeneration(entries, reader)),
+        ('check map evidence', check_maps),
+    )
+    for label, check in checks:
         try:
-            check(entries)
+            check()
         except (KeyError, TypeError, AttributeError) as error:
-            raise ValueError(f"Malformed record in {check.__name__.replace('_', ' ')}: {error!r}") from error
+            raise ValueError(f'Malformed record in {label}: {error!r}') from error
 
 
-def stale_compact(entries):
-    # the compact build checks the bytes of borrowed art, so an edit there needs a new line in its media manifest too
-    current = {name: row for key in catalog.RUNTIME for name, row in entries[key].items()}
-    media = load(COMPACT_MEDIA, entries['scratch-edition'])['entries'].values()
+def _stale_for(entries, key, media_path, dep_groups, reader=None):
+    if not entries.get(key):
+        return []
+    current = {name: row for dep in dep_groups for name, row in entries.get(dep, {}).items()}
+    media = load(media_path, entries[key], key, reader)['entries'].values()
     return sorted({row['path'] for row in media if row['source'] == 'tracked'
-                   and current[row['path']] != [row['size'], row['sha256']]})
+                   and current.get(row['path']) != [row['size'], row['sha256']]})
 
 
-def warn_stale(entries):
-    stale = stale_compact(entries)
-    if stale:
-        names = ', '.join(stale[:3]) + (', ...' if len(stale) > 3 else '')
-        print(f'Warning: the compact build refuses changed art until {COMPACT_MEDIA} has its new size & hash: {names}')
+def stale_compact(entries, reader=None):
+    return _stale_for(entries, 'scratch-edition', COMPACT_MEDIA, catalog.RUNTIME_S3, reader)
+
+
+def stale_compact_sk(entries, reader=None):
+    sk_deps = tuple(dep for dep in catalog.COMPACT_SK if dep != 'scratch-sk')
+    return _stale_for(entries, 'scratch-sk', COMPACT_SK_MEDIA, sk_deps, reader)
+
+
+def warn_stale(entries, reader=None):
+    for label, media_path, stale in (
+            ('compact', COMPACT_MEDIA, stale_compact(entries, reader)),
+            ('scratch-sk', COMPACT_SK_MEDIA, stale_compact_sk(entries, reader))):
+        if stale:
+            names = ', '.join(stale[:3]) + (', ...' if len(stale) > 3 else '')
+            print(f'Warning: the {label} build refuses changed art until {media_path} has its new size & hash: {names}')
 
 
 def check_provenance(text):
@@ -398,10 +538,11 @@ def bundle(store, records):
     return {'files': len(records), 'size': size, 'sha256': digest}
 
 
-def bundles(store, work):
+def bundles(store, work, groups):
     result = {}
-    for key, records in work.entries.items():
-        if records == work.previous['entries'][key]:
+    for key in groups:
+        records = work.entries[key]
+        if key in work.previous['entries'] and records == work.previous['entries'][key]:
             # packing it again could change its bytes w/ another zstd, so the pinned bundle stays the bundle
             meta = result[key] = work.previous['bundles'][key]
             kept = 'in the store' if held(store, meta['sha256'], meta['size']) else 'expected on the remote'
@@ -417,10 +558,15 @@ def write_version(folder, doc, changed):
     manifest = (json.dumps(doc, sort_keys=True, ensure_ascii=False, separators=(',', ':')) + '\n').encode('utf-8')
     if len(manifest) > MAX_MANIFEST_BYTES:
         raise ValueError('The manifest is too large to restore')
-    lock = {'format': FORMAT, 'version': doc['version'], 'manifest': hashlib.sha256(manifest).hexdigest(),
-            'groups': {key: len(doc['entries'][key]) for key in catalog.GROUPS}, 'compact': list(catalog.COMPACT)}
+    fmt = doc['format']
+    groups, compact = catalog.FORMATS[fmt]
+    lock = {'format': fmt, 'version': doc['version'], 'manifest': hashlib.sha256(manifest).hexdigest(),
+            'groups': {key: len(doc['entries'][key]) for key in groups}, 'compact': list(compact)}
+    if fmt == 4:
+        lock['compactSk'] = list(catalog.COMPACT_SK)
     (folder / 'tools/assets/paths').mkdir(parents=True)
-    for key, group in doc['entries'].items():
+    for key in groups:
+        group = doc['entries'][key]
         (folder / catalog.index_path(key)).write_bytes(('\n'.join(sorted(group)) + '\n').encode('utf-8'))
     (folder / LOCK).write_bytes((json.dumps(lock, indent=2) + '\n').encode('utf-8'))
     title = f"{doc['version']}, packed from commit {doc['source']}"
@@ -459,16 +605,24 @@ def show_left_out(work, limit):
 
 
 def plan(args):
-    work = draft(args.add, args.remove, partial=True)
+    add = read_path_list(args.add, args.add_from)
+    remove = read_path_list(args.remove, args.remove_from)
+    work = draft(add, remove, partial=True)
     limit, changed, version = None if args.verbose else SHOWN, changes(work), work.previous['version']
     print(*(describe(changed, limit) or [f'Nothing changed since {version}']), sep='\n')
     show_left_out(work, limit)
     if work.missing:
         raise incomplete(work.missing)
-    check_references(work.entries)
-    warn_stale(work.entries)
+    fmt = target_format(work.previous, work.entries)
+    groups = catalog.FORMATS[fmt][0]
+    empty = [key for key in groups if not work.entries.get(key)]
+    if empty:
+        raise ValueError('Format ' + str(fmt) + ' release requires non-empty groups: ' + ', '.join(empty))
+    entries = {key: work.entries[key] for key in groups}
+    check_references(entries, fmt=fmt)
+    warn_stale(entries)
     if changed:
-        print('Every file passed its checks. The next release is', following(version))
+        print(f'Every file passed its checks. The next release is {following(version)} (format {fmt})')
 
 
 def pack(args):
@@ -479,13 +633,21 @@ def pack(args):
     head, final = clean_head(), catalog.safe(store, 'versions/' + version)
     if os.path.lexists(final):
         raise ValueError(f'{version} is already in this store. A packed release is never replaced')
-    work = draft(args.add, args.remove)
-    check_references(work.entries)
+    add = read_path_list(args.add, args.add_from)
+    remove = read_path_list(args.remove, args.remove_from)
+    work = draft(add, remove)
+    fmt = target_format(work.previous, work.entries)
+    groups = catalog.FORMATS[fmt][0]
+    empty = [key for key in groups if not work.entries.get(key)]
+    if empty:
+        raise ValueError('Format ' + str(fmt) + ' release requires non-empty groups: ' + ', '.join(empty))
+    entries = {key: work.entries[key] for key in groups}
+    check_references(entries, fmt=fmt)
     changed = changes(work)
     if not changed:
         raise ValueError('Nothing changed since ' + work.previous['version'])
-    doc = {'format': FORMAT, 'version': version, 'source': head, 'provenance': args.provenance,
-           'entries': work.entries, 'bundles': bundles(store, work)}
+    doc = {'format': fmt, 'version': version, 'source': head, 'provenance': args.provenance,
+           'entries': entries, 'bundles': bundles(store, work, groups)}
     final.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=final.parent, prefix='.pack-') as pending:
         folder = Path(pending) / version
@@ -497,21 +659,212 @@ def pack(args):
         os.rename(folder, final)
     print(*describe(changed, SHOWN), sep='\n')
     show_left_out(work, SHOWN)
-    warn_stale(work.entries)
-    print(f"Packed {version}, manifest {lock['manifest']}\nThe full change list is {final / 'changes.txt'}")
+    warn_stale(entries)
+    print(f"Packed {version} (format {fmt}), manifest {lock['manifest']}\nThe full change list is {final / 'changes.txt'}")
+
+
+def _candidate_out_dir(name):
+    raw = Path(os.path.abspath(Path(name).expanduser()))
+    if os.path.lexists(raw):
+        if raw.is_symlink() or not raw.is_dir():
+            raise ValueError(f'Candidate output exists and is not a real directory: {raw}')
+        resolved = raw.resolve()
+        if resolved != raw:
+            raise ValueError(f'Refusing a linked candidate output directory: {raw}')
+        with os.scandir(resolved) as entries:
+            if next(entries, None) is not None:
+                raise ValueError(f'Candidate output directory must be empty: {resolved}')
+        existed = True
+    else:
+        missing = []
+        current = raw
+        while not os.path.lexists(current):
+            if current.parent == current:
+                raise ValueError(f'Invalid candidate output path: {raw}')
+            missing.append(current.name)
+            current = current.parent
+        if current.is_symlink() or not current.is_dir():
+            raise ValueError(f'Candidate ancestor is not a real directory: {current}')
+        resolved = current.resolve()
+        for part in reversed(missing):
+            resolved = resolved / part
+        existed = False
+    if resolved == ROOT or ROOT.is_relative_to(resolved):
+        raise ValueError(f'Candidate output conflicts with checkout root: {resolved}')
+    for sub in CANDIDATE_PROTECTED:
+        if resolved.is_relative_to(ROOT / sub):
+            raise ValueError(f'Candidate output must stay outside {sub}/: {resolved}')
+    if resolved.is_relative_to(library.CACHE):
+        raise ValueError(f'Candidate output must stay outside asset cache: {resolved}')
+    return resolved, existed
+
+
+def _select_candidate(previous_entries, found, add, update, remove):
+    groups = {name: key for key, group in previous_entries.items() for name in group}
+    update_set, remove_set = set(update), set(remove)
+    if update_set & remove_set:
+        raise ValueError('Cannot both --update and --remove: ' + sorted(update_set & remove_set)[0])
+    for name in remove:
+        if name not in groups:
+            raise ValueError('Cannot remove a file that is in no index: ' + name)
+        del groups[name]
+    for name in update:
+        if name not in groups:
+            raise ValueError('Cannot update a file that is in no index (use --add for new files): ' + name)
+    added = []
+    for item in add:
+        key, _, name = item.rpartition(':')
+        if name in groups:
+            raise ValueError('Already in the release: ' + name)
+        if name not in found or key and key not in allowed(name):
+            raise ValueError(f'Cannot add {item}. It has to be a regular data file in a folder of its group, unknown to Git')
+        choices = [key] if key else found[name]
+        if len(choices) > 1:
+            raise ValueError(f"{name} fits {', '.join(choices)}. Name one, as in --add {choices[0]}:{name}")
+        groups[name] = choices[0]
+        added.append(name)
+    return groups, sorted(added)
+
+
+def _disk_matches_pinned(name, expected, receipt):
+    path = ROOT / name
+    info = library._lstat_or_none(path)
+    if info is None or info.st_size != expected[0]:
+        return False
+    stamp = [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
+    if receipt.get(name) == stamp:
+        return True
+    return library._matches_verified(path, *expected)
+
+
+def prepare_candidate(out_dir, add=(), update=(), remove=()):
+    """Build a validated, non-publishable local candidate overlay on top of the pinned release."""
+    out, existed = _candidate_out_dir(out_dir)
+    lock, previous, receipt = pinned_with_receipt()
+    found, _ = candidates(previous['entries'])
+    groups, added = _select_candidate(previous['entries'], found, add, update, remove)
+    update_set = set(update)
+    added_set = set(added)
+    entries = {key: {} for key in catalog.GROUPS}
+    updated, excluded = [], []
+    for name in sorted(groups):
+        key = groups[name]
+        if name in added_set or name in update_set:
+            if '/' in name:
+                catalog.safe(ROOT, name.rpartition('/')[0])
+            catalog.safe(ROOT, name)
+            rec = record(name)
+            entries[key][name] = rec
+            if name in update_set and previous['entries'][key][name] != rec:
+                updated.append(name)
+        else:
+            pinned_rec = previous['entries'][key][name]
+            entries[key][name] = pinned_rec
+            if not _disk_matches_pinned(name, pinned_rec, receipt):
+                excluded.append(name)
+    active = {key: rows for key, rows in entries.items() if rows}
+    if 'scratch-sk' in active and not set(catalog.COMPACT_SK) <= set(active):
+        raise ValueError('Candidate scratch-sk group requires all eight lock-on zones and shared inputs')
+    fmt = target_format(previous, active)
+    reader = _CandidateReader(previous)
+    sources = stage.candidate_sources(ROOT) if fmt == 4 else None
+    check_references(active, fmt=fmt, reader=reader, sources=sources)
+    doc = {
+        'candidate': True,
+        'trial': True,
+        'format': fmt,
+        'baseFormat': lock['format'],
+        'baseVersion': lock['version'],
+        'baseManifest': lock['manifest'],
+        'version': f"{lock['version']}+candidate",
+        'entries': active,
+    }
+    if fmt == 4:
+        doc['sourceDigests'] = sources
+    manifest_bytes = (json.dumps(doc, sort_keys=True, ensure_ascii=False, separators=(',', ':')) + '\n').encode('utf-8')
+    if len(manifest_bytes) > MAX_MANIFEST_BYTES:
+        raise ValueError('The candidate manifest is too large')
+    meta = {
+        'candidate': True,
+        'trial': True,
+        'format': fmt,
+        'baseFormat': lock['format'],
+        'baseVersion': lock['version'],
+        'baseManifest': lock['manifest'],
+        'version': doc['version'],
+        'manifest': hashlib.sha256(manifest_bytes).hexdigest(),
+        'groups': {key: len(active[key]) for key in active},
+        'compact': list(catalog.COMPACT) if 'scratch-edition' in active else [],
+        'compactSk': list(catalog.COMPACT_SK) if 'scratch-sk' in active else [],
+        'added': added,
+        'updated': sorted(updated),
+        'removed': sorted(remove),
+        'excludedLocalEdits': sorted(excluded),
+    }
+    work = Draft(previous, active, (), {}, ())
+    changed = changes(work)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out.parent, prefix='.candidate-') as pending:
+        folder = Path(pending) / 'candidate'
+        (folder / 'tools/assets/paths').mkdir(parents=True)
+        for key, group in active.items():
+            (folder / catalog.index_path(key)).write_bytes(('\n'.join(sorted(group)) + '\n').encode('utf-8'))
+        (folder / 'manifest.json').write_bytes(manifest_bytes)
+        (folder / 'candidate.json').write_bytes((json.dumps(meta, indent=2) + '\n').encode('utf-8'))
+        lines = [
+            f"{meta['version']} (local non-publishable candidate on {lock['version']} {lock['manifest']})",
+            '',
+            *(describe(changed) or ['No asset changes']),
+            '',
+            f"Excluded unrelated local edits kept at {lock['version']} pinned bytes: {len(excluded)}",
+            *('  ' + name for name in sorted(excluded)),
+            '',
+        ]
+        (folder / 'changes.txt').write_bytes('\n'.join(lines).encode('utf-8'))
+        catalog.validate_candidate(folder, lock)
+        if existed:
+            os.rmdir(out)
+        os.rename(folder, out)
+    return meta, changed, active, reader
+
+
+def candidate(args):
+    add = read_path_list(args.add, args.add_from)
+    update = read_path_list(args.update, args.update_from)
+    remove = read_path_list(args.remove, args.remove_from)
+    meta, changed, active, reader = prepare_candidate(args.out, add=add, update=update, remove=remove)
+    if args.json:
+        print(json.dumps(meta))
+        return
+    limit = None if args.verbose else SHOWN
+    print(f"Prepared local candidate {meta['version']} (format {meta['format']}, non-publishable) at {Path(args.out).resolve()}")
+    print(*(describe(changed, limit) or ['No asset changes from ' + meta['baseVersion']]), sep='\n')
+    excluded = meta['excludedLocalEdits']
+    if excluded:
+        print(f"Excluded {len(excluded)} unrelated local edits (kept at {meta['baseVersion']} pinned bytes):")
+        print(*('  ' + name for name in excluded[:limit]), sep='\n')
+        if limit and len(excluded) > limit:
+            print(f'  ... and {len(excluded) - limit} more, --verbose lists them')
+    warn_stale(active, reader)
 
 
 def pin(args):
     store = store_path(args.store)
     folder, lock, _ = opened(store, args.version)
     current = catalog.read(ROOT / LOCK)
+    if lock['format'] < current['format']:
+        raise ValueError(f"Cannot downgrade from format {current['format']} to format {lock['format']}")
     if lock != current and args.version != following(current['version']):
         raise ValueError(f"This {args.version} cannot follow the {current['version']} this checkout pins")
     # the lock goes last. until then a repeated run still sees the release before it
-    names = [*map(catalog.index_path, catalog.GROUPS), LOCK]
-    for name in git('diff', '--name-only', 'HEAD', '--', *names).splitlines():
-        if not (ROOT / name).is_file() or (ROOT / name).read_bytes() != (folder / name).read_bytes():
-            raise ValueError('Commit or undo your own change first: ' + name)
+    groups = catalog.FORMATS[lock['format']][0]
+    names = [*map(catalog.index_path, groups), LOCK]
+    tracked = set(git('ls-files', '--', *names).splitlines())
+    dirty = set(git('diff', '--name-only', 'HEAD', '--', *names).splitlines())
+    for name in names:
+        if name in dirty or (name not in tracked and os.path.lexists(ROOT / name)):
+            if not (ROOT / name).is_file() or (ROOT / name).read_bytes() != (folder / name).read_bytes():
+                raise ValueError('Commit or undo your own change first: ' + name)
     # verify, builds & the next plan all look for the manifest in the cache
     library.fetch(f'versions/{args.version}/manifest.json', lock['manifest'], None, store, None)
     for name in names:
@@ -532,8 +885,12 @@ def build_parser():
     named = argparse.ArgumentParser(add_help=False)
     named.add_argument('--add', nargs='+', action='extend', default=[], metavar='PATH',
                        help='new data files to include, as GROUP:PATH if more than one group fits')
+    named.add_argument('--add-from', action='append', default=[], metavar='FILE',
+                       help='newline-separated file of new data paths to include')
     named.add_argument('--remove', nargs='+', action='extend', default=[], metavar='PATH',
                        help='indexed files that are gone from disk on purpose')
+    named.add_argument('--remove-from', action='append', default=[], metavar='FILE',
+                       help='newline-separated file of indexed paths to remove')
     stored = argparse.ArgumentParser(add_help=False)
     stored.add_argument('--store', required=True, metavar='DIR', help='folder outside the checkout for packed releases')
     stored.add_argument('--version', required=True, metavar='vN')
@@ -541,6 +898,15 @@ def build_parser():
     planned.add_argument('--verbose', action='store_true', help='print every path')
     packed = actions.add_parser('pack', parents=[named, stored], help='write the next release into a store')
     packed.add_argument('--provenance', required=True, metavar='TEXT', help='what changed and where it came from')
+    cand = actions.add_parser('candidate', parents=[named],
+                              help='prepare a validated non-publishable local candidate on top of the pinned release')
+    cand.add_argument('--out', required=True, metavar='DIR', help='empty or absent output directory for candidate metadata')
+    cand.add_argument('--update', nargs='+', action='extend', default=[], metavar='PATH',
+                      help='indexed files whose local edits should be included in the candidate')
+    cand.add_argument('--update-from', action='append', default=[], metavar='FILE',
+                      help='newline-separated file of indexed paths to update in the candidate')
+    cand.add_argument('--verbose', action='store_true', help='print every changed and excluded path')
+    cand.add_argument('--json', action='store_true', help='emit candidate descriptor JSON on stdout')
     actions.add_parser('pin', parents=[stored], help='copy a packed lock and its path indexes into the checkout')
     return parser
 
@@ -549,7 +915,7 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     os.umask(0o077)
     try:
-        {'plan': plan, 'pack': pack, 'pin': pin}[args.action](args)
+        {'plan': plan, 'pack': pack, 'candidate': candidate, 'pin': pin}[args.action](args)
     except (OSError, ValueError, TypeError, KeyError) as error:
         print(f'Cannot {args.action} the release:', error, file=sys.stderr)
         return 2

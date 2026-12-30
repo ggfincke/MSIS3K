@@ -16,18 +16,24 @@ import tempfile
 import wave
 import zlib
 
-import catalog
-import library
-import release
+if __package__:
+    from . import catalog, library, release
+else:
+    import catalog
+    import library
+    import release
 
 ROOT = library.ROOT
 SHOWN = 5
 
 
-def catalogs(released, receipt):
+def catalogs(released, receipt, zones=None):
     """List the catalogs builds check files against, leaving out those of zones this checkout never restored."""
     names = [release.HUD, *catalog.read(ROOT / 'engine/constants.json')['ENGINE_CATALOGS']]
-    for zone in catalog.ZONES:
+    if zones is None:
+        fmt = catalog.lock_format(ROOT)
+        zones = catalog.FORMAT_ZONES[fmt] if fmt in catalog.FORMAT_ZONES else catalog.ZONES
+    for zone in zones:
         listed = catalog.read(ROOT / f'zones/{zone}/manifest.json')['catalogs']
         names += [os.path.normpath(f'zones/{zone}/{name}') for name in listed]
     return [name for name in dict.fromkeys(names) if name in receipt or name not in released or (ROOT / name).exists()]
@@ -163,19 +169,9 @@ def replace(name, data):
 
 def pin_sounds():
     """Rewrite the FLAC pins from the catalogs, as a build refuses a sound without one."""
-    path = ROOT / release.AUDIO_PINS
-    before = json.loads(path.read_bytes())['pins']
     print('Pinning the FLAC form of every sound. This takes about half a minute, plus any wait in the job queue', flush=True)
     # the pin tool composes each zone, which checks the inputs like a build & would refuse the edit
     subprocess.run(['node', 'tools/media/flac-pins.mjs'], cwd=ROOT, env={**os.environ, library.LOCAL_EDITS: '1'}, check=True)
-    text = path.read_text()
-    # * two sounds w/ the same samples share a pin named after whichever encoded last, so a pin that still holds keeps
-    # its name. an undone edit gives the released file back that way
-    for key, pin in json.loads(text)['pins'].items():
-        old = before.get(key)
-        if old and old['flac'] == pin['flac']:
-            text = text.replace(json.dumps(pin, separators=(',', ':')), json.dumps(old, separators=(',', ':')))
-    replace(release.AUDIO_PINS, text.encode())
 
 
 def write(updates):
@@ -193,13 +189,15 @@ def write(updates):
 
 
 def run():
-    lock, indexes = catalog.descriptor(ROOT, catalog.RUNTIME)
+    fmt = catalog.lock_format(ROOT)
+    runtime = catalog.FORMAT_RUNTIME[fmt] if fmt in catalog.FORMAT_RUNTIME else catalog.RUNTIME
+    lock, indexes = catalog.descriptor(ROOT, runtime)
     doc = library.manifest(lock, indexes)
-    released = {name: row for key in catalog.RUNTIME for name, row in doc['entries'][key].items()}
+    released = {name: row for key in runtime for name, row in doc['entries'][key].items()}
     inputs = Inputs(released, library.settled(library.CACHE, lock['manifest'] + '.installed.json'))
     donor = 'Donor art is pinned by its own manifest and cannot be edited this way'
     problems, updates = dict.fromkeys(edited_donor(inputs), donor), {}
-    for name in catalogs(released, inputs.receipt):
+    for name in catalogs(released, inputs.receipt, catalog.FORMAT_ZONES[lock['format']]):
         if not (ROOT / name).is_file():
             problems[name] = 'The catalog itself is gone. Put it back'
             continue

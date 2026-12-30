@@ -24,9 +24,10 @@ except ImportError:
     _ZSTD_ERRORS = ()
 
 if __package__:
-    from . import catalog, extensions
+    from . import catalog, evidence, extensions
 else:
     import catalog
+    import evidence
     import extensions
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -180,11 +181,14 @@ def _verify_cached_entry(target, size, digest):
 
 
 def fetch(relative, digest, size, source, remote):
-    cache = local_cache()
+    cache = _safe_dir(CACHE, 'Refusing a linked cache directory')
     name = catalog.relative(digest + ('.json' if relative.endswith('.json') else '.tar.zst'))
     target = cache / name
     if _verify_cached_entry(target, size, digest):
         return target
+    if not source and not remote:
+        raise ValueError('Cache miss. Supply --from DIRECTORY or --remote NAME:PATH to restore.')
+    cache = local_cache()
     _safe_target(cache, name)
     with tempfile.TemporaryDirectory(dir=cache, prefix='.fetch-') as work:
         pending = Path(work) / 'download'
@@ -197,7 +201,7 @@ def fetch(relative, digest, size, source, remote):
                 written, actual = _copy_verified_regular(original, pending, size)
             except (FileNotFoundError, ValueError) as error:
                 raise ValueError('Missing or corrupt object: ' + relative) from error
-        elif remote:
+        else:
             if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.-]*:[^:\r\n]*', remote):
                 raise ValueError('Supply a locally configured rclone remote and assets folder')
             # rclone counts more than the file itself, so an exact limit stops good downloads. size & hash are checked below
@@ -206,8 +210,6 @@ def fetch(relative, digest, size, source, remote):
                             remote.rstrip('/') + '/' + relative, str(pending)], check=True, timeout=600, stderr=subprocess.PIPE)
             fd_info, actual = _sha_regular(pending)
             written = fd_info.st_size
-        else:
-            raise ValueError('Cache miss. Supply --from DIRECTORY or --remote NAME:PATH to restore.')
         if (size is not None and written != size) or actual != digest:
             raise ValueError('Corrupt object: ' + relative)
         try:
@@ -485,6 +487,8 @@ def restore(doc, keys, source=None, remote=None, previous=None, begin=None):
             path = fetch('blobs/' + digest + '.tar.zst', digest, bundle['size'], source, remote)
             extract(path, stage, group)
             records.update(group)
+        if doc['format'] == 4:
+            _preflight_evidence(doc, keys, assets=stage)
         return install(stage, records, previous, begin)
 
 
@@ -671,20 +675,38 @@ def _read_quarantined(root):
         return stream.read().decode('utf-8').splitlines()
 
 
-def _load_descriptor(keys, zone):
+def _quarantined_for(root, keys):
+    prefixes = []
+    if 'scratch-edition' in keys:
+        prefixes.append('scratch_edition/records/commands/')
+    if 'scratch-sk' in keys:
+        prefixes.append('scratch_edition/sk/records/commands/')
+    if not prefixes:
+        return []
+    return [path for path in _read_quarantined(root) if path.startswith(tuple(prefixes))]
+
+
+def _load_descriptor(keys, zone, fmt=None):
     try:
         return catalog.descriptor(ROOT, keys)
     except ValueError as error:
-        runtime = getattr(catalog, 'RUNTIME', None)
+        runtime = catalog.FORMAT_RUNTIME.get(fmt, getattr(catalog, 'RUNTIME', None))
         if not runtime or set(keys) <= set(runtime):
             raise
         try:
             lock, _ = catalog.descriptor(ROOT, runtime)
         except (OSError, ValueError):
             raise error from None
-        if lock.get('format') == 2 and lock.get('compact') == []:
+        lock_fmt = lock.get('format')
+        groups = catalog.FORMATS.get(lock_fmt, ((), ()))[0]
+        label = (zone or 'target').capitalize()
+        if lock_fmt == 2 and lock.get('compact') == []:
             raise UnavailableError(
-                f"{zone.capitalize()} target (--zone {zone}) is unavailable in runtime-only release {lock['version']}"
+                f"{label} target (--zone {zone}) is unavailable in runtime-only release {lock['version']}"
+            ) from error
+        if groups and not set(keys) <= set(groups):
+            raise UnavailableError(
+                f"{label} target (--zone {zone}) is unavailable in format {lock_fmt} release {lock['version']}"
             ) from error
         raise
 
@@ -717,11 +739,16 @@ def _print_unavailable(broken, everything):
     if everything or set(broken) & set(catalog.BASE):
         print('Available: npm test. Playable builds unavailable.')
     elif zones:
-        print('Unavailable: builds of', ', '.join(zones), 'and both campaigns.')
+        print('Unavailable: builds of', ', '.join(zones), 'and campaigns that include them.')
     else:
         for key in broken:
-            what = 'the compact campaign' if key == 'scratch-edition' else 'the preparation tools'
-            print(f"Unavailable: {what}. Zone builds and the six-zone campaign don't need {key}.")
+            if key == 'scratch-edition':
+                what = 'the six-zone compact campaign'
+            elif key == 'scratch-sk':
+                what = 'the Sonic & Knuckles compact campaign'
+            else:
+                what = 'the preparation tools'
+            print(f"Unavailable: {what}. Zone builds and the multi-zone campaign don't need {key}.")
 
 
 def _print_next_steps(args, lock, shown, everything):
@@ -739,7 +766,9 @@ def _print_next_steps(args, lock, shown, everything):
             print("Move edited, corrupt or linked files aside first. A restore won't replace them.")
         if 'different' in states:
             print("A restore replaces a different file only if it's from an earlier release. Move any other aside first.")
-        zone = 'compact' if 'scratch-edition' in broken else args.zone
+        zone = ('compact' if 'scratch-edition' in broken
+                else 'scratch-sk' if 'scratch-sk' in broken
+                else args.zone)
         print('Restore from the private library: npm run assets:restore --' + (f' --zone {zone}' if zone else ''),
               '--from DIRECTORY')
     if not args.verbose:
@@ -798,13 +827,63 @@ def _persist_receipt(lock, keys, receipt_name, verified, gone=()):
     _claim(cache, receipt_name, verified.keys() | set(gone))
 
 
+def _record_verified(lock, keys, receipt_name, verified):
+    # a current read-only snapshot needs no write. worktree setup relies on a missing receipt being saved
+    owned = settled(CACHE, receipt_name)
+    if all(owned.get(name) == stamp for name, stamp in verified.items()):
+        return
+    _persist_receipt(lock, keys, receipt_name, verified)
+
+
+def _candidate_inputs(zone, folder):
+    # the release lock stays pinned, even when the local stage has a newer set of indexes
+    base, _ = catalog.descriptor(ROOT, ())
+    staged = folder == ROOT
+    fmt = catalog.read(catalog.safe(folder, 'candidate.json'))['format']
+    keys = catalog.selection(zone, fmt)
+    meta, doc, indexes = catalog.validate_candidate(folder, base, staged_keys=keys if staged else None,
+                                                     selected_keys=keys)
+    if missing := set(keys) - indexes.keys():
+        raise ValueError('Candidate lacks required groups: ' + ', '.join(sorted(missing)))
+    if fmt == 4:
+        if __package__:
+            from . import stage
+        else:
+            import stage
+        stage.check_selected_sources(ROOT, doc, keys, zone)
+    return meta, {key: indexes[key] for key in keys}, doc
+
+
+def _preflight_evidence(doc, keys, *, assets=None, development=False):
+    entries = {key: doc['entries'][key] for key in keys}
+    evidence.check(ROOT, entries, doc.get('sourceDigests'), assets=assets, development=development)
+
+
+def _candidate_for(args):
+    if args.action not in ('preflight', 'verify') or args.full:
+        return None
+    candidate = catalog.candidate_directory(ROOT)
+    if candidate is None:
+        return None
+    if args.action == 'verify' and catalog.read(catalog.safe(candidate, 'candidate.json'))['format'] != 4:
+        return None
+    return candidate
+
+
 def run(args):
-    keys = catalog.selection(args.zone)
-    lock, indexes = _load_descriptor(keys, args.zone)
-    held = catalog.withheld(ROOT, args.zone)
-    commands = _read_quarantined(ROOT) if 'scratch-edition' in keys else []
-    dependencies, invalid = check_extensions(ROOT) if args.action != 'restore' else ([], {})
     doc, previous, gone = None, None, ()
+    candidate = _candidate_for(args)
+    if candidate is not None:
+        lock, indexes, doc = _candidate_inputs(args.zone, candidate)
+        keys = tuple(indexes)
+        held = catalog.withheld(ROOT, args.zone, fmt=lock['format'])
+    else:
+        fmt = catalog.lock_format(ROOT)
+        keys = catalog.selection(args.zone, fmt) if fmt is not None else catalog.selection(args.zone)
+        lock, indexes = _load_descriptor(keys, args.zone, fmt)
+        held = catalog.withheld(ROOT, args.zone)
+    commands = _quarantined_for(ROOT, keys)
+    dependencies, invalid = check_extensions(ROOT) if args.action != 'restore' else ([], {})
     _safe_dir(CACHE, 'Linked asset cache')
     receipt_name = f"{lock['manifest']}.installed.json" if lock['manifest'] else None
     if args.action == 'restore':
@@ -818,16 +897,21 @@ def run(args):
             print('Edited locally and gone from this release, left in place:', name, file=sys.stderr)
         if replaced or removed:
             print(f'Replaced {replaced} and removed {removed} files that still held another release', file=sys.stderr)
-    elif lock['manifest'] and _lstat_or_none(CACHE / (lock['manifest'] + '.json')) is not None:
+    elif candidate is None and lock['manifest'] and _lstat_or_none(CACHE / (lock['manifest'] + '.json')) is not None:
         doc = manifest(lock, indexes)
         if args.action == 'preflight' and not args.full and receipt_name:
             previous = _read_receipt(CACHE, receipt_name)
     issues, verified = inspect(indexes, doc, previous)
-    if doc is not None and _accepts_edits(args):
+    if candidate is None and doc is not None and _accepts_edits(args):
         accept_edits(issues, settled(CACHE, receipt_name))
     ready = doc is not None and not _blocked(issues)
-    if ready and args.action in ('restore', 'verify') and receipt_name:
+    if ready and lock['format'] == 4 and args.action in ('restore', 'verify', 'preflight'):
+        development = candidate is not None and args.action == 'preflight' and args.zone != 'verification'
+        _preflight_evidence(doc, keys, development=development)
+    if ready and args.action == 'restore' and receipt_name:
         _persist_receipt(lock, keys, receipt_name, verified, gone)
+    elif ready and args.action == 'verify' and candidate is None and receipt_name:
+        _record_verified(lock, keys, receipt_name, verified)
     report(args, lock, issues, held, commands, dependencies, invalid)
     if args.action == 'status':
         return 0

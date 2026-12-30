@@ -85,19 +85,20 @@ const html = playerPage(manifest.name,'<script type="module" src="/player.js"></
 // /game.sb3 stays the default archive; the page lists the rest from /archives.json; the vendored extension scripts are served
 // at the routes the page's security manager rewrites their urls to
 const listing = archives.map(({id,label,profile,acts,sha256,release,audioSampleRate}) => ({id,label,profile,acts,sha256,release,audioSampleRate}))
+const escapeHtml = text => String(text).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))
 // the dev play page: the same archive picker over a paced, recordable stepper (tools/play/dev-browser.mjs); its hotkeys
 // are the function keys & the backquote, which no key layout reads
-const devHtml = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${manifest.name} · MSIS3 dev</title><style>
+const devHtml = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(manifest.name)} · MSIS3 dev</title><style>
 *{box-sizing:border-box}body{margin:0;height:100dvh;background:#06132f;color:#e7f1fc;font:15px system-ui;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:8px;padding:12px}
 nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}form{display:contents}#screen{min-height:0;display:grid;place-items:center;background:#020817;overflow:hidden}
-#app{pointer-events:none}canvas{image-rendering:pixelated;image-rendering:crisp-edges}
+#app{pointer-events:none}canvas{image-rendering:crisp-edges;image-rendering:pixelated}
 button{font:inherit;border:1px solid #5479a0;background:#144777;color:#fff;padding:6px 12px;cursor:pointer}button:disabled{opacity:.5;cursor:default}
 select,input{font:inherit;border:1px solid #5479a0;background:#0b2a4c;color:#fff;padding:5px 8px;max-width:100%}#path{width:28em}#until{width:16em}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #f4d53b;outline-offset:2px}#tick{font-variant-numeric:tabular-nums;min-width:7em}small{color:#a4d4f6}
-</style><body data-zone="${args.zone ?? 'hydrocity'}"><nav aria-label="Session"><label for="archive">Archive</label><select id="archive"></select><button id="start" disabled>Start</button><button id="restart">Restart</button><button id="pause">Pause</button><button id="step1">Step 1</button><button id="step10">Step 10</button><label for="rate">Rate</label><select id="rate"></select><b id="tick" role="status">tick 0</b></nav>
+</style><body data-zone="${escapeHtml(args.zone ?? 'hydrocity')}"><nav aria-label="Session"><label for="archive">Archive</label><select id="archive"></select><button id="start" disabled>Start</button><button id="restart">Restart</button><button id="pause">Pause</button><button id="step1">Step 1</button><button id="step10">Step 10</button><label for="rate">Rate</label><select id="rate"></select><b id="tick" role="status">tick 0</b></nav>
 <nav aria-label="Recorder"><form id="untilForm"><label for="until">Run until</label><input id="until" placeholder="mode != 'play'" spellcheck="false"><button>Run</button></form><button id="mark">Bookmark</button><input id="note" aria-label="Bookmark note" placeholder="bookmark note"><label for="path">Save to</label><input id="path" spellcheck="false"><button id="save">Save tape</button></nav>
 <div id="screen"><div id="app" aria-label="Modern Sonic in Sonic 3 &amp; Knuckles game"></div></div><small><span id="status" role="status">Loading…</span><br>\` pause/resume · F8 step 1 · Shift+F8 step 10 · F2 bookmark (type the note, Enter keeps it) · every other key is the game's and is recorded</small><script type="module" src="/dev.js"></script></body></html>`
-const answer = (response,code,text) => response.writeHead(code,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}).end(text)
+const answer = (response,code,text) => response.writeHead(code,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).end(text)
 // the largest combined campaign tape is under 48 KiB; leave room for longer live recordings
 const MAX_SAVE_BYTES = 1024 * 1024
 const checkout = await realpath(root)
@@ -161,7 +162,7 @@ async function devRoute (request,response,pathname) {
     if (pathname === '/dev/tape' && request.method === 'GET') {
       const path = tapePath(new URL(request.url,'http://localhost').searchParams.get('path'))
       const text = await readTape(path)
-      response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(text)
+      response.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).end(text)
       return
     }
     if (pathname === '/dev/save' && request.method === 'POST') {
@@ -183,20 +184,34 @@ async function devRoute (request,response,pathname) {
     else answer(response,400,'Invalid recording')
   }
 }
-const resources = new Map([['/',[html,'text/html']],['/player.js',[bundled.outputFiles[0].contents,'text/javascript']],['/archives.json',[JSON.stringify(listing),'application/json']],['/game.sb3',[chosen.bytes,'application/octet-stream']],
-  ...archives.map(archive => ['/archives/'+archive.id+'.sb3',[archive.bytes,'application/octet-stream']]),...(await extensionResources()).map(({route,bytes}) => [route,[bytes,'text/javascript']]),
-  ...(dev ? [['/dev',[devHtml,'text/html']],['/dev.js',[(await bundle('tools/play/dev-browser.mjs')).outputFiles[0].contents,'text/javascript']]] : [])])
+const resources = new Map([['/',[html,'text/html; charset=utf-8']],['/player.js',[bundled.outputFiles[0].contents,'text/javascript; charset=utf-8']],['/archives.json',[JSON.stringify(listing),'application/json; charset=utf-8']],['/game.sb3',[chosen.bytes,'application/octet-stream']],
+  ...archives.map(archive => ['/archives/'+archive.id+'.sb3',[archive.bytes,'application/octet-stream']]),...(await extensionResources()).map(({route,bytes}) => [route,[bytes,'text/javascript; charset=utf-8']]),
+  ...(dev ? [['/dev',[devHtml,'text/html; charset=utf-8']],['/dev.js',[(await bundle('tools/play/dev-browser.mjs')).outputFiles[0].contents,'text/javascript; charset=utf-8']]] : [])])
 // a request target that URL cannot parse (such as //[) answers 400 rather than throwing out of the handler and the server
 const server = createServer((request,response) => {
   let pathname
-  try { pathname = new URL(request.url,'http://localhost').pathname } catch { response.writeHead(400).end(); return }
+  try { pathname = new URL(request.url,'http://localhost').pathname } catch { response.writeHead(400,{'X-Content-Type-Options':'nosniff'}).end(); return }
   if (dev && pathname.startsWith('/dev/')) {void devRoute(request,response,pathname);return}
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    response.writeHead(405,{Allow:'GET, HEAD','X-Content-Type-Options':'nosniff'}).end()
+    return
+  }
   const resource = resources.get(pathname)
-  if (!resource) {response.writeHead(404).end();return}
-  response.writeHead(200,{'Content-Type':resource[1],'Cache-Control':'no-store'}).end(resource[0])
+  if (!resource) {response.writeHead(404,{'X-Content-Type-Options':'nosniff'}).end();return}
+  response.writeHead(200,{'Content-Type':resource[1],'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
+  if (request.method === 'HEAD') response.end()
+  else response.end(resource[0])
 })
 await new Promise(done => server.listen(port,'127.0.0.1',done))
 console.log(JSON.stringify({url:`http://127.0.0.1:${server.address().port}/`,...(dev ? {dev:`http://127.0.0.1:${server.address().port}/dev`} : {}),artifact:chosen.path,sha256:chosen.sha256,archives:archives.map(({id,path}) => ({id,path}))}))
-const close = () => server.close()
+// stop only the http server and sockets this process opened
+let closing = false
+const close = () => {
+  if (closing) return
+  closing = true
+  server.close(() => { process.exitCode ??= 0 })
+  server.closeIdleConnections?.()
+  server.closeAllConnections?.()
+}
 process.once('SIGINT',close)
 process.once('SIGTERM',close)

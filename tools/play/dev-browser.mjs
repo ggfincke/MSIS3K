@@ -17,7 +17,9 @@ const params = new URL(location.href).searchParams
 const zone = document.body.dataset.zone
 
 // the server lists every archive it holds; ?archive=ID picks one and the first is the default
-const archives = await (await fetch('/archives.json')).json()
+const archivesRes = await fetch('/archives.json')
+if (!archivesRes.ok) fail('Archive list failed to load: ' + archivesRes.status)
+const archives = await archivesRes.json()
 const selected = archives.find(archive => archive.id === params.get('archive')) ?? archives[0]
 const picker = $('archive')
 for (const archive of archives) picker.append(new Option(archive.label, archive.id, false, archive === selected))
@@ -51,7 +53,8 @@ const fit = () => {
   app.style.height = Math.floor(settings.height * scale) + 'px'
   scaffold.relayout()
 }
-new ResizeObserver(fit).observe(screen)
+const resize = new ResizeObserver(fit)
+resize.observe(screen)
 
 // the draws a batch of ticks would make are skipped, & the batch draws its last frame once
 const renderer = vm.runtime.renderer, drawNow = renderer.draw.bind(renderer)
@@ -178,9 +181,12 @@ function compileUntil (text) {
 // a frame is the next animation frame, or 50 ms when the page gets none (an embedded view that is not painted); the owed
 // ticks catch up to 100 ms of play a frame, so pacing holds either way
 const FALLBACK_MS = 50, CATCH_UP_MS = 100
+let disposed = false, cancelWait = null
 const frame = () => new Promise(resolve => {
-  const timer = setTimeout(() => { cancelAnimationFrame(request); resolve(performance.now()) }, FALLBACK_MS)
-  const request = requestAnimationFrame(now => { clearTimeout(timer); resolve(now) })
+  const done = now => { cancelWait = null; resolve(now) }
+  const timer = setTimeout(() => { cancelAnimationFrame(request); done(performance.now()) }, FALLBACK_MS)
+  const request = requestAnimationFrame(now => { clearTimeout(timer); done(now) })
+  cancelWait = () => { clearTimeout(timer); cancelAnimationFrame(request); done(performance.now()) }
 })
 async function tick () {
   if (pace.target === null) pollPad()
@@ -196,7 +202,11 @@ function handOver () {
 }
 // a fast run (to a hand-over tick, until a test holds, or at max) waits a timer turn between batches, not a frame
 const isFast = () => pace.target !== null || pace.until !== null || (pace.running && pace.rate === Infinity)
-const soon = () => new Promise(resolve => setTimeout(() => resolve(performance.now()), 0))
+const soon = () => new Promise(resolve => {
+  const done = now => { cancelWait = null; resolve(now) }
+  const timer = setTimeout(() => done(performance.now()), 0)
+  cancelWait = () => { clearTimeout(timer); done(performance.now()) }
+})
 // the ticks owed after this frame: the leftover plus the time since the last, capped at a catch-up, & none off the clock
 function owedTicks (now, fast) {
   if (!pace.running || fast) return 0
@@ -230,8 +240,9 @@ async function runBatch (now, fast) {
   return ran
 }
 async function pump () {
-  for (;;) {
+  while (!disposed) {
     const now = await (isFast() ? soon() : frame())
+    if (disposed) break
     const fast = isFast()
     pace.owed = owedTicks(now, fast)
     pace.last = now
@@ -331,21 +342,41 @@ $('save').addEventListener('click', () => save().catch(error => { status.textCon
 // scaffolding's own listeners see it & recorded; keys typed into the page's fields stay there
 const typing = target => target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement
 const HOTKEYS = {Backquote: () => { if (pace.running) pause(); else resume() }, F8: event => stepBy(event.shiftKey ? 10 : 1), F2: () => askBookmark()}
-window.addEventListener('keydown', event => {
+const onKeyDown = event => {
   if (typing(event.target) || event.ctrlKey || event.altKey || event.metaKey) return
   event.preventDefault()
   event.stopImmediatePropagation()
   if (HOTKEYS[event.code]) { if (!event.repeat) HOTKEYS[event.code](event); return }
   if (!event.repeat && pace.live && pace.target === null) press(event.code, event.key)
-}, true)
-window.addEventListener('keyup', event => {
+}
+const onKeyUp = event => {
   if (typing(event.target) || HOTKEYS[event.code]) return
   event.preventDefault()
   event.stopImmediatePropagation()
   release(event.code)
-}, true)
+}
+const onVisibility = () => { if (document.hidden) { releaseAll(); pause() } }
+window.addEventListener('keydown', onKeyDown, true)
+window.addEventListener('keyup', onKeyUp, true)
 window.addEventListener('blur', releaseAll)
-document.addEventListener('visibilitychange', () => { if (document.hidden) { releaseAll(); pause() } })
+document.addEventListener('visibilitychange', onVisibility)
+window.addEventListener('pagehide', event => {
+  if (event.persisted || disposed) return
+  disposed = true
+  pause()
+  pace.live = false
+  pace.target = null
+  pace.until = null
+  cancelWait?.()
+  releaseAll()
+  resize.disconnect()
+  window.removeEventListener('keydown', onKeyDown, true)
+  window.removeEventListener('keyup', onKeyUp, true)
+  window.removeEventListener('blur', releaseAll)
+  document.removeEventListener('visibilitychange', onVisibility)
+  vm.stopAll()
+  void scaffold.audioEngine?.audioContext?.close?.()
+})
 
 // automation & probes: the recorder & the pacing controls, read-only state otherwise
 Object.defineProperty(window, 'msis3Dev', {value: Object.freeze({

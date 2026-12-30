@@ -142,6 +142,15 @@ scratch_edition/actors/zones/marble_garden_tails.py
 scratch_edition/blocks.py
 scratch_edition/content.py
 scratch_edition/program.py
+scratch_edition/sk/__init__.py
+scratch_edition/sk/bytecode.py
+scratch_edition/sk/characters.py
+scratch_edition/sk/compact.py
+scratch_edition/sk/content.py
+scratch_edition/sk/program.py
+scratch_edition/sk/runtime.py
+scratch_edition/sk/stored.py
+scratch_edition/sk/verification.py
 scratch_edition/stored.py
 scratch_edition/verification.py
 tools/NOTES.md
@@ -150,6 +159,7 @@ tools/assets/catalog.py
 tools/assets/check_docs.py
 tools/assets/check_source.py
 tools/assets/dependencies.txt
+tools/assets/evidence.py
 tools/assets/extensions.py
 tools/assets/library.py
 tools/assets/paths/audio.txt
@@ -179,6 +189,7 @@ tools/build/build-inputs.mjs
 tools/build/build.mjs
 tools/build/configure-archive.mjs
 tools/build/layout.mjs
+tools/build/map-budget.ts
 tools/build/multi-zone.mjs
 tools/build/multi-zone.test.ts
 tools/build/multi_zone.py
@@ -212,6 +223,7 @@ tools/compact/compact-records.test.ts
 tools/compact/compact-scratch-upload.ts
 tools/compact/compact_records_fixture.py
 tools/compact/pack-compact.ts
+tools/compact/pack-sk.ts
 tools/core/archive-settings.mjs
 tools/core/archives.mjs
 tools/core/compact-options.ts
@@ -248,6 +260,7 @@ tools/media/flac-pins.mjs
 tools/media/prepare-advance-spindash.mjs
 tools/media/prepare-assets.py
 tools/media/prepare-carried-assets.py
+tools/media/prepare-endings.py
 tools/media/prepare-engine-assets.py
 tools/media/prepare-knuckles-assets.py
 tools/media/prepare-oneup-assets.py
@@ -259,6 +272,7 @@ tools/media/s3k_codec.py
 tools/media/skdisasm_source.py
 tools/play/dev-browser.mjs
 tools/play/embedded-player.ts
+tools/play/offline-bundle.ts
 tools/play/play.mjs
 tools/play/player-browser.mjs
 tools/play/player-page.mjs
