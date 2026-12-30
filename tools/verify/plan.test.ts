@@ -79,6 +79,9 @@ test('browser resume rejects changed files, stale inputs and incomplete case rep
 
 test('a campaign preflight cannot grant compact access or extend an inherited budget', () => {
   assert.ok(coversScope('multi', 'icecap'))
+  assert.ok(!coversScope('multi', 'mushroom-hill'))
+  assert.ok(coversScope('multi,mushroom-hill', 'mushroom-hill'))
+  assert.ok(!coversScope('multi,mushroom-hill', 'flying-battery'))
   assert.ok(!coversScope('multi', 'compact'))
   assert.ok(!coversScope('icecap', 'multi'))
   assert.ok(!coversScope('icecap', 'launch-base'))

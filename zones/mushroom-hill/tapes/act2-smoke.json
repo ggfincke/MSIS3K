@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "description": "Start Act 2 with Sonic and Tails and run right over the first hill in the summer palette.",
+  "ticks": 420,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2, "s3k_character": 0}},
+    {"key": "z", "from": 13, "to": 17},
+    {"key": "right", "from": 101, "to": 140},
+    {"key": "z", "from": 120, "to": 124},
+    {"key": "left", "from": 220, "to": 240}
+  ],
+  "expect": {
+    "60": {"mode": "play", "s3k_act": 2, "s3k_act_shown": 2, "s3k_sidekick": "1", "mhz_season": "0", "mhz2_custom_active": 0, "mhz2_bg_routine": "0", "grounded": "1"},
+    "121": {"s3k_jumping": "1", "grounded": "0"},
+    "420": {"mode": "play", "s3k_act": 2, "lives": "3", "deaths": "0", "mhz_a2_p1_hold": "0", "obj_checkpoint_number": "0"}
+  }
+}

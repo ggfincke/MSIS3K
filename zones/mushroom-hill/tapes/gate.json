@@ -1,0 +1,16 @@
+{
+  "stepTapes": [
+    "act1-smoke", "act2-smoke",
+    "caps-duo", "caps-sonic", "caps-tails", "caps-knuckles",
+    "vines-duo", "vines-sonic", "vines-tails", "vines-knuckles",
+    "miniboss-restart", "end-boss-restart"
+  ],
+  "finalTapes": ["act1-smoke", "act2-smoke"],
+  "soakTapes": [],
+  "traceSounds": ["S3K SFX"],
+  "traceLocals": ["S3K SFX.s3k_audio_step"],
+  "costWindows": [
+    {"id":"turbowarp","tape":"act1-smoke","window":"160..360"},
+    {"id":"turbowarp","tape":"act2-smoke","window":"200..400"}
+  ]
+}

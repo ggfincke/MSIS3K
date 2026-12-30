@@ -25,18 +25,25 @@ export const RENDERER_ENV_KEYS = [
 ] as const
 
 export const SCRIPT_PATHS = [
+  'engine/constants.json',
+  'engine/maps.json',
   'tools/gate/gate.mjs',
   'tools/gate/gate-policy.mjs',
   'tools/gate/gate-verification.ts',
   'tools/gate/archive-reuse.ts',
   'tools/gate/checkpoints.ts',
   'tools/verify/browser.ts',
+  'tools/verify/entry.ts',
   'tools/replay/observe.mjs',
   'tools/replay/observe-worker.mjs',
   'tools/replay/observe-engine.mjs',
   'tools/replay/observe-core.mjs',
   'tools/replay/observer-browser.mjs',
   'tools/replay/stepper-browser.mjs',
+  'tools/replay/sk-replay.ts',
+  'tools/replay/sk-probe.ts',
+  'tools/replay/web-parity-browser.ts',
+  'tools/replay/web-parity-late.ts',
   'tools/replay/tape.mjs',
   'tools/replay/count-blocks.mjs',
   'tools/replay/vanilla-vm.ts',
@@ -52,6 +59,17 @@ export const SCRIPT_PATHS = [
   'tools/core/costs.mjs',
   'tools/build/size.mjs',
   'reference/turbowarp-extensions/downloads.json',
+  'web/archive-reader.ts',
+  'web/art-owners.ts',
+  'web/art-store.ts',
+  'web/compile-names.ts',
+  'web/loader.ts',
+  'web/maps.ts',
+  'web/pace.ts',
+  'web/png-pixels.ts',
+  'web/project-loader.ts',
+  'web/runtime-patches.ts',
+  'web/zone-art.ts',
 ] as const
 
 export type TracesMode = 'none' | 'reach' | 'full'
@@ -748,7 +766,7 @@ export function createCheckpointStore (options: {
     let receipt: CheckpointReceipt
     try { receipt = JSON.parse(await readFile(receiptPath(expected.keyHash), 'utf8')) } catch { return null }
     if (receipt?.version !== CHECKPOINT_VERSION || receipt.kind !== expected.kind) return null
-    if (receipt.status !== 'passed' && !(options.keepFailures && receipt.status === 'failed')) return null
+    if (receipt.status !== 'passed' && !(expected.kind === 'observe' && options.keepFailures && receipt.status === 'failed')) return null
     if (receipt.keyHash !== expected.keyHash || receipt.tracesMode !== expected.tracesMode) return null
     if (receipt.archives?.aSha256 !== expected.aSha256 || receipt.archives?.bSha256 !== expected.bSha256) return null
     if (canonicalJson(receipt.key) !== canonicalJson(expected.key)) return null

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "description": "Unverified seeded diagnostic. Hold both buttons through the carried opening and again across pause. Neither pair may transform or queue a late chord.",
+  "ticks": 220,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 1, "s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 26, "set": {"rings": 50, "s3k_emeralds": 127, "s3k_emerald_count": 7}},
+    {"key": "x", "from": 30, "to": 175},
+    {"key": "z", "from": 31, "to": 175},
+    {"key": "enter", "from": 185, "to": 187},
+    {"key": "x", "from": 192, "to": 216},
+    {"key": "z", "from": 193, "to": 216}
+  ],
+  "expect": {
+    "34": {"s3k_super_active": "0", "s3k_super_chord": "0"},
+    "172": {"s3k_super_active": "0", "s3k_pair_queued": "0"},
+    "192": {"mode": "pause", "s3k_super_active": "0"},
+    "195": {"mode": "play", "s3k_super_active": "0", "s3k_pair_queued": "0"},
+    "209": {"mode": "play", "s3k_super_active": "0", "s3k_pair_queued": "0"},
+    "220": {"s3k_super_active": "0", "rings": 50}
+  }
+}

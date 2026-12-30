@@ -15,6 +15,7 @@ import {fileURLToPath} from 'node:url'
 import {root, toolkit, sha, toolkitIdentity} from '../core/toolkit.mjs'
 import {readPointer} from '../core/archives.mjs'
 import {normalizeTape, OBSERVE_OUT_VERSION, OBSERVE_CRASH_EXIT, OBSERVE_SLOT_WAIT, OBSERVE_SLOT_TAKEN, OBSERVE_MISMATCH} from './tape.mjs'
+import {SK_FIRST, SK_ZONES, skRoute} from './sk-replay.ts'
 import {STORAGE_KEY, extensionResources} from '../core/turbowarp-extensions.mjs'
 import {archiveSettings} from '../core/archive-settings.mjs'
 import {compareMapProblems} from '../gate/gate-policy.mjs'
@@ -34,7 +35,47 @@ const JSZip = require('jszip')
 const HTML = '<!doctype html><html lang="en"><meta charset="utf-8"><title>MSIS3 observer</title><small id="status">loading</small><div id="app" style="width:640px;height:360px"></div><script type="module" src="/observer.js"></script></html>'
 const TRACE_CACHE_VERSION = OBSERVER_CAPTURE_VERSION
 const ALLOWED_ARGS = new Set(['zone', 'tape', 'artifact', 'compare', 'compare-tape', 'simulation-values', 'simulation-zone', 'shift', 'out', 'ignore', 'ignore-initial', 'ignore-pattern', 'ignore-kind', 'ignore-target', 'target-groups', 'trace-local', 'trace-sounds', 'max-differences', 'local-storage', 'snapshot', 'snapshot-scale', 'snapshot-dump', 'snapshot-tie-margin', 'tie-neighbours', 'tie-match', 'tie-tolerance', 'tie-share', 'tie-run', 'refresh', 'jitter', 'rename-map', 'rename-map-sha256', 'expect', 'trace-cache', 'traces', 'verify-cache-hit'])
+for (const option of ['sk-route', 'sk-evidence', 'sk-input']) ALLOWED_ARGS.add(option)
 const HOST = {arch: process.arch, platform: process.platform, cpu: cpus()[0]?.model ?? null}
+
+// sidecars need a live, single-archive run. the normal output and cache contracts stay independent
+async function scopedReplay (args, tape) {
+  if (!['sk-route', 'sk-evidence', 'sk-input'].some(name => name in args)) return null
+  const id = args['sk-route'], archiveZone = args.zone
+  if (!id || !args['sk-evidence'] || !args.tape || !archiveZone || args.compare || args['compare-tape'] ||
+      args.jitter || args['verify-cache-hit'] || args['trace-cache'] === 'on') {
+    throw new Error('--sk-route ZONE/TAPE --sk-evidence FILE needs --zone and --tape, one live archive and a fixed refresh')
+  }
+  if (args.out && resolve(args.out) === resolve(args['sk-evidence'])) throw new Error('Use a separate evidence file')
+  const index = SK_ZONES.indexOf(id.split('/')[0])
+  if (archiveZone === 'multi' && index >= 0) {
+    tape.events[1] = [{set: {s3k_zone_index: SK_FIRST + index}}, ...tape.events[1] ?? []]
+  }
+  skRoute(id, tape, archiveZone)
+  if (!args['sk-input']) return {id, archiveZone}
+  const bytes = await readFile(resolve(args['sk-input']))
+  const controls = normalizeTape(JSON.parse(bytes.toString('utf8')))
+  if (controls.localStorage || Object.keys(controls.expect).length || Object.values(controls.events).flat().some(event => event.set)) {
+    throw new Error('--sk-input takes only key and pad events indexed by VM step')
+  }
+  return {id, archiveZone, physical: controls.events, inputSha256: sha(bytes)}
+}
+
+// long campaigns exceed the browser protocol's single-message limit if every sampled field
+// is marshalled as a separate object. keep the sidecar plain JSON, in bounded chunks
+async function * evidenceJson (header, counts, read) {
+  yield JSON.stringify(header).slice(0, -1)
+  for (const [key, length] of Object.entries(counts)) {
+    yield ',"' + key + '":['
+    const count = key === 'ticks' ? 256 : 1024
+    for (let offset = 0; offset < length; offset += count) {
+      if (offset) yield ','
+      yield await read([key, offset, count])
+    }
+    yield ']'
+  }
+  yield '}\n'
+}
 // a long text keeps its head & a digest of the whole, so a mismatch line stays under the 4,096 bytes a pipe takes whole
 const cut = text => text.length > 80 ? text.slice(0, 60) + '~' + sha(text).slice(0, 16) : text
 // typed json keeps 1 & '1' apart
@@ -519,9 +560,12 @@ export async function createObserveEngine ({persistent = false, maxWarmPages = 2
     }
 
     const tapePath = resolve(args.tape ?? join(zoneRoot, 'tapes/smoke.json'))
-    const tape = JSON.parse(await readFile(tapePath, 'utf8'))
+    const tapeBytes = await readFile(tapePath)
+    const tape = JSON.parse(tapeBytes.toString('utf8'))
     const compareTapePath = args['compare-tape'] ? resolve(args['compare-tape']) : tapePath
     const tapes = [normalizeTape(tape), normalizeTape(compareTapePath === tapePath ? tape : JSON.parse(await readFile(compareTapePath, 'utf8')), {rename: renameMap})]
+    const sk = await scopedReplay(args, tapes[0])
+    const tapeSha256 = sk && sha(tapeBytes)
     const subjects = [await loadArtifact(args.artifact)]
     if (args.compare) subjects.push(await loadArtifact(args.compare))
     // a plain pair (same ticks & names on both sides, normal-size windows) keeps its lists' raw values as evidence;
@@ -530,7 +574,7 @@ export async function createObserveEngine ({persistent = false, maxWarmPages = 2
     const storageSeeds = subjects.map((_, i) => tapes[i].localStorage ? {from: 'tape', values: tapes[i].localStorage} : preloadedStorage ? {from: 'flag', values: preloadedStorage} : null)
 
     const cacheRoot = resolve(process.env.OBSERVE_TRACE_CACHE || join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'msis3', 'observe-traces'))
-    const traceCache = args['trace-cache'] === 'off' || snapshotDump !== null ? null : cacheRoot
+    const traceCache = sk || args['trace-cache'] === 'off' || snapshotDump !== null ? null : cacheRoot
     const entryPath = hash => join(traceCache, hash.slice(0, 2), hash + '.json.gz')
     const indexPath = baseHash => join(traceCache, 'superset', baseHash.slice(0, 2), baseHash + '.json')
 
@@ -624,7 +668,9 @@ export async function createObserveEngine ({persistent = false, maxWarmPages = 2
       const identity = {browser: {channel: channel ?? 'chromium', version: await probeBrowserVersion(Boolean(traceCache), onStderr)}, renderer, toolkit: toolkitId}
       const metas = await Promise.all(subjects.map(archiveMeta))
       const clocks = metas.map(m => m.clock)
-      if (('refresh' in args || 'jitter' in args) && !clocks.includes('tick')) throw new Error('--refresh and --jitter need a display-rate archive')
+      if (('refresh' in args || 'jitter' in args) && !clocks.includes('tick') && !(sk && refresh === 60)) {
+        throw new Error('--refresh and --jitter need a display-rate archive')
+      }
       const testTies = subjects.length === 2 && tieMargin > 0 && !ignoreSnapshot
       const runOptions = subjects.map((_, i) => normalizeSideOptions({
         ...traceOptions,
@@ -733,6 +779,7 @@ export async function createObserveEngine ({persistent = false, maxWarmPages = 2
           side: side.name, archiveSha256: side.subject.sha256,
           pageId: slot.pageId, reuseCount: slot.reuseCount,
           keepLists: side.live && keepLists,
+          ...(sk ? {sk: {...sk, tapeSha256}} : {}),
         }
         return call(side.page, ([t, options, meta]) => window.msis3Observer.start(t, options, meta), [tapes[side.i], runOptions[side.i], runtimeMeta])
       }
@@ -854,6 +901,18 @@ export async function createObserveEngine ({persistent = false, maxWarmPages = 2
         if (side.slot) side.slot.phase = 'finish'
         return call(side.page, () => window.msis3Observer.finish())
       }))
+      if (sk) {
+        const {header, counts} = await call(sides[0].page, () => window.msis3Observer.skEvidence())
+        if (sk.physical && Object.keys(sk.physical).some(step => Number(step) > header.steps)) {
+          throw new Error('Physical input extends past the last VM step')
+        }
+        if (header.archiveSha256 !== subjects[0].sha256 || header.tapeSha256 !== tapeSha256 ||
+            header.inputSha256 !== sk.inputSha256) {
+          throw new Error('Scoped replay identity differs from the supplied inputs')
+        }
+        const read = range => call(sides[0].page, args => window.msis3Observer.skRows(...args), range)
+        await writeFile(resolve(args['sk-evidence']), evidenceJson(header, counts, read))
+      }
       const traces = sides.map(side => {
         if (side.dupOf) return null
         if (!side.live) return side.cached.trace

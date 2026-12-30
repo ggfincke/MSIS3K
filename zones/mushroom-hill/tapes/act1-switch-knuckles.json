@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "description": "Knuckles crosses the other players' trigger on the upper path. The scene stays off and he keeps control.",
+  "ticks": 320,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 3}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 201, "set": {"player_x": 880, "player_y": -1440, "previous_x": 880, "previous_y": -1440, "camera_x": 880, "camera_y": -1440, "camera_native_x": 880, "camera_native_y": -1456, "s3k_camera_follow_y": -1440, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0}},
+    {"key": "right", "from": 202, "to": 245}
+  ],
+  "expect": {
+    "200": {"grounded": "1"},
+    "320": {"mode": "play", "mhz_a1_cam_lock": "0", "mhz_a1_crouch": "0", "s3k_ctrl_locked": "0", "obj_checkpoint_number": "0", "deaths": "0"}
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "description": "Sonic starts the Act 2 fight and restarts from the pause menu. The restart costs a life and clears the machine. Returning to the arena starts it again with nine health.",
+  "ticks": 420,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2, "s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 151, "set": {"player_x": 15500, "player_y": -805, "previous_x": 15500, "previous_y": -805, "camera_x": 15500, "camera_y": -805, "camera_native_x": 15500, "camera_native_y": -821, "s3k_camera_follow_y": -805, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0, "invulnerable_ticks": 2000}},
+    {"key": "enter", "from": 211, "to": 215},
+    {"key": "r", "from": 223, "to": 227},
+    {"tick": 371, "set": {"player_x": 15500, "player_y": -805, "previous_x": 15500, "previous_y": -805, "camera_x": 15500, "camera_y": -805, "camera_native_x": 15500, "camera_native_y": -821, "s3k_camera_follow_y": -805, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0, "invulnerable_ticks": 2000}}
+  ],
+  "expect": {
+    "160": {"mhz end phase": "1", "obj_boss_hp": "9"},
+    "213": {"mode": "pause"},
+    "290": {"mode": "play", "s3k_act": 2, "s3k_act_shown": 2, "lives": 2, "mhz end phase": "0", "obj_boss_hp": "0", "obj_boss_started": "0", "mhz2_custom_active": "0"},
+    "390": {"mode": "play", "mhz end phase": "1", "obj_boss_hp": "9", "obj_boss_started": "1"}
+  }
+}

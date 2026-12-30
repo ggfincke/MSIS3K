@@ -101,31 +101,28 @@ async function closeServerSafely(server: Server): Promise<void> {
   })
 }
 
-// close chromium cleanly, falling back to sigkill so browser.lock releases on wedged runs
-async function closeBrowserSafely(browser: any, graceMs = 5000): Promise<void> {
+// playwright owns the process. wait for the disconnect that releases the browser lease
+async function closeBrowserSafely(browser: any, ctx?: CaseRunContext, graceMs = 5000): Promise<void> {
   if (!browser) return
+  // a late launch can leave less than the close grace period before the runner reports
+  if (ctx) ctx.stillConnected = () => browser.isConnected?.() === true
   const disconnected = browser.isConnected?.() === false
     ? Promise.resolve()
     : new Promise<void>(resolve => {
         if (typeof browser.once === 'function') browser.once('disconnected', () => resolve())
         else resolve()
       })
-  let killTimer: NodeJS.Timeout | undefined
+  let closeTimer: NodeJS.Timeout | undefined
   try {
     await Promise.race([
       Promise.resolve().then(() => browser.close()).catch(() => {}),
       new Promise<void>(resolve => {
-        killTimer = setTimeout(() => {
-          try {
-            browser.process?.()?.kill('SIGKILL')
-          } catch {}
-          resolve()
-        }, graceMs)
-        killTimer.unref?.()
+        closeTimer = setTimeout(resolve, graceMs)
+        closeTimer.unref?.()
       }),
     ])
   } finally {
-    clearTimeout(killTimer)
+    clearTimeout(closeTimer)
   }
   let waitTimer: NodeJS.Timeout | undefined
   try {
@@ -138,6 +135,13 @@ async function closeBrowserSafely(browser: any, graceMs = 5000): Promise<void> {
     ])
   } finally {
     clearTimeout(waitTimer)
+  }
+  if (ctx) delete ctx.stillConnected
+  if (browser.isConnected?.()) {
+    const error = Error('Chromium did not disconnect before cleanup expired')
+    // a finally block must not replace the original failure with the lease failure
+    if (!ctx) throw error
+    ctx.disconnectError = error
   }
 }
 
@@ -199,6 +203,7 @@ async function resolveStaticFile(path: string, mode: SessionMode, archivePath: s
 export async function openRuntimeSession(options: OpenSessionOptions): Promise<BrowserSession> {
   const {mode, archivePath, gl, cpuThrottle, ctx} = options
   ctx?.throwIfAborted()
+  if (ctx?.disconnectError) throw ctx.disconnectError
   const viewport = options.viewport ?? (mode === 'editor' ? {width: 1440, height: 900} : {width: 480, height: 360})
   const audioBundle = mode === 'stock' ? await getAudioBundle() : null
   const editorBundle = mode === 'editor' ? await getEditorBundle() : null
@@ -239,6 +244,7 @@ export async function openRuntimeSession(options: OpenSessionOptions): Promise<B
         return
       }
       const info = await stat(file)
+      if (res.destroyed) return
       res.writeHead(200, {
         'content-type': contentTypeOf(reqPath),
         'content-length': info.size,
@@ -263,14 +269,14 @@ export async function openRuntimeSession(options: OpenSessionOptions): Promise<B
   let browser: any
   let closePromise: Promise<void> | null = null
   let untrack: () => void = () => {}
-  const onAbort = () => { void close() }
+  const onAbort = () => { void close().catch(() => {}) }
 
   const close = () => {
     if (!closePromise) {
       closePromise = (async () => {
         ctx?.signal.removeEventListener('abort', onAbort)
         try {
-          await closeBrowserSafely(browser)
+          await closeBrowserSafely(browser, ctx)
         } finally {
           await closeServerSafely(server)
           untrack()
@@ -285,14 +291,16 @@ export async function openRuntimeSession(options: OpenSessionOptions): Promise<B
 
   try {
     ctx?.throwIfAborted()
-    browser = await launchBrowser(playwright.chromium, {
+    const launched = await launchBrowser(playwright.chromium, {
       headless: true,
       args: [...GL_ARGS[gl], ...COMMON_ARGS],
     })
     if (ctx?.signal.aborted) {
-      await close()
+      // abort may already have closed the server while chromium was starting
+      await closeBrowserSafely(launched, ctx)
       ctx.throwIfAborted()
     }
+    browser = launched
     const context = await browser.newContext({viewport, deviceScaleFactor: 1, serviceWorkers: 'block'})
     await context.route('**/*', (route: any) => {
       const url = new URL(route.request().url())
@@ -335,6 +343,7 @@ export interface BootedVmInfo {
 
 export interface BootVmOptions {
   slots?: SlotMap
+  simSprite?: string
   startAndGreenFlag?: boolean
   seed?: number
   // stock cases keep scratch-vm wall-clock scheduling & 500ms WARP_TIME; tape replays opt in explicitly
@@ -351,6 +360,7 @@ export async function bootVmInPage(
   const isTurboWarp = session.mode === 'turbowarp'
   const {
     slots = {},
+    simSprite = 'Campaign Simulation',
     startAndGreenFlag = false,
     seed = 7001,
     deterministicStep = isTurboWarp,
@@ -359,6 +369,7 @@ export async function bootVmInPage(
   return session.page.evaluate(async (cfg: {
     isTurboWarp: boolean
     slots: SlotMap
+    simSprite: string
     startAndGreenFlag: boolean
     seed: number
     deterministicStep: boolean
@@ -406,8 +417,8 @@ export async function bootVmInPage(
     const index = () => {
       const stage = rt.getTargetForStage()
       for (const v of Object.values<any>(stage.variables)) vars[v.name] = v
-      const simClone = rt.targets.find((t: any) => !t.isOriginal && t.getName() === 'Campaign Simulation')
-      const simOrig = rt.targets.find((t: any) => t.isOriginal && t.getName() === 'Campaign Simulation')
+      const simClone = rt.targets.find((t: any) => !t.isOriginal && t.getName() === cfg.simSprite)
+      const simOrig = rt.targets.find((t: any) => t.isOriginal && t.getName() === cfg.simSprite)
       const simTarget = simClone ?? simOrig
       if (simTarget) {
         for (const v of Object.values<any>(simTarget.variables)) vars[v.name] = v
@@ -423,6 +434,18 @@ export async function bootVmInPage(
       }
     }
     index()
+
+    const maxListLength = () => {
+      let max = {target: '', list: '', length: 0}
+      for (const t of rt.targets) {
+        for (const v of Object.values<any>(t.variables)) {
+          if (v.type === 'list' && Array.isArray(v.value) && v.value.length > max.length) {
+            max = {target: t.getName(), list: v.name, length: v.value.length}
+          }
+        }
+      }
+      return max
+    }
 
     const v = (name: string) => vars[name]?.value
     const n = (name: string) => Number(v(name))
@@ -563,7 +586,7 @@ export async function bootVmInPage(
 
     w.__msis3 = {
       vm, rt, renderer, vars, index, v, n, set, readFields, press, hold, tap, step, until, sleep, enterAct,
-      saveBytes, frameDigest, digestBytes, resetSeed: (next = cfg.seed) => { random = next },
+      saveBytes, maxListLength, frameDigest, digestBytes, resetSeed: (next = cfg.seed) => { random = next },
     }
     return {
       freshBytes, localLoadMs, renderer: rendererName, targetCount: originals.length, brokenAssets,
@@ -571,7 +594,7 @@ export async function bootVmInPage(
       scheduler: cfg.deterministicStep ? 'deterministic' : 'stock',
       syncGpu: cfg.syncGpu,
     }
-  }, {isTurboWarp, slots, startAndGreenFlag, seed, deterministicStep, syncGpu})
+  }, {isTurboWarp, slots, simSprite, startAndGreenFlag, seed, deterministicStep, syncGpu})
 }
 
 export interface ExportedSb3Info {
@@ -599,35 +622,36 @@ export async function exportVmSb3(
   ctx?.throwIfAborted()
   const fnName = '__msis3ExportChunk_' + (++exportCounter)
   const file = await open(destPath, 'w')
-  let fileClosed = false
-  const closeFile = async () => {
-    if (fileClosed) return
-    fileClosed = true
-    await file.close().catch(() => {})
-  }
-  const untrackFile = ctx?.trackCleanup(closeFile) ?? (() => {})
+  let closing: Promise<void> | undefined
+  const closeFile = () => closing ??= file.close()
+  let removing: Promise<void> | undefined
+  const discard = () => removing ??= closeFile().catch(() => {}).then(() => unlink(destPath))
+  const untrackFile = ctx?.trackCleanup(discard) ?? (() => {})
   const archiveHash = createHash('sha256')
   let archiveBytes = 0
-
-  await session.page.exposeFunction(fnName, async (chunkBase64: string) => {
-    ctx?.throwIfAborted()
-    if (fileClosed) throw new Error('Export file closed')
-    const buf = Buffer.from(chunkBase64, 'base64')
-    archiveBytes += buf.length
-    archiveHash.update(buf)
-    await file.write(buf)
-  })
 
   let vmMeta: {vmJsonBytes: number, vmJsonSha256: string, blobSize: number}
   let completed = false
   try {
+    ctx?.throwIfAborted()
+    await session.page.exposeFunction(fnName, async (chunkBase64: string) => {
+      ctx?.throwIfAborted()
+      if (closing) throw new Error('Export file closed')
+      const buf = Buffer.from(chunkBase64, 'base64')
+      await file.writeFile(buf)
+      archiveBytes += buf.length
+      archiveHash.update(buf)
+    })
+    ctx?.throwIfAborted()
     vmMeta = await session.page.evaluate(async ({fnName, vmLookup}: {fnName: string, vmLookup: string}) => {
       const vm = vmLookup === 'window.vm' ? (window as any).vm : (window as any).__msis3.vm
-      const jsonText: string = vm.toJSON()
+      const peak = vmLookup === 'window.__sk.peak' ? (window as any).__sk.peak : null
+      if (vmLookup === 'window.__sk.peak' && (!peak?.json || !peak.blob)) throw Error('Missing peak stock VM export')
+      const jsonText: string = peak ? peak.json : vm.toJSON()
       const jsonBytes = new TextEncoder().encode(jsonText)
       const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', jsonBytes))
       const vmJsonSha256 = Array.from(digest, b => b.toString(16).padStart(2, '0')).join('')
-      const blob: Blob = await vm.saveProjectSb3()
+      const blob: Blob = peak ? peak.blob : await vm.saveProjectSb3()
       const chunkSize = 131072
       for (let start = 0; start < blob.size; start += chunkSize) {
         const bytes = new Uint8Array(await blob.slice(start, start + chunkSize).arrayBuffer())
@@ -639,30 +663,34 @@ export async function exportVmSb3(
       }
       return {vmJsonBytes: jsonBytes.length, vmJsonSha256, blobSize: blob.size}
     }, {fnName, vmLookup})
-    ctx?.throwIfAborted()
-    completed = true
-  } finally {
     await closeFile()
+    ctx?.throwIfAborted()
+    if (archiveBytes !== vmMeta.blobSize) {
+      throw new Error(`Exported sb3 truncated: wrote ${archiveBytes} of ${vmMeta.blobSize} bytes`)
+    }
+    const archiveSha256 = archiveHash.digest('hex')
+    const bytes = await readFile(destPath, {signal: ctx?.signal})
+    ctx?.throwIfAborted()
+    const zip = await JSZip.loadAsync(bytes)
+    ctx?.throwIfAborted()
+    const project = zip.file('project.json')
+    if (!project) throw Error('Missing project.json in exported sb3')
+    const projectBuf: Buffer = await project.async('nodebuffer')
+    ctx?.throwIfAborted()
+    const zipJsonSha256 = createHash('sha256').update(projectBuf).digest('hex')
+    completed = true
+    return {
+      path: destPath,
+      archiveBytes,
+      archiveSha256,
+      vmJsonBytes: vmMeta.vmJsonBytes,
+      vmJsonSha256: vmMeta.vmJsonSha256,
+      zipJsonBytes: projectBuf.length,
+      zipJsonSha256,
+      jsonExactMatch: zipJsonSha256 === vmMeta.vmJsonSha256,
+    }
+  } finally {
     untrackFile()
-    if (!completed) await unlink(destPath).catch(() => {})
-  }
-
-  ctx?.throwIfAborted()
-  const archiveSha256 = archiveHash.digest('hex')
-  const zip = await JSZip.loadAsync(await readFile(destPath))
-  const projectBuf: Buffer = await zip.file('project.json').async('nodebuffer')
-  const zipJsonSha256 = createHash('sha256').update(projectBuf).digest('hex')
-  if (archiveBytes !== vmMeta.blobSize) {
-    throw new Error(`Exported sb3 truncated: wrote ${archiveBytes} of ${vmMeta.blobSize} bytes`)
-  }
-  return {
-    path: destPath,
-    archiveBytes,
-    archiveSha256,
-    vmJsonBytes: vmMeta.vmJsonBytes,
-    vmJsonSha256: vmMeta.vmJsonSha256,
-    zipJsonBytes: projectBuf.length,
-    zipJsonSha256,
-    jsonExactMatch: zipJsonSha256 === vmMeta.vmJsonSha256,
+    if (!completed) await discard().catch(() => {})
   }
 }

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "description": "Unverified seeded diagnostic. Start with seven emeralds and 50 rings. Jump, release and press z then x in air. Check one natural 61-tick drain, then seed one remaining ring and wait for depletion.",
+  "ticks": 260,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2, "s3k_character": 2}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 110, "set": {"rings": 50, "s3k_emeralds": 127, "s3k_emerald_count": 7}},
+    {"key": "z", "from": 120, "to": 124},
+    {"key": "z", "from": 132, "to": 138},
+    {"key": "x", "from": 133, "to": 138},
+    {"tick": 200, "set": {"rings": 1}}
+  ],
+  "expect": {
+    "121": {"grounded": "0", "s3k_jumping": "1"},
+    "132": {"s3k_super_active": "0", "rings": 50},
+    "133": {"s3k_super_active": "1", "s3k_super_ticks": 60, "rings": 50, "s3k_character": 2},
+    "192": {"s3k_super_active": "1", "s3k_super_ticks": 1, "rings": 50, "bird_active": "1", "bird_slot": 5},
+    "193": {"s3k_super_active": "1", "s3k_super_ticks": "61", "rings": 49},
+    "253": {"s3k_super_active": "1", "rings": 1},
+    "254": {"s3k_super_active": "0", "rings": 0, "s3k_super_ticks": "0"},
+    "260": {"mode": "play", "s3k_super_active": "0", "bird_active": "0", "bird_age": "0"}
+  }
+}

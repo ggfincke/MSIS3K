@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {validate} from './settings.ts'
+import {validate, zones} from './settings.ts'
 import {DEFAULT_SETTINGS, menuCommandForKey, resolveGameplayKey} from './controls.ts'
 
 test('settings validate rejects reserved d-pad buttons, untrusted inputs & colliding bindings per prefix', () => {
@@ -37,6 +37,17 @@ test('settings validate rejects reserved d-pad buttons, untrusted inputs & colli
   assert.equal(bad.resolution, 0)
   assert.equal(bad.keyPause, 'Enter')
   assert.equal(bad.character, 0)
+
+  // mushroom hill (zone 7, acts 13-14) supports remastered overrides but rejects prototype variants
+  assert.equal(zones.length, 7)
+  assert.equal(zones[6], 'Mushroom Hill')
+  assert.equal(defaults.track13, 'inherit')
+  assert.equal(defaults.track14, 'inherit')
+  const mhzTracks = validate({track11: 'prototype', track12: 'prototype', track13: 'remastered', track14: 'prototype'})
+  assert.equal(mhzTracks.track11, 'prototype')
+  assert.equal(mhzTracks.track12, 'prototype')
+  assert.equal(mhzTracks.track13, 'remastered')
+  assert.equal(mhzTracks.track14, 'inherit')
 })
 
 test('resolveGameplayKey routes play, game-over, native code & native menu modes and blocks unbound defaults', () => {

@@ -1,7 +1,10 @@
 // tools/replay/web-parity-late.ts
 // deterministic late-art test pacing, visible blank-skin inspection & zone-wait evidence types
 
-export const LATE_ZONES = [1, 2, 3, 4, 5, 6] as const
+import {zones} from '../../web/maps.ts'
+import type {SkTransfer} from './sk-replay.ts'
+
+export const LATE_ZONES = zones.map((_, index) => index + 1)
 export const MIN_LATE_BLANK_COSTUMES = 50_000
 
 export interface PaceLike {
@@ -13,14 +16,15 @@ export interface PaceLike {
 
 export interface ZoneArtLike {
   pace: PaceLike
-  want: (zone: number) => void
-  ready: (zone: number) => boolean
+  want: (zone: number, act?: number) => number | void
+  ready: (zone: number, act?: number, request?: number) => boolean
   fault: () => string
 }
 
 export interface ZoneWait {
   kind: 'entry' | 'handoff'
   zone: number
+  act?: number
   fromZone: number | null
   step: number
   tick: number
@@ -36,6 +40,7 @@ export interface LateEvidence {
   initialBlankCostumes: number
   initialUnreadyZones: number[]
   waits: ZoneWait[]
+  transfers?: SkTransfer[]
   visibleBlankChecks: number
   visibleBlankHits: number
   stampBlankHits: number
@@ -51,7 +56,7 @@ export interface BlankSkinHit {
 
 export interface LatePacer {
   onChanged: () => void
-  loadZone: (zone: number) => Promise<void>
+  loadZone: (zone: number, act?: number) => Promise<void>
   loadAll: (targetZones?: readonly number[]) => Promise<void>
   unreadyZones: (targetZones?: readonly number[]) => number[]
 }
@@ -64,13 +69,14 @@ export function createLatePacer(art: ZoneArtLike, zones: readonly number[] = LAT
   const parked: Array<() => void> = []
   const waiters: Array<() => void> = []
   let allowedZone: number | null = null
+  let allowedAct = 0
   let allowAll = false
 
   // * art.ready(0) becomes true the instant shared art finishes, synchronously before zone-art's pace.due() check
   const holding = () => {
     if (!art.ready(0)) return false
     if (allowAll) return false
-    if (allowedZone !== null && !art.ready(allowedZone)) return false
+    if (allowedZone !== null && !art.ready(allowedZone, allowedAct)) return false
     return true
   }
   const wake = () => {
@@ -89,8 +95,8 @@ export function createLatePacer(art: ZoneArtLike, zones: readonly number[] = LAT
     if (!holding()) wake()
   }
 
-  async function waitUntilReady(zone: number): Promise<void> {
-    while (!art.ready(zone)) {
+  async function waitUntilReady(zone: number, act = 0): Promise<void> {
+    while (!art.ready(zone, act)) {
       if (art.fault()) throw new Error(art.fault())
       await new Promise<void>(resolve => {
         let settled = false
@@ -109,14 +115,16 @@ export function createLatePacer(art: ZoneArtLike, zones: readonly number[] = LAT
 
   return {
     onChanged: notify,
-    async loadZone(zone: number): Promise<void> {
-      if (art.ready(zone)) return
+    async loadZone(zone: number, act = 0): Promise<void> {
+      if (art.ready(zone, act)) return
       allowedZone = zone
+      allowedAct = act
       try {
-        art.want(zone)
+        const generation = art.want(zone, act)
         origHurry()
         wake()
-        await waitUntilReady(zone)
+        await waitUntilReady(zone, act)
+        if (typeof generation === 'number' && !art.ready(zone, act, generation)) throw Error('Stale map art request')
       } finally {
         allowedZone = null
       }

@@ -57,7 +57,7 @@ HEAVY_NODE_SCRIPTS = frozenset({
     'observe.mjs', 'observe-worker.mjs', 'web-parity.ts', 'count-blocks.mjs',
     'site-time.mjs', 'reach-check.mjs', 'verify-hydrocity-save.ts',
     'release-hydrocity.ts', 'export-hfr.ts', 'export-player.ts',
-    'pack-compact.ts', 'compact-scratch-upload.ts', 'player.ts', 'scratch.ts',
+    'pack-sk.ts', 'pack-compact.ts', 'compact-scratch-upload.ts', 'player.ts', 'scratch.ts',
     'cases.ts', 'certification-integration.test.ts', 'compact-records.test.ts',
 })
 DEDUP_SAFE_TOOLS = frozenset({
@@ -66,11 +66,11 @@ DEDUP_SAFE_TOOLS = frozenset({
 SIDE_EFFECT_FLAGS = frozenset({
     '--out', '--output', '--freeze', '--run-root', '--force', '--snapshot-dump',
     '--resume', '--label', '--write', '--update', '--save', '--fix', '--new',
-    '--test-update-snapshots',
+    '--test-update-snapshots', '--sk-evidence',
 })
 INPUT_PATH_FLAGS = frozenset({
     '--artifact', '--compare', '--tape', '--compare-tape', '--pre', '--rename-map',
-    '--local-storage', '--export', '--input',
+    '--local-storage', '--export', '--input', '--sk-input',
 })
 DEDUP_ENV_PREFIXES = (
     'NODE_', 'UV_', 'OBSERVE_', 'COUNT_', 'MSIS3_', 'SA3_', 'PLAYWRIGHT_',
@@ -480,9 +480,9 @@ def _match_python_unmanaged(args):
             return 'python:compose.py'
         if name == 'multi_zone.py':
             return 'python:multi_zone.py'
-        if arg == 'scratch_edition.verification' and i > 0 and args[i - 1] == '-m':
-            return 'python:scratch_edition.verification'
-        if arg.endswith('scratch_edition/verification.py'):
+        if arg in ('scratch_edition.verification', 'scratch_edition.sk.verification') and i > 0 and args[i - 1] == '-m':
+            return 'python:' + arg
+        if arg.endswith(('scratch_edition/verification.py', 'scratch_edition/sk/verification.py')):
             return 'python:verification.py'
     return None
 
@@ -728,6 +728,7 @@ def run_on_mac(command):
     env = dict(os.environ, OBSERVE_SLOTS='1', MSIS3_SCOPE=MAC_SCOPE, MSIS3_DEADLINE_MS=str(window.deadline_ms))
     env.pop('MSIS3_VERIFIED_ROOT', None)
     env.pop('MSIS3_VERIFIED_ZONE', None)
+    env.pop('MSIS3_VERIFIED_POLICY', None)
     if node := env.get('MSIS3_NODE'):
         env['PATH'] = str(Path(node).parent) + os.pathsep + env['PATH']
     if STOP:
@@ -753,6 +754,7 @@ def supervised(command, path):
     group = limits()
     os.environ.pop('MSIS3_VERIFIED_ROOT', None)
     os.environ.pop('MSIS3_VERIFIED_ZONE', None)
+    os.environ.pop('MSIS3_VERIFIED_POLICY', None)
     ctx = _build_supervision_context(group, path)
     os.environ.update(
         OBSERVE_SLOTS='1',
@@ -1460,6 +1462,18 @@ def allocation():
     return str(limits()) if (proc_cgroup_rel() or '').endswith(f'{SLICE}/{UNIT}') else None
 
 
+def _asset_policy():
+    # match the preflight policy inherited from tools/verify/entry.ts
+    from tools.assets.catalog import candidate_directory
+
+    candidate = candidate_directory(ROOT)
+    return json.dumps([
+        str(candidate) if candidate else None,
+        bool(candidate) and os.getenv('MSIS3_SK_INCOMPLETE_AUDIO') == '1',
+        not candidate and os.getenv('MSIS3_LOCAL_EDITS') == '1',
+    ], separators=(',', ':'), ensure_ascii=False)
+
+
 def guard_python():
     target = python_target(sys.argv[0], sys.argv[1:])
     scope = allocation()
@@ -1477,9 +1491,16 @@ def guard_python():
             or int(os.getenv('MSIS3_DEADLINE_MS', '0')) <= time.time_ns() // 1_000_000):
         raise SystemExit('Missing or expired MSIS3 workload allocation')
     verified = os.getenv('MSIS3_VERIFIED_ZONE', '').split(',')
-    if str(ROOT) != os.getenv('MSIS3_VERIFIED_ROOT') or not ('multi' in verified or target in verified):
+    # a v3 multi check only covered the six original zones. require explicit coverage for new maps
+    if 'multi' in verified:
+        from tools.assets.catalog import ZONES_S3
+
+        verified.extend(ZONES_S3)
+    policy = _asset_policy()
+    if (str(ROOT) != os.getenv('MSIS3_VERIFIED_ROOT') or target not in verified
+            or policy != os.getenv('MSIS3_VERIFIED_POLICY')):
         check_python_assets(target)
-        os.environ.update(MSIS3_VERIFIED_ROOT=str(ROOT), MSIS3_VERIFIED_ZONE=target)
+        os.environ.update(MSIS3_VERIFIED_ROOT=str(ROOT), MSIS3_VERIFIED_ZONE=target, MSIS3_VERIFIED_POLICY=policy)
 
 
 def main(*argv):

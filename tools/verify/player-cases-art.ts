@@ -1,11 +1,14 @@
 // tools/verify/player-cases-art.ts
 // verify background/hidden loading, slow/broken art hold & retry, and no blank placeholder skins drawn
 
+import {stages} from '../../web/maps.ts'
 import {
   MARKS,
   addCheck,
   clickMenuItem,
   finishCase,
+  firstFrameReady,
+  mapArtInit,
   maxTickBurst,
   openPageSession,
   openPauseMenu,
@@ -336,10 +339,11 @@ export const artSlowBrokenRetryCase: CaseDefinition = {
 export const noPlaceholderCase: CaseDefinition = {
   id: 'no-placeholder',
   group: 'art',
-  summary: 'Verify createArtStore blank 1x1 placeholder skinId is never attached to any visible sprite or drawable during live play across late-zone starts and cross-zone jumps, and zero costumes remain blank after msis3-art-ready.',
+  summary: 'Verify createArtStore blank 1x1 placeholder skinId is never attached to any visible sprite or drawable during live play across late-zone starts and cross-zone jumps, and no costume the played zone, the next one, or every zone needs stays blank once play settles.',
   requirements: {
     inputs: ['export'],
-    instrumentation: ['Scratch.vm', 'createBitmapSkin blankId capture', 'renderer.draw per-frame inspection', 'msis3-art-ready mark'],
+    instrumentation: ['Scratch.vm', 'createBitmapSkin blankId capture', 'renderer.draw per-frame inspection',
+      'renderer.penStamp & map ownership in Mushroom Hill', 'msis3-art-ready mark'],
     capabilities: ['chromium-webgl', 'loopback-http'],
   },
   limitations: [
@@ -351,60 +355,73 @@ export const noPlaceholderCase: CaseDefinition = {
     const errors: string[] = []
     const evidence: Record<string, unknown> = {hosting: ctx.exportServer!.hostingChecks}
     let screenshot: string | undefined
+    const launchBase = stages.find(stage => stage.id === 'launch-base')!
+    const hill = stages.find(stage => stage.id === 'mushroom-hill')!
 
     const session = await openPageSession(ctx, {
       url: ctx.exportServer!.url,
       gl: ctx.options.gl,
       timeoutMs: ctx.options.timeoutMs,
       localStorage: {autoPause: false},
+      extraInit: await mapArtInit(hill.zone, 1),
     })
     try {
       const {page} = session
-      // start in zone 6 (Launch Base Act 1), then slow background fill immediately so hops hit unloaded zones
-      await startActFromTitle(page, 11, 1, ctx.options.timeoutMs)
-      await verifyBaseInstrumentation(page, checks)
+      // slow the background fill so mushroom hill still needs art at handoff
       await page.evaluate(() => {
         const v = (window as any).__msis3Verify
         v.artSlowMs = 1
         v.artMode = 'slow'
       })
+      await startActFromTitle(page, launchBase.stage, 1, ctx.options.timeoutMs)
+      await verifyBaseInstrumentation(page, checks)
       await waitTicksAdvance(page, 40, 20_000)
 
-      const hops = [2, 4, 1]
+      const hops = [hill.zone, 2, 4, 1]
       const hopResults: Record<string, unknown>[] = []
       for (const zone of hops) {
-        const launch = await page.evaluate((z: number) => {
+        // the first hill map can start while the second map's terrain is still blank
+        const map = zone === hill.zone ? 1 : undefined
+        const launch = await page.evaluate(({z, map}: {z: number, map?: number}) => {
           const v = (window as any).__msis3Verify
-          const blankBefore = v.blankCountForZone(z) as number
+          const blankBefore = v.blankCountForZone(z, map) as number
           const pagesBefore = v.pages.length as number
           const beforeState = v.read()
           v.setStageVar('rings', 17)
           v.enterZone(z, 1)
           return {blankBefore, pagesBefore, beforeState}
-        }, zone)
+        }, {z: zone, map})
         // waitPlay requires zoneCarry === 0 so it cannot resolve before s3k_zone_start consumes carry
         const entered = await waitPlay(page, {zone, act: 1, timeoutMs: ctx.options.timeoutMs})
         const after = await waitTicksAdvance(page, 30, 20_000)
-        const post = await page.evaluate(([z, pagesBefore]: [number, number]) => {
+        const post = await page.evaluate(({z, map, pagesBefore}: {z: number, map?: number, pagesBefore: number}) => {
           const v = (window as any).__msis3Verify
           const pagesDelta = v.pages.slice(pagesBefore) as [string, number][]
           return {
             pagesDelta,
             sawLoadingHold: pagesDelta.some(([pageName]) => pageName === 'loading'),
-            blankAfter: v.blankCountForZone(z) as number,
+            blankAfter: v.blankCountForZone(z, map) as number,
+            // counts frozen before the 30 ticks above could fill anything in
+            mapArt: map ? {
+              firstFrame: v.firstMapFrame,
+              stamps: v.mapStamps - v.firstMapFrame?.stamps,
+              required: v.mapArt(z, map).required,
+            } : undefined,
           }
-        }, [zone, launch.pagesBefore] as [number, number])
+        }, {z: zone, map, pagesBefore: launch.pagesBefore})
 
         const carryConsumed = entered.zoneCarry === 0 && after.zoneCarry === 0 && after.rings === 0
         const destBehaviorOk = entered.zone === zone && entered.act === 1 && entered.mode === 'play' && entered.menuHidden &&
           after.zone === zone && after.act === 1 && after.mode === 'play' && after.menuHidden &&
-          after.tick >= entered.tick + 30 && after.stageTicks > entered.stageTicks && post.blankAfter === 0
+          after.tick >= entered.tick + 30 && after.stageTicks > entered.stageTicks && post.blankAfter === 0 &&
+          (map === undefined || firstFrameReady(post.mapArt.firstFrame, map))
         // a zone with > 4 blanks cannot finish in one 4 ms frame slice, so checkZone must show the loading hold
         const holdRequirementOk = launch.blankBefore <= 4 || post.sawLoadingHold
         hopResults.push({
           zone,
           blankBefore: launch.blankBefore,
           blankAfter: post.blankAfter,
+          mapArt: post.mapArt,
           sawLoadingHold: post.sawLoadingHold,
           pagesDelta: post.pagesDelta,
           carryConsumed,
@@ -415,11 +432,15 @@ export const noPlaceholderCase: CaseDefinition = {
         })
       }
 
-      const unloadedHopsObserved = hopResults.filter((h: any) => h.blankBefore > 0 && h.sawLoadingHold).length
+      // mushroom hill counts on its own, so one of the other destinations still has to wait for art
+      const heldUnloaded = hopResults.filter((h: any) => h.blankBefore > 0 && h.sawLoadingHold)
+      const unloadedHopsObserved = heldUnloaded.filter(h => h.zone !== hill.zone).length
+      const mushroomHillHoldObserved = heldUnloaded.some(h => h.zone === hill.zone)
       const hopsOk = hopResults.every((h: any) => h.carryConsumed && h.destBehaviorOk && h.holdRequirementOk) &&
-        unloadedHopsObserved >= 1
+        unloadedHopsObserved >= 1 && mushroomHillHoldObserved
       addCheck(checks, 'zone-hops-carry-destination-and-holds', hopsOk, {
         unloadedHopsObserved,
+        mushroomHillHoldObserved,
         hops: hopResults,
       })
 
@@ -430,19 +451,24 @@ export const noPlaceholderCase: CaseDefinition = {
       })
       await openPauseMenu(page)
       const artReadyAt = await waitMark(page, MARKS.art, ctx.options.timeoutMs)
+      // play keeps shared art, its own zone & the next. the mark came w/ an earlier zone, so wait on the counts
+      const last = hops.at(-1)!
+      const kept = [0, last, last + 1]
+      await page.waitForFunction((zones: number[]) => {
+        const counts = (window as any).__msis3Verify.blanksByZone() as number[]
+        return zones.every(zone => !counts[zone])
+      }, kept, {timeout: ctx.options.timeoutMs}).catch(() => {})
 
-      const summary = await page.evaluate(() => {
+      const summary = await page.evaluate((zones: number[]) => {
         const v = (window as any).__msis3Verify
-        const blanks = new Set<number>(v.blankSkinIds)
+        const blanksByZone = v.blanksByZone() as number[]
         let totalCostumes = 0
-        let remainingBlank = 0
         for (const target of v.vm.runtime.targets) {
-          for (const costume of target.sprite?.costumes ?? []) {
-            totalCostumes++
-            if (blanks.has(costume.skinId)) remainingBlank++
-          }
+          if (target.isOriginal) totalCostumes += target.sprite?.costumes?.length ?? 0
         }
+        const remainingBlank = zones.reduce((sum, zone) => sum + blanksByZone[zone], 0)
         return {
+          blanksByZone,
           blankSkinIds: v.blankSkinIds,
           skinsCreated: v.skinsCreated,
           drawFramesChecked: v.drawFramesChecked,
@@ -450,13 +476,15 @@ export const noPlaceholderCase: CaseDefinition = {
           totalCostumes,
           remainingBlank,
         }
-      })
+      }, kept)
 
+      const hillArt = hopResults.find(h => h.zone === hill.zone)?.mapArt as any
       requireInstrumentation(
         checks,
         'blank-skin-and-draw-observer',
-        summary.blankSkinIds.length >= 1 && summary.drawFramesChecked > 0 && summary.skinsCreated > 0,
-        {blankSkinIds: summary.blankSkinIds, drawFramesChecked: summary.drawFramesChecked, skinsCreated: summary.skinsCreated},
+        summary.blankSkinIds.length >= 1 && summary.drawFramesChecked > 0 && summary.skinsCreated > 0 && hillArt?.stamps > 0,
+        {blankSkinIds: summary.blankSkinIds, drawFramesChecked: summary.drawFramesChecked, skinsCreated: summary.skinsCreated,
+          mapStamps: hillArt?.stamps},
       )
       addCheck(
         checks,
@@ -466,9 +494,9 @@ export const noPlaceholderCase: CaseDefinition = {
       )
       addCheck(
         checks,
-        'zero-blank-costumes-after-art-ready',
+        'zero-blank-costumes-in-kept-zones',
         artReadyAt !== null && summary.remainingBlank === 0 && summary.totalCostumes > 0,
-        {artReadyAt, totalCostumes: summary.totalCostumes, remainingBlank: summary.remainingBlank},
+        {artReadyAt, kept, totalCostumes: summary.totalCostumes, remainingBlank: summary.remainingBlank, blanksByZone: summary.blanksByZone},
       )
       evidence.hops = hopResults
       evidence.summary = summary

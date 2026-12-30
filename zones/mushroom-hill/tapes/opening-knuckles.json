@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "description": "Knuckles drops from his own start to the lower route, then runs right and jumps. No carry or switch scene starts.",
+  "ticks": 320,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 3}},
+    {"key": "z", "from": 13, "to": 17},
+    {"key": "right", "from": 220, "to": 260},
+    {"key": "z", "from": 235, "to": 239}
+  ],
+  "expect": {
+    "40": {"checkpoint_x": "128", "checkpoint_y": -1664, "mhz_intro_mode": "0", "mhz_intro_carry": "0", "mhz_tails_alone_glide": "0", "s3k_sidekick": "0", "grounded": "0"},
+    "200": {"grounded": "1"},
+    "238": {"s3k_jumping": "1", "grounded": "0"},
+    "320": {"mode": "play", "s3k_act": 1, "s3k_act_shown": 1, "deaths": "0", "lives": "3", "mhz_intro_mode": "0", "mhz_intro_carry": "0", "obj_checkpoint_number": "0"}
+  }
+}

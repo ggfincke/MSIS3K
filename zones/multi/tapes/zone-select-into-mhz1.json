@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "description": "Unverified campaign preset. Move up from Flying Battery to Mushroom Hill and confirm Act 1.",
+  "ticks": 90,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_zone_index": 8}},
+    {"key": "down", "from": 9, "to": 11},
+    {"key": "down", "from": 13, "to": 15},
+    {"key": "z", "from": 17, "to": 19},
+    {"key": "up", "from": 23, "to": 25},
+    {"key": "z", "from": 45, "to": 47}
+  ],
+  "expect": {
+    "17": {"mode": "acts", "s3k_zone_pick": "8", "act_row": "1"},
+    "23": {"s3k_zone_pick": 7},
+    "45": {"s3k_zone_index": 7},
+    "53": {"mode": "play", "s3k_zone_index": 7, "s3k_act": "1", "s3k_act_shown": "1", "lives": "3", "rings": "0", "score": "0"},
+    "80": {"mhz_intro_mode": "1", "mhz_intro_carry": "1"}
+  }
+}

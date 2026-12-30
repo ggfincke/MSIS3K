@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "ticks": 607,
+  "inputs": [
+    {"key": "x", "from": 300, "to": 313},
+    {"key": "z", "from": 301, "to": 313}
+  ]
+}

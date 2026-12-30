@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "description": "Tails flies in alone, lands, then runs right and jumps. No carry or partner appears.",
+  "ticks": 820,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 2}},
+    {"key": "z", "from": 13, "to": 17},
+    {"key": "right", "from": 720, "to": 760},
+    {"key": "z", "from": 735, "to": 739}
+  ],
+  "expect": {
+    "40": {"mhz_tails_alone_glide": "1", "mhz_intro_mode": "0", "s3k_sidekick": "0"},
+    "200": {"mhz_tails_alone_glide": "0", "grounded": "1"},
+    "738": {"s3k_jumping": "1", "grounded": "0"},
+    "820": {"mode": "play", "s3k_act": 1, "s3k_act_shown": 1, "deaths": "0", "lives": "3", "mhz_intro_mode": "0", "mhz_intro_carry": "0", "obj_checkpoint_number": "0"}
+  }
+}

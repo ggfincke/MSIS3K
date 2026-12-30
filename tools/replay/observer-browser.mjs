@@ -8,6 +8,8 @@
 import {VIEW} from '../core/engine.mjs'
 import {EXTENSIONS, STORAGE_KEY} from '../core/turbowarp-extensions.mjs'
 import {loadArchive, scanArchive, createStepper, nextTask} from './stepper-browser.mjs'
+import {attachSkProbe} from './sk-probe.ts'
+import {skRoute} from './sk-replay.ts'
 import {
   formatTraceRow, fnv1a, EMPTY_LIST_HASH, listHash,
   snapshotFixedLists, verifyFixedLists, formatFixedListFault,
@@ -48,7 +50,7 @@ const initialSnapshot = runtime.targets.filter(target => target.isOriginal).map(
     }),
   }
 })
-let hasRunOnce = false, runCount = 0, fixedListCorrupted = false, activeRuntimeMeta = {}
+let hasRunOnce = false, runCount = 0, fixedListCorrupted = false, activeRuntimeMeta = {}, skProbe = null
 
 function fixedListContext (extraContext = null) {
   return {
@@ -389,7 +391,17 @@ function start (tape, {ignoreTargets = [], locals = [], sounds = [], snapshot: e
   // every sprite's clone count, hidden clones included, as 'clones:Sprite'
   const sprites = runtime.targets.filter(target => target.isOriginal && !target.isStage && !ignoredTargets.has(nameOf(target)))
   const extra = () => [...traced.map(({name, variable}) => [name, encode(variable.value)]), ...soundFields(stepper.ran() >= tape.ticks), ...sprites.map(target => ['clones:' + nameOf(target), target.sprite.clones.length - 1])]
-  stepper.start(tick => tape.events[tick], tape.ticks, {refresh, jitter: jitterSeed})
+  skProbe?.dispose()
+  skProbe = null
+  const scoped = runtimeMeta?.sk
+  if (scoped) {
+    const route = skRoute(scoped.id, tape, scoped.archiveZone)
+    skProbe = attachSkProbe(vm, route, refresh, () => stepper.ran() + 1, false, {
+      archiveSha256: runtimeMeta.archiveSha256, tapeSha256: scoped.tapeSha256, inputSha256: scoped.inputSha256,
+      events: tape.events, tapeTicks: tape.ticks,
+    })
+  }
+  stepper.start(tick => tape.events[tick], tape.ticks, {refresh, jitter: jitterSeed, physical: scoped?.physical})
   const previous = currentState(extra)
   const initial = {vars: {...previous.vars}, lists: {...previous.lists}}
   // an unwritten list never changes, so its own array stands for its copy
@@ -489,6 +501,19 @@ Object.defineProperty(window, 'msis3Observer', {value: Object.freeze({
     return formatTraceRow(s.ticks.pop())
   },
   finish,
+  skEvidence () {
+    if (!skProbe) throw new Error('No scoped replay in progress')
+    const {frames, samples, ticks, ...header} = skProbe.finish()
+    skProbe = null
+    session.skRows = {frames, samples, ticks}
+    return {header, counts: {frames: frames.length, samples: samples.length, ticks: ticks.length}}
+  },
+  skRows (key, offset, count) {
+    const rows = session.skRows[key]
+    const block = JSON.stringify(rows.slice(offset, offset + count))
+    if (offset + count >= rows.length) delete session.skRows[key]
+    return block.slice(1, -1)
+  },
   resetStorage,
   checkFixedLists,
   run: async (tape, options, runtimeMeta) => { start(tape, options, runtimeMeta); const {rows} = await advance(Infinity); return {...finish(), ticks: rows} },

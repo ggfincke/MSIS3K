@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "description": "Enter the late shaft, fall back out, then climb past the commit line. The arena terrain swaps in. A death before the last star post restores the first map. After the post, the respawn keeps the arena.",
+  "ticks": 900,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2, "s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 151, "set": {"player_x": 14300, "player_y": -1240, "previous_x": 14300, "previous_y": -1240, "camera_x": 14300, "camera_y": -1240, "camera_native_x": 14300, "camera_native_y": -1256, "s3k_camera_follow_y": -1240, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0}},
+    {"tick": 201, "set": {"player_x": 14300, "player_y": -1050, "previous_x": 14300, "previous_y": -1050, "camera_x": 14300, "camera_y": -1050, "camera_native_x": 14300, "camera_native_y": -1066, "s3k_camera_follow_y": -1050, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0}},
+    {"tick": 231, "set": {"player_y": -3300, "previous_y": -3300, "vy": 0}},
+    {"tick": 481, "set": {"player_x": 15096, "player_y": -744, "previous_x": 15096, "previous_y": -744, "camera_x": 15096, "camera_y": -744, "camera_native_x": 15096, "camera_native_y": -760, "s3k_camera_follow_y": -744, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0}},
+    {"tick": 531, "set": {"player_y": -3300, "previous_y": -3300, "vy": 0}}
+  ],
+  "expect": {
+    "150": {"mhz2_custom_active": 0, "mhz2_bg_routine": "0"},
+    "153": {"mhz2_custom_active": 0, "mhz2_bg_routine": "8"},
+    "185": {"mhz2_custom_active": 0, "mhz2_bg_routine": "0"},
+    "205": {"mhz2_custom_active": "1", "mhz2_bg_routine": "16"},
+    "231": {"deaths": 1},
+    "450": {"mode": "play", "s3k_respawns": 1, "mhz2_custom_active": "0", "mhz2_bg_routine": "0", "mhz_season": "0"},
+    "490": {"obj_checkpoint_number": 13, "checkpoint_x": 15096, "checkpoint_y": -720, "mhz2_custom_active": "1", "mhz2_bg_routine": "16"},
+    "531": {"deaths": 2},
+    "750": {"mode": "play", "s3k_respawns": 2, "mhz2_custom_active": "1", "mhz2_bg_routine": "16", "mhz_season": "2", "checkpoint_x": 15096},
+    "900": {"mode": "play", "deaths": 2, "lives": 1, "mhz2_custom_active": "1"}
+  }
+}

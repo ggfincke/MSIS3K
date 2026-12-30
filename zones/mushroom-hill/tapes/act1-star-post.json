@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "description": "Unverified seeded diagnostic. Play the switch through checkpoint 1. Contact posts 2 and 3, revisit 2 and fall. Require post 3 to survive the death and jump after recovery.",
+  "ticks": 1564,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"key": "right", "from": 210, "to": 440},
+    {"tick": 1261, "set": {"player_x": 7520, "player_y": -424, "previous_x": 7520, "previous_y": -424, "camera_x": 7520, "camera_y": -424, "camera_native_x": 7520, "camera_native_y": -440, "s3k_camera_follow_y": -424, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0}},
+    {"tick": 1291, "set": {"player_x": 10176, "player_y": -1448, "previous_x": 10176, "previous_y": -1448, "camera_x": 10176, "camera_y": -1448, "camera_native_x": 10176, "camera_native_y": -1464, "s3k_camera_follow_y": -1448, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0}},
+    {"tick": 1321, "set": {"player_x": 7520, "player_y": -424, "previous_x": 7520, "previous_y": -424, "camera_x": 7520, "camera_y": -424, "camera_native_x": 7520, "camera_native_y": -440, "s3k_camera_follow_y": -424, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0}},
+    {"tick": 1351, "set": {"player_y": -3300, "previous_y": -3300, "vy": 0}},
+    {"key": "right", "from": 1540, "to": 1564},
+    {"key": "z", "from": 1550, "to": 1554}
+  ],
+  "expect": {
+    "1250": {"mhz_a1_phase": "0", "mhz_a1_crouch": "0", "mhz_a1_cam_lock": "0", "mhz_a1_door_flag": "1", "s3k_ctrl_locked": "0", "obj_checkpoint_number": "1", "checkpoint_x": 400, "checkpoint_y": -1388, "s3k_sidekick": "0"},
+    "1265": {"obj_checkpoint_number": 2, "checkpoint_x": 7520, "checkpoint_y": -400},
+    "1295": {"obj_checkpoint_number": 3, "checkpoint_x": 10176, "checkpoint_y": -1424},
+    "1325": {"obj_checkpoint_number": 3, "checkpoint_x": 10176, "checkpoint_y": -1424},
+    "1351": {"deaths": 1, "s3k_dead": "1"},
+    "1530": {"mode": "play", "s3k_respawns": 1, "lives": 2, "checkpoint_x": 10176, "checkpoint_y": -1424, "obj_checkpoint_number": 3, "s3k_saved_number": 3, "mhz_intro_mode": "0", "mhz_a1_phase": "0", "s3k_ctrl_locked": "0"},
+    "1553": {"s3k_jumping": "1", "grounded": "0", "s3k_respawns": 1}
+  }
+}

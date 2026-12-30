@@ -29,9 +29,14 @@
       "to": 29
     },
     {
-      "key": "right",
+      "key": "up",
       "from": 31,
       "to": 33
+    },
+    {
+      "key": "right",
+      "from": 35,
+      "to": 37
     },
     {
       "key": "z",

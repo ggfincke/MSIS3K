@@ -2,23 +2,30 @@
 // gate a change lane by lane: every archive players get against a frozen baseline, or freeze the current working inputs
 
 import '../verify/entry.ts'
-import {readFileSync, writeFileSync, renameSync} from 'node:fs'
+import {existsSync, lstatSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync} from 'node:fs'
 import {spawn, execFileSync} from 'node:child_process'
 import {createInterface} from 'node:readline'
 import {readFile, writeFile, appendFile, mkdir, readdir, link, access, rename} from 'node:fs/promises'
 import {createHash} from 'node:crypto'
 import {createRequire} from 'node:module'
-import {resolve, join, dirname, basename} from 'node:path'
+import {resolve, join, dirname, basename, relative, isAbsolute} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {constants} from 'node:os'
 import {toolkit,pythonEnv} from '../core/toolkit-root.mjs'
-import {PROFILES} from '../core/engine.mjs'
+import {PROFILES, ZONE_ORDER} from '../core/engine.mjs'
 import {ARCHIVE_LIMITS} from '../core/limits.mjs'
 import {archiveId, ownedPath, pointerName, readPointer, receiptRoot} from '../core/archives.mjs'
 import {OBSERVE_OUT_VERSION, OBSERVE_CRASH_EXIT, OBSERVE_SLOT_WAIT, OBSERVE_SLOT_TAKEN, OBSERVE_MISMATCH} from '../replay/tape.mjs'
 import {mixedWebglRecoveryPlan, OBSERVE_CRASH_PREFIX, parseObserveCrashInfo} from '../replay/observe-core.mjs'
 import {countOutcome, emptyOutcome, isSmokeTape, observedDigestProblem, structuralRequired, lateProblem, structuralVerdict, copyVerified, runTaskPool} from './gate-verification.ts'
-import {bindZonesReceipt, bindCompareMap, MAX_DIFFERENCES, POLICY_DEFAULTS, POLICY_KEYS, PolicyCheck, comparisonLimit, hasDesignedChecks, applyCombinedExpectations, assertionProblem, waterPolicyRefusal, designedRefusal, designedListRefusal, intendedByTape, intendedRefusal, withoutOldMisses, zipEntries, isSonicOnlyTape, projectSonicOnlyTape} from './gate-policy.mjs'
+import {bindZonesReceipt, bindCompareMap, campaignMultiProblems, MAX_DIFFERENCES, POLICY_DEFAULTS, POLICY_KEYS, PolicyCheck, comparisonLimit, hasDesignedChecks, applyCombinedExpectations, assertionProblem, waterPolicyRefusal, designedRefusal, designedListRefusal, intendedByTape, intendedRefusal, withoutOldMisses, zipEntries, isSonicOnlyTape, projectSonicOnlyTape} from './gate-policy.mjs'
+
+// the scoped gate never constructs the global matrix or expands held controls
+if (process.argv.slice(2).some(arg => arg === '--campaign' || arg.startsWith('--campaign='))) {
+  const {runSkGate} = await import('./sk-gate.ts')
+  await runSkGate('integrated', process.argv.slice(2))
+  process.exit(0)
+}
 
 // usage: --freeze DIR builds & certifies every archive of each zone from its working inputs into a baseline; --label NAME runs the lanes
 // against one into OUT/gate/NAME/. flags, exit rules & the watchdog: tools/NOTES.md#USAGE
@@ -69,21 +76,79 @@ const TRACKED = 'mode,player_x,player_y,rings,deaths,obj_boss_hp,stage_ticks'
 
 // a manifest archive's id, as tools/build/build.mjs names it (tools/core/archives.mjs archiveId)
 const entryId = ({profile, acts, tier, standalone}) => archiveId(PROFILES[profile], acts, tier, standalone)
-// a zone folder whose manifest lists zones is the multi-zone project (zones/multi): it is gated only when --zones names
-// it, each held zone's tapes on its archive against that zone's own archive under the build's compare map
-const zoneDirs = (await readdir(join(root, 'zones'), {withFileTypes: true})).filter(entry => entry.isDirectory()).map(entry => entry.name)
+const campaignZoneIds = ZONE_ORDER.map(([id]) => id)
+const skStart = campaignZoneIds.indexOf('mushroom-hill')
+if (skStart < 0) throw new Error('Missing mushroom-hill in ZONE_ORDER')
+const skZoneIds = campaignZoneIds.slice(skStart)
+const skZones = new Set(skZoneIds)
+const campaignZones = new Set(campaignZoneIds)
+const originalZones = campaignZoneIds.slice(0, skStart)
+const requiredProjects = new Set([...originalZones, 'multi'])
+// only an absent manifest means a folder is no project. an original project's folder & one w/ an unreadable manifest
+// stay in scope, so reading them fails
+const hasManifest = zone => requiredProjects.has(zone) ||
+  access(join(root, 'zones', zone, 'manifest.json')).then(() => true, error => error.code !== 'ENOENT')
+const zoneDirs = (await Promise.all((await readdir(join(root, 'zones'), {withFileTypes: true}))
+  .filter(entry => entry.isDirectory())
+  .map(async entry => await hasManifest(entry.name) ? [entry.name] : []))).flat().sort()
 const manifestOf = async zone => JSON.parse(await readFile(join(root, 'zones', zone, 'manifest.json'), 'utf8'))
-const multiNames = new Set((await Promise.all(zoneDirs.map(async zone => (await manifestOf(zone)).zones ? [zone] : []))).flat())
-const allZones = zoneDirs.filter(zone => !multiNames.has(zone))
-const zones = list(args.zones) ?? (args.freeze ? zoneDirs.sort() : allZones)
-for (const zone of zones) if (!zoneDirs.includes(zone)) throw new Error('Unknown zone ' + zone)
-const baseManifests = Object.fromEntries(await Promise.all(zones.map(async zone => [zone, await manifestOf(zone)])))
+// canonical standalone zones cannot list zones; combined projects must list unique held zone ids
+function manifestZones (zone, manifest) {
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+    throw new Error('Invalid manifest for ' + zone)
+  }
+  const hasZones = Object.hasOwn(manifest, 'zones')
+  if (campaignZones.has(zone)) {
+    if (hasZones) throw new Error('Invalid standalone manifest for ' + zone + ': standalone zone manifest cannot list zones')
+    return null
+  }
+  if (zone !== 'multi' && !hasZones) return null
+  if (!Array.isArray(manifest.zones) || !manifest.zones.length) {
+    throw new Error('Invalid multi manifest for ' + zone + ': zones must be a non-empty list')
+  }
+  const ids = manifest.zones.map(entry => entry && typeof entry === 'object' && typeof entry.id === 'string' && entry.id ? entry.id : null)
+  if (ids.some(id => id === null) || new Set(ids).size !== ids.length) {
+    throw new Error('Invalid multi manifest for ' + zone + ': zones must list unique zone ids')
+  }
+  return ids
+}
+// * the unscoped legacy gate & freeze always name every original project, so a missing one fails instead of shrinking
+// the scope. other non-&K zones are discovered dynamically (&K uses --campaign sk)
+const legacyZoneDirs = zoneDirs.filter(zone => !skZones.has(zone))
+const unscoped = [...new Set([...originalZones, 'multi', ...legacyZoneDirs])].sort()
+const named = list(args.zones) ?? unscoped.filter(zone => args.freeze || zone !== 'multi')
+for (const zone of named) if (!zoneDirs.includes(zone)) throw new Error('Unknown zone ' + zone)
+// only the named manifests are read, so a broken one elsewhere can't stop them
+const baseManifests = Object.fromEntries(await Promise.all(named.map(async zone => [zone, await manifestOf(zone)])))
+// a zone folder whose manifest lists zones is a multi-zone project (zones/multi always is): it is gated only when --zones
+// names it, each held zone's tapes on its archive against that zone's own archive under the build's compare map
+const multiNames = new Set(named.filter(zone => manifestZones(zone, baseManifests[zone]) !== null))
+const zones = args.zones || args.freeze ? named : named.filter(zone => !multiNames.has(zone))
 const multis = zones.filter(zone => multiNames.has(zone))
-const heldControlZones = [...new Set(multis.flatMap(zone => baseManifests[zone]?.zones?.map(entry => entry.id) ?? []))]
+const heldControlZones = [...new Set(multis.flatMap(zone => manifestZones(zone, baseManifests[zone]).filter(id => !skZones.has(id))))]
 const extraManifestZones = heldControlZones.filter(zone => !baseManifests[zone])
 const manifests = {...baseManifests, ...Object.fromEntries(await Promise.all(extraManifestZones.map(async zone => [zone, await manifestOf(zone)])))}
+for (const held of heldControlZones) {
+  if (manifestZones(held, manifests[held]) !== null) throw new Error('Invalid held zone ' + held + ': held zone must be standalone')
+}
 const idsOf = zone => manifests[zone].archives.map(entryId)
-const heldOf = zone => manifests[zone]?.zones?.map(entry => entry.id) ?? []
+const manifestHeldOf = zone => manifests[zone]?.zones?.map(entry => entry.id) ?? []
+const heldOf = zone => manifestHeldOf(zone).filter(id => !skZones.has(id))
+for (const zone of multis) {
+  const multiProblems = campaignMultiProblems({
+    zoneId: manifests[zone].id ?? zone,
+    zoneIds: manifestHeldOf(zone),
+    archiveIds: idsOf(zone),
+    zoneOrder: campaignZoneIds,
+    skZones: skZoneIds,
+    requireFullSk: false,
+  })
+  // the policy check only looks at campaigns w/ &K zones, so a partial one w/o them is refused here
+  if (zone === 'multi' && heldOf(zone).filter(id => originalZones.includes(id)).join() !== originalZones.join()) {
+    multiProblems.push('must hold ' + originalZones.join(', ') + ' once each in order')
+  }
+  if (multiProblems.length) throw new Error('Invalid multi manifest for ' + zone + ': ' + multiProblems.join('; '))
+}
 // a multi-zone project's held-zone pairs take the build's own compare maps; --rename-map rides only its own tapes against
 // the pre multi archive (a re-baseline of a held zone drops or renames names the project's own tapes see)
 
@@ -238,11 +303,69 @@ async function pick (source, zone, id) {
   return {path, sha256, id}
 }
 
+// * hosted jobs & local releases can span rounds. keepFailures & MSIS3_DEADLINE_MS govern both freeze and lane runs
+const keepFailures = process.env.MSIS3_KEEP_FAILURES === '1'
+const deadlineRaw = process.env.MSIS3_DEADLINE_MS
+// when keeping failures the gate reserves its own 5 s to close the worker & write its verdict
+const deadlineMs = deadlineRaw === undefined || deadlineRaw === '' ? null : Number(deadlineRaw) - (keepFailures ? 5000 : 0)
+if (deadlineMs !== null && (!Number.isFinite(deadlineMs) || deadlineMs <= 0)) {
+  throw new Error('MSIS3_DEADLINE_MS must be a positive epoch timestamp in milliseconds')
+}
+let deadlineHit = false
+const deadlineReached = () => {
+  if (deadlineMs !== null && Date.now() >= deadlineMs) deadlineHit = true
+  return deadlineHit
+}
+
+const isSameOrInside = (candidate, container) => {
+  const rel = relative(container, candidate)
+  return rel === '' || rel === '.' || (!rel.startsWith('..') && !isAbsolute(rel))
+}
+
+function resolveAncestorSync (target) {
+  const parts = []
+  let current = resolve(target)
+  while (true) {
+    if (existsSync(current)) return join(realpathSync(current), ...parts.reverse())
+    const parent = dirname(current)
+    if (parent === current) return resolve(target)
+    parts.push(basename(current))
+    current = parent
+  }
+}
+
+// pick a freeze build-log folder strictly outside the freeze destination so an interrupted freeze stays resumable;
+// freezeBaseline (tools/gate/archive-reuse.ts logsDir) creates it & checks the resolved paths again
+function freezeLogDir (freezeDir, env = process.env) {
+  const dir = selectFreezeLogDir(freezeDir, env), found = lstatSync(dir, {throwIfNoEntry: false})
+  if (found && !found.isDirectory()) throw new Error('Freeze log path exists and is a link or file: ' + dir)
+  return dir
+}
+function selectFreezeLogDir (freezeDir, env) {
+  const progressEnv = env.MSIS3_PROGRESS?.trim()
+  if (progressEnv) {
+    const progressDir = dirname(resolve(progressEnv))
+    if (existsSync(progressDir) && statSync(progressDir).isDirectory()) {
+      const realProgressDir = realpathSync(progressDir)
+      const realFreeze = resolveAncestorSync(freezeDir)
+      const candidate = join(realProgressDir, 'freeze-logs')
+      if (!isSameOrInside(candidate, freezeDir) && !isSameOrInside(candidate, realFreeze)) return candidate
+    }
+  }
+  const parent = dirname(freezeDir), name = basename(freezeDir)
+  if (!name || parent === freezeDir) throw new Error('Freeze destination cannot be filesystem root: ' + freezeDir)
+  const sibling = join(parent, name + '.logs')
+  if (isSameOrInside(sibling, freezeDir)) throw new Error('Freeze log directory cannot sit inside freeze destination: ' + sibling)
+  return sibling
+}
+
 // build missing profiles individually sequentially, then certify per zone only when all profiles are complete;
 // icecap certifies with --continuation the first time and reuses only with full valid receipt closure
 async function buildZone (zone, logs, ids) {
   for (const id of ids) {
+    if (deadlineReached()) return null
     const built = await run(['tools/build/build.mjs', '--zone', zone, '--archive', id], join(logs, 'build-' + zone + '-' + id + '.log'))
+    if (built.code === 124) { deadlineHit = true; return null }
     if (built.code !== 0) return 'build ' + zone + ' (' + id + ') FAILED: ' + failure(built)
   }
   return null
@@ -250,6 +373,7 @@ async function buildZone (zone, logs, ids) {
 async function certifyZone (zone, logs) {
   const {certifyArgs} = await import('./archive-reuse.ts')
   const certified = await run(certifyArgs(zone), join(logs, 'certify-' + zone + '.log'))
+  if (certified.code === 124) { deadlineHit = true; return null }
   return certified.code === 0 ? null : 'certify ' + zone + ' FAILED: ' + failure(certified)
 }
 // each picked archive's structural evidence: full receipt closure, structural export digest, live toolkit &
@@ -303,12 +427,14 @@ async function buildZones (names, logs) {
   const order = [...names.filter(zone => multiNames.has(zone)), ...names.filter(zone => !multiNames.has(zone))]
   const results = {}, seconds = since => Math.round((Date.now() - since) / 1000)
   for (const zone of order) {
+    if (deadlineReached()) break
     const started = Date.now(), ids = idsOf(zone)
     let plan
     try { plan = await buildPlan(zone, ids) }
     catch (error) { results[zone] = {failed: 'build ' + zone + ' FAILED: ' + error.message, build: seconds(started)}; continue }
     const {kept, missing, certified} = plan
     const buildFailure = missing.length ? await buildZone(zone, logs, missing) : null, build = seconds(started)
+    if (deadlineHit) { results[zone] = {failed: null, deadline: true, build}; break }
     if (buildFailure) { results[zone] = {failed: buildFailure, build}; continue }
     if (missing.length) {
       let post
@@ -319,8 +445,10 @@ async function buildZones (names, logs) {
         continue
       }
     }
+    if (deadlineReached()) { results[zone] = {failed: null, kept, build, deadline: true}; break }
     const at = Date.now(), reused = missing.length === 0 && certified
     let failed = reused ? null : await certifyZone(zone, logs).catch(error => 'certify ' + zone + ' FAILED: ' + error.message)
+    if (deadlineHit) { results[zone] = {failed: null, kept, build, certify: seconds(at), deadline: true}; break }
     if (!failed && !reused) {
       const postCert = await buildPlan(zone, ids).catch(error => ({error}))
       if (postCert.error) failed = 'certify ' + zone + ' FAILED: ' + postCert.error.message
@@ -333,35 +461,42 @@ async function buildZones (names, logs) {
 const timing = ({kept, build, certify, reused}) => (kept ? 'build skipped, pointers at run ' + kept.slice(0, 12) : 'build ' + build + ' s') + (reused ? ', certification verified from receipt' : certify === undefined ? '' : ', certify ' + certify + ' s')
 
 if (args.freeze) {
+  if (deadlineReached()) {
+    console.error('Freeze stopped by MSIS3_DEADLINE_MS before startup')
+    process.exit(124)
+  }
   const {freezeBaseline} = await import('./archive-reuse.ts')
   const {zoneBuildRunId} = await import('../build/build-inputs.mjs')
   // the freeze compares its archives w/ these ids before & after, so a build of unreleased assets can't get in
   const deps = {zoneBuildRunId: zone => zoneBuildRunId(zone, {released: true})}
   const git = (...argv) => execFileSync('git', argv, {cwd: root, encoding: 'utf8'}).trimEnd()
+  const freezeDir = resolve(args.freeze)
   try {
-    await freezeBaseline({dir: resolve(args.freeze), root, zones, requiredZones: [...zoneDirs].sort(), idsOf, buildZones, pick, structuralOf, timing, git, deps})
+    await freezeBaseline({dir: freezeDir, logsDir: freezeLogDir(freezeDir), root, zones, requiredZones: unscoped, idsOf, buildZones, pick, structuralOf, timing, git, deps, deadlineReached})
     process.exit(0)
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))
-    process.exit(1)
+    process.exit(error?.exitCode === 124 ? 124 : 1)
   }
 }
 
-// a zone's tapes (probe tapes are one-off, gate.json is the policy)
+// a zone's tapes (probe tapes are one-off, gate.json is the policy). a selected zone or control w/o the folder fails
 const tapesIn = async zone => (await readdir(join(root, 'zones', zone, 'tapes'))).filter(name => name.endsWith('.json') && !name.startsWith('probe-') && name !== 'gate.json').map(name => name.slice(0, -5)).sort()
 // what is wrong w/ a policy's values: a value of the wrong shape, an object key it does not take, a tape or archive id
 // the zone lacks, or a designed key that names no held zone's tape
 async function policyProblems (zone, policy) {
+  // a held &K zone may have no tapes folder yet; its routes run under --campaign sk
+  const heldTapes = id => tapesIn(id).catch(error => { if (skZones.has(id) && error.code === 'ENOENT') return []; throw error })
   const manifest = await manifestOf(zone), tapes = await tapesIn(zone), ids = manifest.archives.map(entryId)
-  const held = Object.fromEntries(await Promise.all((manifest.zones ?? []).map(async entry => [entry.id, await tapesIn(entry.id)])))
+  const held = Object.fromEntries(await Promise.all((manifest.zones ?? []).map(async entry => [entry.id, await heldTapes(entry.id)])))
   return new PolicyCheck(zone, ids, tapes, held).runAll(policy)
 }
 
-// each chosen zone's & each held zone's policy; a missing file leaves the defaults & a warning
+// each chosen zone's & each held zone's policy; canonical projects require gate.json while custom zones warn on absence
 const policyZones = [...new Set([...zones, ...multis.flatMap(heldOf)])], unpoliced = new Set()
 const policies = Object.fromEntries(await Promise.all(policyZones.map(async zone => {
   const path = join(root, 'zones', zone, 'tapes', 'gate.json')
-  const text = await readFile(path, 'utf8').catch(error => { if (error.code === 'ENOENT') return null; throw error })
+  const text = await readFile(path, 'utf8').catch(error => { if (error.code === 'ENOENT' && !requiredProjects.has(zone)) return null; throw error })
   if (text === null) { unpoliced.add(zone); return [zone, {...POLICY_DEFAULTS}] }
   const policy = JSON.parse(text), unknown = Object.keys(policy).filter(key => !POLICY_KEYS.includes(key))
   if (unknown.length) throw new Error(path + ' has unknown keys ' + unknown.join(', '))
@@ -425,9 +560,12 @@ const passed = passedOf(['ignore-target', 'trace-sounds', 'trace-cache']), passe
 const renameMap = args['rename-map'] === undefined ? [] : ['--rename-map', resolve(args['rename-map'])]
 
 // the tapes of each zone, limited by --tapes
-// a multi-zone project plays its held zones' tapes, and its own when its policy says ownTapes
+// every selected project & held control needs a tapes folder; a combined project plays its own tapes only w/ ownTapes
 const tapeZones = [...new Set([...zones.filter(zone => !multiNames.has(zone)), ...multis.flatMap(heldOf)])]
-const tapesOf = Object.fromEntries(await Promise.all([...tapeZones.map(async zone => [zone, await tapesIn(zone)]), ...multis.map(async zone => [zone, policies[zone].ownTapes ? await tapesIn(zone) : []])]))
+const tapesOf = Object.fromEntries(await Promise.all([
+  ...tapeZones.map(async zone => [zone, await tapesIn(zone)]),
+  ...multis.map(async zone => { const own = await tapesIn(zone); return [zone, policies[zone].ownTapes ? own : []] }),
+]))
 const tapeFilter = list(args.tapes)
 for (const name of tapeFilter ?? []) if (!Object.values(tapesOf).some(names => names.includes(name))) throw new Error('No zone has tape ' + name)
 const chosen = (zone, names = tapesOf[zone]) => names.filter(name => tapesOf[zone].includes(name) && (!tapeFilter || tapeFilter.includes(name)))
@@ -435,8 +573,6 @@ const tapePath = (zone, tape) => join(root, 'zones', zone, 'tapes', tape + '.jso
 
 let failures = 0
 const summary = join(runDir, 'summary.txt')
-// * hosted jobs & local releases can span rounds. log failures at once & judge saved evidence again on resume
-const keepFailures = process.env.MSIS3_KEEP_FAILURES === '1'
 const keepFailure = async line => { if (keepFailures) await appendFile(join(runDir, 'failures.txt'), line + '\n') }
 const note = async (line, failed = false) => {
   if (failed) { failures++; await keepFailure(line) }
@@ -446,18 +582,6 @@ const note = async (line, failed = false) => {
 retryLog = summary
 await note('gate ' + args.label + ': ' + JSON.stringify({...args, lanes, zones, jobs, pre, new: newSource, out: runDir, patterns: Object.fromEntries(zones.map(zone => [zone, patternOf(zone)])), ignoreKind: userKinds.join(','), snapshot: SNAPSHOT_EVERY, tieMargin: TIE_MARGIN, tieShare: TIE_SHARE, tieRun: TIE_RUN}))
 for (const line of policyWarnings) await note(line)
-
-const deadlineRaw = process.env.MSIS3_DEADLINE_MS
-// when keeping failures the gate reserves its own 5 s to close the worker & write its verdict
-const deadlineMs = deadlineRaw === undefined || deadlineRaw === '' ? null : Number(deadlineRaw) - (keepFailures ? 5000 : 0)
-if (deadlineMs !== null && (!Number.isFinite(deadlineMs) || deadlineMs <= 0)) {
-  throw new Error('MSIS3_DEADLINE_MS must be a positive epoch timestamp in milliseconds')
-}
-let deadlineHit = false
-const deadlineReached = () => {
-  if (deadlineMs !== null && Date.now() >= deadlineMs) deadlineHit = true
-  return deadlineHit
-}
 
 const repairReview = process.env.MSIS3_REPAIR_REVIEW === '1'
 const checkpointDir = process.env.MSIS3_CHECKPOINT_DIR || ''
@@ -486,6 +610,7 @@ if (checkpointDir) {
 async function stopBeforeWorkForDeadline () {
   await note('DEADLINE reached (MSIS3_DEADLINE_MS=' + deadlineMs + '); stopping cleanly before comparisons')
   await writeFile(join(runDir, 'verification.json'), JSON.stringify({}, null, 2) + '\n')
+  await writeFile(join(runDir, 'coverage.json'), JSON.stringify({lanes: {}, journal: [], remaining: [], failures, deadlineHit: true}, null, 2) + '\n')
   await note('gate ' + args.label + ': ' + (failures ? 'FAIL (' + failures + ' failures, stopped at deadline)' : 'STOPPED (deadline)') + ' | ' + runDir)
   process.exit(failures ? 1 : 124)
 }
@@ -499,12 +624,14 @@ if (args['build-focused']) {
   if (!await freshRun(zone, ['turbowarp'])) {
     if (deadlineReached()) await stopBeforeWorkForDeadline()
     const failed = await buildZone(zone, runDir, ['turbowarp'])
+    if (deadlineHit) await stopBeforeWorkForDeadline()
     if (failed) throw new Error(failed)
   }
 }
 if (lanes.includes(8) && deadlineReached()) await stopBeforeWorkForDeadline()
 const zoneBuilds = lanes.includes(8) ? await buildZones(zones, runDir) : {}, selections = {}
 if (lanes.includes(8)) for (const zone of zones) {
+  if (!zoneBuilds[zone] || zoneBuilds[zone].deadline) continue
   if (zoneBuilds[zone].failed) { await note('L8 ' + zoneBuilds[zone].failed + ' (' + timing(zoneBuilds[zone]) + ')', true); continue }
   await note('L8 build & certify ' + zone + ' ok (' + timing(zoneBuilds[zone]) + ')')
   const certifiable = {}, selected = selections[zone] = {}
@@ -519,6 +646,7 @@ if (lanes.includes(8)) for (const zone of zones) {
   }
   for (const [id, entry] of Object.entries(await structuralOf(zone, certifiable))) await note('L8 ' + zone + '-' + id + ' structure: ' + (entry.problem ? 'NOT CERTIFIED ' : '') + structuralLine(entry), Boolean(entry.problem))
 }
+if (lanes.includes(8) && deadlineHit) await stopBeforeWorkForDeadline()
 
 // every archive a chosen lane reads (under --class I0 every archive of the chosen zones), from both sides; a missing one
 // stops the gate before any lane runs
@@ -1183,7 +1311,7 @@ const refreshOf = rate => ['--refresh', String(rate), ...(args.jitter === undefi
 // title tapes stay out (the SMOOTH MOTION row moves their cursor paths & saved keys), & a multi-zone project plays a
 // held zone's tape from a copy that presets the zone (tapeFile)
 function icecapSimulation (zone) {
-  const index = heldOf(zone).indexOf('icecap') + 1
+  const index = manifestHeldOf(zone).indexOf('icecap') + 1
   if (zone !== 'icecap' && !index) return []
   return ['--simulation-values', 'icz_entry_board_x,icz_entry_board_y,icz_entry_snow_offset',
     ...(index ? ['--simulation-zone', String(index)] : [])]
@@ -1492,7 +1620,7 @@ async function multiZones (zone, archive) {
   const bound = bindZonesReceipt(bytes, {
     zone, archiveId: archive.id, finalSha256: archive.sha256,
     profile: PROFILES[spec.profile].name, acts: spec.acts, tier: spec.tier ?? 'max',
-    expectedZones: heldOf(zone), pointerZones: archive.zones,
+    expectedZones: manifestHeldOf(zone), pointerZones: archive.zones,
     pointerZonesReceiptSha256: archive.zonesReceiptSha256, requirePointer: newSource === 'latest' || archive.runId !== undefined,
   })
   if (bound.problems.length) throw new Error(zone + ' invalid zones receipt: ' + bound.problems.join(', '))
@@ -1520,7 +1648,8 @@ async function tapeIn (entry, tape, designed = null) {
 const multiPlan = {}
 for (const zone of multis.filter(zone => archives.new[zone]?.turbowarp)) {
   const archive = archives.new[zone].turbowarp
-  multiPlan[zone] = await multiZones(zone, archive)
+  // validate every zone & compare map in the manifest's receipt, then run unscoped held comparisons on legacy zones only
+  multiPlan[zone] = (await multiZones(zone, archive)).filter(entry => !skZones.has(entry.source ?? entry.id))
   const hfr = archives.new[zone]['turbowarp-hfr']
   if (lanes.includes(3) && tier !== 'fast' && hfr) await multiZones(zone, hfr)
   if (lanes.includes(2)) await note('L2 ' + zone + ': none (the multi-zone project builds the turbowarp profile only)')

@@ -9,6 +9,7 @@ import {createServer, request as httpRequest, type IncomingMessage, type Server,
 import {createRequire} from 'node:module'
 import {createServer as createNetServer, type AddressInfo} from 'node:net'
 import {join, resolve} from 'node:path'
+import {mapForStage, stages, zones} from '../../web/maps.ts'
 import {checkRenderer} from './browser.ts'
 import {toolkit} from '../core/toolkit-root.mjs'
 
@@ -43,6 +44,7 @@ export interface CaseResult {
 }
 
 export interface VerifyOptions {
+  campaign: 'default' | 'sk'
   exportDir?: string
   offlineHtml?: string
   playArtifact?: string
@@ -121,17 +123,10 @@ export interface OpenPageOptions {
   emulateGamepad?: boolean
   expectedConsolePatterns?: RegExp[]
   expectedRequestFailures?: boolean
-  extraInit?: () => void
+  extraInit?: string | (() => void)
 }
 
-export const ACT_LOOPS = [
-  'angel-island-act1', 'angel-island-act2',
-  'hydrocity-act1', 'hydrocity-act2',
-  'marble-garden-act1', 'marble-garden-act2',
-  'carnival-night-act1', 'carnival-night-act2',
-  'icecap-act1', 'icecap-act2',
-  'launch-base-act1', 'launch-base-act2',
-] as const
+export const ACT_LOOPS = [...new Set(stages.map(stage => stage.audio))]
 
 export const STORAGE_KEY = 'msis3-player:hfr-v1'
 export const MARKS = {downloaded: 'msis3-downloaded', loaded: 'msis3-loaded', art: 'msis3-art-ready'} as const
@@ -463,8 +458,85 @@ export async function startFaultProxy(
   }
 }
 
+// the loader's mask reader is private. bundle it in memory for just the two map probes
+// so both read the same archive metadata before the vm rewrites blocks and refills lists
+export async function mapArtInit(zone: number, map: number): Promise<string> {
+  const web = resolve(import.meta.dirname, '../../web')
+  // mushroom hill and sky sanctuary both hold these. only the hill has a pollen bank
+  const expected = ['terrain', 'objects', 'background', 'zone-shared', 'campaign-shared',
+    ...(zones[zone - 1].id === 'mushroom-hill' ? ['pollen'] : [])]
+  const loader = await readFile(join(web, 'project-loader.ts'), 'utf8')
+  const esbuild = createRequire(join(toolkit, 'package.json'))('esbuild')
+  const built = await esbuild.build({
+    stdin: {resolveDir: web, loader: 'ts', contents: loader + `
+      import {zoneOfSprite, zoneOfCostume as costumeOwner} from './art-owners.ts'
+      ;(${observeMapArt})(${zone}, ${map}, ${JSON.stringify(expected)}, zoneOfSprite, costumeOwner, costumeMaps)
+    `},
+    bundle: true, write: false, format: 'iife', nodePaths: [join(toolkit, 'node_modules')],
+  })
+  return built.outputFiles[0].text
+}
+
+function observeMapArt(zone: number, map: number, expected: string[], owner: (target: any) => number,
+  costumeOwner: (name: string) => number,
+  costumeMaps: (target: any, zone: number, lists: Map<string, number[]>, simulations: Map<string, any>) => Uint8Array | undefined) {
+  // a masked sprite that reads no costume table is a background behind an act guard
+  const kindOf = (target: any) => {
+    const reads = Object.values<any>(target.blocks).flatMap(block => block.opcode === 'data_itemoflist' ? block.fields.LIST[0] : [])
+    if (reads.some(name => /_terrain_(low|high)_cell$/.test(name))) return 'terrain'
+    if (reads.includes('obj_draw_table')) return 'objects'
+    return reads.some(name => name.endsWith('_pollen_costumes')) ? 'pollen' : 'background'
+  }
+  const parse = JSON.parse
+  JSON.parse = (...args) => {
+    const project = parse(...args)
+    const stage = project?.targets?.find?.((target: any) => target.isStage)
+    if (!stage) return project
+    JSON.parse = parse
+    const v = (window as any).__msis3Verify
+    const lists = new Map(Object.values<[string, number[]]>(stage.lists ?? {}))
+    const simulations = new Map<string, any>()
+    for (const target of project.targets) {
+      for (const [name] of Object.values<[string, unknown]>(target.lists ?? {})) {
+        if (name.endsWith(':src:obj_sheet')) simulations.set(name, target)
+      }
+    }
+    const wanted = 1 << (map - 1)
+    const terrain = {selected: [] as any[], unrelated: [] as any[]}
+    const banks = [], required: Record<string, number> = {}
+    for (const target of project.targets) {
+      const local = owner(target)
+      if (local && local !== zone) continue
+      const masks = costumeMaps(target, local, lists, simulations)
+      const kind = masks && kindOf(target)
+      const slots = target.costumes.map((source: any, i: number) => {
+        const mask = masks?.[i] ?? 0
+        // the merged menus & cards hold a few costumes only one zone shows
+        const only = local || costumeOwner(source.name)
+        const elsewhere = only && only !== zone || mask && !(mask & wanted)
+        const group = mask === wanted ? 'selected' : elsewhere ? 'unrelated' : 'shared'
+        if (kind === 'terrain' && group !== 'shared') terrain[group].push(source)
+        const scope = group === 'shared' && (only ? 'zone-shared' : 'campaign-shared')
+        // an unreferenced slot still loads with the bank, but cannot prove a map uses that category
+        if (kind && (mask & wanted)) required[kind] = (required[kind] ?? 0) + 1
+        if (scope) required[scope] = (required[scope] ?? 0) + 1
+        return {group, assetId: source.assetId}
+      })
+      banks.push({name: target.name, slots})
+    }
+    // a category the loader stopped scoping would otherwise drop out of the counts unnoticed
+    const missing = expected.filter(name => !required[name])
+    if (missing.length) throw Error('Missing map art for ' + zone + '/' + map + ': ' + missing.join(', '))
+    if (!terrain.selected.length || !terrain.unrelated.length) throw Error('Missing map-specific terrain for ' + zone)
+    v.onMapSources?.(project, terrain)
+    v.trackMapArt(zone, map, banks, required)
+    return project
+  }
+}
+
 // browser-side init script serialized by playwright; only uses self-contained browser globals
 function installVerifyRuntime(cfg: {
+  zones: typeof zones
   storageKey: string
   localStorage: Record<string, unknown> | null
   emulate240Hz: boolean
@@ -542,6 +614,7 @@ function installVerifyRuntime(cfg: {
       name: string
       at: number
       bufferId: number | null
+      sampleRate: number
       length: number
       numberOfChannels: number
       duration: number
@@ -663,6 +736,7 @@ function installVerifyRuntime(cfg: {
         name: owner.name,
         at: Math.round(performance.now()),
         bufferId: idOfBuffer(buffer),
+        sampleRate: buffer?.sampleRate ?? 0,
         length: buffer?.length ?? 0,
         numberOfChannels: buffer?.numberOfChannels ?? 0,
         duration: Number((buffer?.duration ?? 0).toFixed(2)),
@@ -755,6 +829,25 @@ function installVerifyRuntime(cfg: {
       if (!value?.vm || v.vm) return
       v.vm = value.vm
       const renderer = value.vm.runtime.renderer
+      // the archive loader creates its blank before loading the extension that exposes Scratch.vm
+      // at install, unrelated pending costumes share that one skin and the art store's 1x1 size
+      value.vm.runtime.on('PROJECT_LOADED', () => {
+        if (v.blankSkinIds.length) return
+        const firstSource = new Map<number, string>()
+        for (const target of value.vm.runtime.targets) {
+          if (!target.isOriginal) continue
+          for (const costume of target.sprite?.costumes ?? []) {
+            const {size, skinId, assetId} = costume
+            if (size?.[0] !== 1 || size[1] !== 1 || !assetId || !Number.isInteger(skinId)) continue
+            const first = firstSource.get(skinId)
+            if (first && first !== assetId) {
+              v.blankSkinIds.push(skinId)
+              return
+            }
+            firstSource.set(skinId, assetId)
+          }
+        }
+      })
       if (renderer && typeof renderer.createBitmapSkin === 'function') {
         const makeBitmap = renderer.createBitmapSkin.bind(renderer)
         renderer.createBitmapSkin = (...args: any[]) => {
@@ -775,10 +868,18 @@ function installVerifyRuntime(cfg: {
       if (renderer && typeof renderer.draw === 'function') {
         const rawDraw = renderer.draw.bind(renderer)
         renderer.draw = (...args: any[]) => {
+          v.captureMapFrame?.()
           v.checkDrawPlaceholders(value.vm.runtime, renderer)
           return rawDraw(...args)
         }
         v.drawHooked = true
+      }
+      if (renderer && typeof renderer.penStamp === 'function') {
+        const rawStamp = renderer.penStamp.bind(renderer)
+        renderer.penStamp = (layerId: number, drawableId: number) => {
+          v.checkMapStamp?.(renderer, drawableId)
+          return rawStamp(layerId, drawableId)
+        }
       }
     },
   })
@@ -807,7 +908,7 @@ function installVerifyRuntime(cfg: {
       if (target.isStage || !target.visible) continue
       const costume = target.sprite?.costumes?.[target.currentCostume]
       const drawable = renderer._allDrawables?.[target.drawableID]
-      const drawableSkinId = drawable?._skin?.id
+      const drawableSkinId = drawable?.skin?.id ?? drawable?._skin?.id
       if (blanks.has(costume?.skinId) || blanks.has(drawableSkinId)) {
         v.placeholderViolations.push({
           sprite: target.sprite?.name,
@@ -832,6 +933,7 @@ function installVerifyRuntime(cfg: {
   const recordMenu = () => {
     const menu = document.getElementById('menu')
     if (!menu) return
+    if (menu.hidden) v.captureMapFrame?.()
     const page = menu.hidden
       ? 'hidden'
       : (menu.querySelector('.mm-screen')?.className.match(/mm-page-(\w+)/)?.[1] ??
@@ -857,15 +959,19 @@ function installVerifyRuntime(cfg: {
     if (!stage) return null
     const get = (name: string) => stage.lookupVariableByNameAndType(name, '')?.value
     const zone = Number(get('s3k_zone_index')) || 0
-    const actShown = [1, 5, 6].includes(zone) ? Number(get('s3k_act_shown')) || 0 : 0
+    const descriptor = cfg.zones[zone - 1]
+    const actShown = ['aiz', 'icz', 'lbz', 'mhz'].includes(descriptor?.prefix) ? Number(get('s3k_act_shown')) || 0 : 0
     const actInZone = actShown || Number(get('s3k_act')) || 0
     const canvas = v.vm.runtime.renderer?.canvas
     return {
       mode: String(get('mode') ?? ''),
       zone,
       act: actInZone,
-      campaignAct: zone > 0 && actInZone > 0 ? (zone - 1) * 2 + actInZone : 0,
+      map: Number(get('s3k_act')),
+      campaignAct: descriptor?.maps.find(entry => entry.act === actInZone)?.stage ?? 0,
       character: Number(get('s3k_character')),
+      liveCharacter: Number(get('s3k_char')),
+      timerTicks: Number(get('s3k_timer_ticks')),
       tick: Number(get('hfr_tick')) || 0,
       stageTicks: Number(get('stage_ticks')) || 0,
       titleTicks: Number(get('title_ticks')) || 0,
@@ -912,7 +1018,8 @@ function installVerifyRuntime(cfg: {
     v.frameLog = []
     const sample = () => {
       const state = v.read()
-      if (state) v.frameLog.push([Math.round(performance.now()), state.tick, state.stageTicks, state.mode, state.zone, state.menuHidden])
+      if (state) v.frameLog.push([Math.round(performance.now()), state.tick, state.stageTicks, state.mode,
+        state.zone, state.menuHidden, state.map, state.character])
       if (v.watchingFrames) requestAnimationFrame(sample)
     }
     sample()
@@ -950,7 +1057,7 @@ function installVerifyRuntime(cfg: {
     for (const buf of seen) bytes += buf.length * buf.numberOfChannels * 4
     return Number((bytes / 1e6).toFixed(1))
   }
-  const ZONE_PREFIXES = ['aiz', 'hcz', 'mgz', 'cnz', 'icz', 'lbz']
+  const ZONE_PREFIXES = cfg.zones.map(zone => zone.prefix)
   const zoneOfLiveTarget = (target: any): number => {
     const blocks = target?.blocks?._blocks ?? target?.blocks ?? {}
     const zones = new Set<number>()
@@ -963,7 +1070,69 @@ function installVerifyRuntime(cfg: {
     }
     return zones.size === 1 ? [...zones][0] : 0
   }
-  v.blankCountForZone = (zone: number) => {
+  // match every archive slot to its live record, including sprites hidden between stamps
+  type Group = 'selected' | 'shared' | 'unrelated'
+  type Bank = {name: string, slots: {group: Group, assetId: string}[]}
+  v.trackMapArt = (zone: number, map: number, banks: Bank[], required: Record<string, number>) => {
+    v.mapArt = (expectedZone: number, expectedMap: number) => {
+      if (zone !== expectedZone || map !== expectedMap || !v.blankSkinIds.length) throw Error('Missing map art instrumentation')
+      const sprites = new Map<string, any>()
+      for (const target of v.vm.runtime.targets) {
+        if (target.isOriginal) sprites.set(target.sprite.name, target.sprite)
+      }
+      const blanks = {selected: 0, shared: 0, unrelated: 0}
+      const pending = new Set<string>()
+      for (const {name, slots} of banks) {
+        const costumes = sprites.get(name)?.costumes
+        if (costumes?.length !== slots.length) throw Error('Missing costume bank for ' + name)
+        slots.forEach(({group, assetId}, index) => {
+          const costume = costumes[index]
+          if (costume.assetId !== assetId) throw Error('Unexpected costume for ' + name + '/' + index)
+          if (!Number.isInteger(costume.skinId) || v.blankSkinIds.includes(costume.skinId)) {
+            blanks[group]++
+            pending.add(assetId)
+          }
+        })
+      }
+      return {blanks, pending, required}
+    }
+    const playing = () => {
+      const state = v.read()
+      return state?.zone === zone && state.mode === 'play' && state.zoneCarry === 0 ? state : null
+    }
+    // the menu can uncover play between draws. freeze counts before another background slice can fill them
+    v.captureMapFrame = () => {
+      const state = playing()
+      if (!state?.menuHidden) return
+      v.captureMapFrame = null
+      const {blanks} = v.mapArt(zone, map)
+      v.firstMapFrame = {map: state.map, tick: state.tick, blanks, stamps: v.mapStamps}
+    }
+    // hidden sprites draw the map through the pen, where the visible sprite check can't see them
+    v.mapStamps = 0
+    v.checkMapStamp = (renderer: any, drawableId: number) => {
+      const skin = renderer._allDrawables?.[drawableId]?.skin
+      const skinId = skin?.id
+      if (Number.isInteger(skinId) && !v.blankSkinIds.includes(skinId) && skin.isMetricsReady()) {
+        v.mapStamps++
+        return
+      }
+      if (v.placeholderViolations.length >= 20) return
+      const state = playing()
+      if (!state) return
+      const target = v.vm.runtime.targets.find((entry: any) => entry.drawableID === drawableId)
+      const costume = target?.sprite?.costumes?.[target.currentCostume]
+      v.placeholderViolations.push({
+        sprite: target?.sprite?.name, costume: costume?.name, costumeSkinId: costume?.skinId,
+        drawableSkinId: skinId, zone, tick: state.tick, stamped: true,
+      })
+    }
+  }
+  v.blankCountForZone = (zone: number, map?: number) => {
+    if (map) {
+      const {blanks} = v.mapArt(zone, map)
+      return blanks.selected + blanks.shared
+    }
     if (!v.vm?.runtime || !v.blankSkinIds.length) return 0
     const blanks = new Set<number>(v.blankSkinIds)
     let count = 0
@@ -974,6 +1143,20 @@ function installVerifyRuntime(cfg: {
       }
     }
     return count
+  }
+  // blank costumes by the zone that shows them. 0 holds the ones every zone needs
+  v.blanksByZone = () => {
+    const blanks = new Set<number>(v.blankSkinIds)
+    const counts: number[] = Array(ZONE_PREFIXES.length + 1).fill(0)
+    for (const target of v.vm.runtime.targets) {
+      if (!target.isOriginal) continue
+      const local = zoneOfLiveTarget(target)
+      for (const {name, skinId} of target.sprite?.costumes ?? []) {
+        const owner = local || (name.includes(':') ? ZONE_PREFIXES.indexOf(name.split(':')[0]) + 1 : 0)
+        if (blanks.has(skinId)) counts[owner]++
+      }
+    }
+    return counts
   }
 
   v.actLoopStates = (loopNames: string[]) => {
@@ -1063,6 +1246,7 @@ export async function openPageSession(ctx: VerifyContext, options: OpenPageOptio
     })
 
     await page.addInitScript(installVerifyRuntime, {
+      zones,
       storageKey: STORAGE_KEY,
       localStorage: options.localStorage ?? null,
       emulate240Hz: Boolean(options.emulate240Hz),
@@ -1137,19 +1321,25 @@ export async function waitTicksAdvance(page: any, delta: number, timeoutMs = 20_
   return readState(page)
 }
 
+// later counts can't show an early start, since background loading fills the gaps within a few ticks
+export function firstFrameReady(frame: any, map: number): boolean {
+  return frame?.map === map && frame.blanks.selected === 0 && frame.blanks.shared === 0
+}
+
 export async function startActFromTitle(
   page: any,
   act: number,
   character = 1,
   timeoutMs = 120_000,
 ): Promise<any> {
+  const map = mapForStage(act, character)
   await waitTitle(page, timeoutMs)
   await clickMenuItem(page, 'title', 1)
   await page.waitForSelector('.mm-page-acts', {timeout: 15_000})
   await clickMenuItem(page, 'acts', act - 1)
   await page.waitForSelector('.mm-page-characters', {timeout: 15_000})
   await clickMenuItem(page, 'characters', character)
-  return waitPlay(page, {zone: Math.ceil(act / 2), act: ((act - 1) % 2) + 1, timeoutMs})
+  return waitPlay(page, {zone: stages[act - 1].zone, act: map, timeoutMs})
 }
 
 export async function openPauseMenu(page: any, maxTries = 12): Promise<void> {

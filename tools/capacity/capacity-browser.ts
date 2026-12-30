@@ -8,6 +8,10 @@ import {
   computeDisplayProbeMetrics,
   createCapacityDisplay,
   navigateVmScene,
+  observeSimulation,
+  skStages,
+  simulationProgress,
+  simulationZone,
   stageFields,
   timingStats,
   withinRateTolerance,
@@ -62,6 +66,7 @@ interface TargetSnapshot {
 
 interface InitialVmSnapshot {
   zoneCount: number
+  zones: (string | undefined)[]
   targets: TargetSnapshot[]
 }
 
@@ -177,6 +182,17 @@ const COMPILE_TARGET_PROGRESS_MIN_MS = 1_000
 const COMPILE_YIELD_INTERVAL_MS = 250
 const SNAPSHOT_YIELD_INTERVAL_MS = 250
 const SNAPSHOT_BLOCK_CHECK_MASK = 16_383
+const ZONE_START = ':s3k_zone_start'
+const CLOCK_START = ':s3k_clock_start'
+const POSITIVE_INT_TEXT = /^[1-9]\d*$/
+const LITERAL_FIELD_BY_OPCODE: Record<string, string> = {
+  text: 'TEXT',
+  math_number: 'NUM',
+  math_positive_number: 'NUM',
+  math_whole_number: 'NUM',
+  math_integer: 'NUM',
+  math_angle: 'NUM',
+}
 
 const LIST_WRITES = new Set([
   'data_addtolist',
@@ -350,29 +366,20 @@ function patchMethod(
 }
 
 function readGlRenderer(gl: WebGLRenderingContext | WebGL2RenderingContext | null): string | null {
-  if (!gl) return null
+  if (!gl || gl.isContextLost()) return null
   const info = gl.getExtension('WEBGL_debug_renderer_info')
   if (info) return String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))
-  return String(gl.getParameter(gl.RENDERER))
-}
-
-function probeGlRenderer(): string | null {
-  if (activeScaffold?.vm?.runtime?.renderer?.gl) {
-    return readGlRenderer(activeScaffold.vm.runtime.renderer.gl)
-  }
-  const canvas = document.createElement('canvas')
-  const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl')
-  const name = readGlRenderer(gl)
-  gl?.getExtension('WEBGL_lose_context')?.loseContext()
-  return name
+  return null
 }
 
 // measure browser requestAnimationFrame cadence using elapsed span while retaining interval distribution
 async function probeDisplay(durationMs = 750) {
   const timestamps: number[] = []
+  let visible = true
   await new Promise<void>(resolve => {
     let start = 0
     const tick = (ts: number) => {
+      if (document.hidden || !document.hasFocus()) visible = false
       if (start === 0) start = ts
       if (timestamps.length === 0 || ts > timestamps[timestamps.length - 1]) {
         timestamps.push(ts)
@@ -391,6 +398,7 @@ async function probeDisplay(durationMs = 750) {
   })
   const probe = computeDisplayProbeMetrics(timestamps)
   return {
+    visible, timestamps,
     measuredDisplayHz: probe.measuredDisplayHz,
     displayProbeSpanMs: probe.elapsedSpanMs,
     displayProbeMeanMs: probe.stats.samples > 0 ? probe.stats.meanMs : null,
@@ -400,16 +408,410 @@ async function probeDisplay(durationMs = 750) {
     screenWidth: window.screen.width,
     screenHeight: window.screen.height,
     devicePixelRatio: window.devicePixelRatio || 1,
-    glRenderer: null as string | null,
   }
+}
+
+interface StageZoneContext {
+  isMulti: boolean
+  zoneIndexVarId: string | null
+  variables: Record<string, any>
+}
+
+type ZoneDispatch = StageZoneContext & {locals: Record<string, any>}
+
+interface SimulationReceiver {
+  name: string
+  entries: number
+  prefix?: string
+  clockPrefix?: string
+  position?: number
+}
+
+interface ZoneGuard {
+  position: number
+  prefix: string
+}
+
+function isPlainRecord(value: unknown): value is Record<string, any> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function ownBlock(blocks: Record<string, any>, id: unknown): Record<string, any> | null {
+  if (typeof id !== 'string' || !id || !Object.prototype.hasOwnProperty.call(blocks, id)) return null
+  const block = blocks[id]
+  if (!isPlainRecord(block)) return null
+  if (block.id !== undefined && block.id !== id) return null
+  return block
+}
+
+function inputBlockId(block: Record<string, any>, name: string): string | null {
+  if (!isPlainRecord(block.inputs) || !Object.prototype.hasOwnProperty.call(block.inputs, name)) return null
+  const slot = block.inputs[name]
+  if (!isPlainRecord(slot) || typeof slot.block !== 'string' || !slot.block) return null
+  return slot.block
+}
+
+function fieldObject(block: Record<string, any>, name: string): Record<string, any> | null {
+  if (!isPlainRecord(block.fields) || !Object.prototype.hasOwnProperty.call(block.fields, name)) return null
+  const field = block.fields[name]
+  return isPlainRecord(field) ? field : null
+}
+
+function hasNoInputs(block: Record<string, any>): boolean {
+  return block.inputs === undefined || (isPlainRecord(block.inputs) && Object.keys(block.inputs).length === 0)
+}
+
+function hasNoFields(block: Record<string, any>): boolean {
+  return block.fields === undefined || (isPlainRecord(block.fields) && Object.keys(block.fields).length === 0)
+}
+
+interface TargetDispatchScan {
+  entryIds: string[]
+  flagIds: string[]
+  prefix?: string
+  clockPrefix?: string
+  badBroadcastHat: boolean
+}
+
+function hasSingleField(block: Record<string, any>, name: string): Record<string, any> | null {
+  if (!isPlainRecord(block.fields) || Object.keys(block.fields).length !== 1) return null
+  return fieldObject(block, name)
+}
+
+function isTopHat(block: Record<string, any>): boolean {
+  return (
+    block.topLevel === true &&
+    (block.shadow === undefined || block.shadow === false) &&
+    block.parent == null &&
+    hasNoInputs(block)
+  )
+}
+
+// compact-project-json drops false topLevel, so deserialized child blocks have false or undefined topLevel
+function isChildBlock(block: Record<string, any>, parentId: string, allowShadow = false): boolean {
+  if (block.parent !== parentId) return false
+  if (block.topLevel !== undefined && block.topLevel !== false) return false
+  if (block.shadow !== undefined && typeof block.shadow !== 'boolean') return false
+  return allowShadow ? true : block.shadow !== true
+}
+
+// resolve stage s3k_zone_index and broadcast declarations once so guards bind to the live stage scalar
+function readStageZoneContext(vm: any): StageZoneContext {
+  const stage = vm.runtime.getTargetForStage()
+  const variables: Record<string, any> = isPlainRecord(stage?.variables) ? stage.variables : {}
+  let zoneIndexVarId: string | null = null
+  for (const key in variables) {
+    if (!Object.prototype.hasOwnProperty.call(variables, key)) continue
+    const variable = variables[key]
+    if (!isPlainRecord(variable)) continue
+    if (variable.id !== undefined && variable.id !== key) {
+      throw Error('Malformed stage variable id for ' + String(variable.name ?? key))
+    }
+    if (variable.type === '' && variable.name === 's3k_zone_index') {
+      if (zoneIndexVarId !== null) throw Error('Ambiguous stage s3k_zone_index variable')
+      zoneIndexVarId = key
+    }
+  }
+  return {isMulti: zoneIndexVarId !== null, zoneIndexVarId, variables}
+}
+
+function hasLocalZoneIndexShadow(target: any, stageZoneVarId: string): boolean {
+  const locals = target?.variables
+  if (!isPlainRecord(locals)) return false
+  for (const key in locals) {
+    if (!Object.prototype.hasOwnProperty.call(locals, key)) continue
+    if (key === stageZoneVarId) return true
+    const variable = locals[key]
+    if (isPlainRecord(variable) &&
+        (variable.id === stageZoneVarId || (variable.type === '' && variable.name === 's3k_zone_index'))) {
+      return true
+    }
+  }
+  return false
+}
+
+// a receiver matches by name. the compiler resolves a menu id on the sprite before looking on the stage
+function readBroadcastField(block: Record<string, any>, stage: StageZoneContext, locals?: Record<string, any>): string | null {
+  const field = hasSingleField(block, 'BROADCAST_OPTION')
+  if (!field || typeof field.value !== 'string' || !field.value) return null
+  if (field.variableType !== undefined && field.variableType !== 'broadcast_msg') return null
+  if (field.id === undefined && !locals) return field.value
+  if (typeof field.id !== 'string' || !field.id || (locals && Object.hasOwn(locals, field.id))) return null
+  if (!Object.hasOwn(stage.variables, field.id)) return locals ? null : field.value
+  const decl = stage.variables[field.id]
+  return isPlainRecord(decl) && decl.type === 'broadcast_msg' && decl.name === field.value ? field.value : null
+}
+
+function isZoneIndexVariable(
+  blocks: Record<string, any>,
+  id: string,
+  parentId: string,
+  stageZoneVarId: string,
+): boolean {
+  const block = ownBlock(blocks, id)
+  if (!block || block.opcode !== 'data_variable' || !isChildBlock(block, parentId) || block.next != null) return false
+  if (!hasNoInputs(block)) return false
+  const field = hasSingleField(block, 'VARIABLE')
+  if (!field || field.value !== 's3k_zone_index') return false
+  if (field.variableType !== undefined && field.variableType !== '') return false
+  if (field.id !== undefined && (typeof field.id !== 'string' || field.id !== stageZoneVarId)) return false
+  return true
+}
+
+// operator_equals lowers integer literals as text primitives (tag 10), while scratch editors can save text or math_*
+function readGuardLiteral(blocks: Record<string, any>, id: string, parentId: string): number | null {
+  const block = ownBlock(blocks, id)
+  if (!block || !isChildBlock(block, parentId, true) || block.next != null || !hasNoInputs(block)) return null
+  if (!Object.prototype.hasOwnProperty.call(LITERAL_FIELD_BY_OPCODE, block.opcode)) return null
+  const field = hasSingleField(block, LITERAL_FIELD_BY_OPCODE[block.opcode])
+  if (!field) return null
+  const raw = field.value
+  if (typeof raw === 'number') return Number.isSafeInteger(raw) && raw >= 1 ? raw : null
+  if (typeof raw === 'string') {
+    if (!POSITIVE_INT_TEXT.test(raw)) return null
+    const parsed = Number(raw)
+    return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : null
+  }
+  return null
+}
+
+// engine/game.py _zone_live emits operator_equals(s3k_zone_index, multi['index'])
+function readZoneLiveCondition(
+  blocks: Record<string, any>,
+  condId: string | null,
+  parentId: string,
+  stageZoneVarId: string,
+): number | null {
+  const cond = ownBlock(blocks, condId)
+  if (!cond || cond.opcode !== 'operator_equals' || !isChildBlock(cond, parentId) || cond.next != null) return null
+  if (!hasNoFields(cond) || !isPlainRecord(cond.inputs) || Object.keys(cond.inputs).length !== 2) return null
+  const leftId = inputBlockId(cond, 'OPERAND1')
+  const rightId = inputBlockId(cond, 'OPERAND2')
+  if (!leftId || !rightId || leftId === rightId) return null
+  if (isZoneIndexVariable(blocks, leftId, condId!, stageZoneVarId)) {
+    return readGuardLiteral(blocks, rightId, condId!)
+  }
+  if (isZoneIndexVariable(blocks, rightId, condId!, stageZoneVarId)) {
+    return readGuardLiteral(blocks, leftId, condId!)
+  }
+  return null
+}
+
+function readBroadcastStatement(
+  blocks: Record<string, any>,
+  stmtId: string | null,
+  parentId: string,
+  stage: ZoneDispatch,
+): string | null {
+  const stmt = ownBlock(blocks, stmtId)
+  if (!stmt || stmt.opcode !== 'event_broadcast' || !isChildBlock(stmt, parentId) || stmt.next != null) return null
+  if (!hasNoFields(stmt) || !isPlainRecord(stmt.inputs) || Object.keys(stmt.inputs).length !== 1) return null
+  const menuId = inputBlockId(stmt, 'BROADCAST_INPUT')
+  const menu = ownBlock(blocks, menuId)
+  if (!menu || menu.opcode !== 'event_broadcast_menu' || !isChildBlock(menu, stmtId!, true) || menu.next != null) {
+    return null
+  }
+  if (!hasNoInputs(menu)) return null
+  return readBroadcastField(menu, stage, stage.locals)
+}
+
+function isStopOtherScripts(blocks: Record<string, any>, stmtId: string | null, parentId: string): boolean {
+  const stmt = ownBlock(blocks, stmtId)
+  if (!stmt || stmt.opcode !== 'control_stop' || !isChildBlock(stmt, parentId) || stmt.next != null) return false
+  if (!hasNoInputs(stmt)) return false
+  return hasSingleField(stmt, 'STOP_OPTION')?.value === 'other scripts in sprite'
+}
+
+// engine/game.py s3k_clock: when flag clicked -> if s3k_zone_index = pos -> broadcast <prefix>:s3k_clock_start
+function readClockGuard(blocks: Record<string, any>, flagId: string, stage: ZoneDispatch): ZoneGuard | null {
+  const hat = ownBlock(blocks, flagId)
+  if (!hat || hat.opcode !== 'event_whenflagclicked' || !isTopHat(hat) || !hasNoFields(hat)) return null
+  const ifId = hat.next
+  const ifBlock = ownBlock(blocks, ifId)
+  if (!ifBlock || ifBlock.opcode !== 'control_if' || !isChildBlock(ifBlock, flagId) || ifBlock.next != null) return null
+  if (!hasNoFields(ifBlock) || !isPlainRecord(ifBlock.inputs) || Object.keys(ifBlock.inputs).length !== 2) return null
+  const position = readZoneLiveCondition(blocks, inputBlockId(ifBlock, 'CONDITION'), ifId, stage.zoneIndexVarId!)
+  const message = readBroadcastStatement(blocks, inputBlockId(ifBlock, 'SUBSTACK'), ifId, stage)
+  if (position === null || !message || !message.endsWith(CLOCK_START)) return null
+  const prefix = message.slice(0, -CLOCK_START.length)
+  return prefix ? {position, prefix} : null
+}
+
+// engine/game.py _zone_entry: when s3k_zone_enter -> if s3k_zone_index = pos -> broadcast <prefix>:s3k_zone_start else stop other scripts
+function readEntryGuard(blocks: Record<string, any>, entryId: string, stage: ZoneDispatch): ZoneGuard | null {
+  const hat = ownBlock(blocks, entryId)
+  if (!hat || hat.opcode !== 'event_whenbroadcastreceived' || !isTopHat(hat)) return null
+  const ifId = hat.next
+  const ifBlock = ownBlock(blocks, ifId)
+  if (!ifBlock || ifBlock.opcode !== 'control_if_else' || !isChildBlock(ifBlock, entryId) || ifBlock.next != null) {
+    return null
+  }
+  if (!hasNoFields(ifBlock) || !isPlainRecord(ifBlock.inputs) || Object.keys(ifBlock.inputs).length !== 3) return null
+  const position = readZoneLiveCondition(blocks, inputBlockId(ifBlock, 'CONDITION'), ifId, stage.zoneIndexVarId!)
+  const message = readBroadcastStatement(blocks, inputBlockId(ifBlock, 'SUBSTACK'), ifId, stage)
+  const stopsOther = isStopOtherScripts(blocks, inputBlockId(ifBlock, 'SUBSTACK2'), ifId)
+  if (position === null || !message || !message.endsWith(ZONE_START) || !stopsOther) return null
+  const prefix = message.slice(0, -ZONE_START.length)
+  return prefix ? {position, prefix} : null
+}
+
+// catch non-simulation sprites that hook green-flag zone dispatch without misclassifying S3K Zone Select
+function flagReferencesZoneDispatch(blocks: Record<string, any>, flagId: string): boolean {
+  const hat = ownBlock(blocks, flagId)
+  const firstId = hat?.next
+  const first = ownBlock(blocks, firstId)
+  if (!first) return false
+  const sendsZoneStart = (stmtId: string | null): boolean => {
+    const stmt = ownBlock(blocks, stmtId)
+    if (!stmt || (stmt.opcode !== 'event_broadcast' && stmt.opcode !== 'event_broadcastandwait')) return false
+    const menu = ownBlock(blocks, inputBlockId(stmt, 'BROADCAST_INPUT'))
+    const value = menu?.opcode === 'event_broadcast_menu' ? fieldObject(menu, 'BROADCAST_OPTION')?.value : undefined
+    if (typeof value !== 'string') return false
+    const lower = value.toLowerCase()
+    return lower === 's3k_clock_start' || lower.endsWith(CLOCK_START) ||
+      lower === 's3k_zone_start' || lower.endsWith(ZONE_START)
+  }
+  if (sendsZoneStart(firstId)) return true
+  if (first.opcode !== 'control_if' && first.opcode !== 'control_if_else') return false
+  if (sendsZoneStart(inputBlockId(first, 'SUBSTACK')) || sendsZoneStart(inputBlockId(first, 'SUBSTACK2'))) return true
+  const cond = ownBlock(blocks, inputBlockId(first, 'CONDITION'))
+  if (!cond || cond.opcode !== 'operator_equals') return false
+  for (const key of ['OPERAND1', 'OPERAND2']) {
+    const op = ownBlock(blocks, inputBlockId(cond, key))
+    if (op?.opcode === 'data_variable' && fieldObject(op, 'VARIABLE')?.value === 's3k_zone_index') return true
+  }
+  return false
+}
+
+function recordZoneBroadcastHat(
+  blocks: Record<string, any>,
+  blockId: string,
+  name: string,
+  stage: StageZoneContext,
+  scan: TargetDispatchScan,
+): void {
+  const block = blocks[blockId]
+  const message = fieldObject(block, 'BROADCAST_OPTION')?.value
+  if (typeof message !== 'string') {
+    scan.badBroadcastHat = true
+    return
+  }
+  const lower = message.toLowerCase()
+  const isZoneMsg =
+    lower === 's3k_zone_enter' ||
+    lower === 's3k_zone_start' ||
+    lower === 's3k_clock_start' ||
+    lower.endsWith(ZONE_START) ||
+    lower.endsWith(CLOCK_START)
+  if (!isZoneMsg) return
+  const body = ownBlock(blocks, block.next)
+  if (message !== lower || !isTopHat(block) || readBroadcastField(block, stage) !== message ||
+      !body || !isChildBlock(body, blockId) || typeof body.opcode !== 'string' || !body.opcode) {
+    throw Error('Malformed zone receiver on ' + name)
+  }
+  if (message === 's3k_zone_enter') {
+    scan.entryIds.push(blockId)
+  } else if (message === 's3k_zone_start') {
+    throw Error('Unkeyed zone start on ' + name)
+  } else if (message === 's3k_clock_start') {
+    throw Error('Unkeyed clock start on ' + name)
+  } else if (message.endsWith(ZONE_START)) {
+    const nextPrefix = message.slice(0, -ZONE_START.length)
+    if (!nextPrefix) throw Error('Unkeyed zone start on ' + name)
+    if (scan.prefix !== undefined) throw Error('Multiple zone starts on ' + name)
+    scan.prefix = nextPrefix
+  } else {
+    const nextPrefix = message.slice(0, -CLOCK_START.length)
+    if (!nextPrefix) throw Error('Unkeyed clock start on ' + name)
+    if (scan.clockPrefix !== undefined) throw Error('Multiple clock starts on ' + name)
+    scan.clockPrefix = nextPrefix
+  }
+}
+
+function buildSimulationReceiver(
+  target: any,
+  name: string,
+  blocks: unknown,
+  stage: StageZoneContext,
+  scan: TargetDispatchScan,
+): SimulationReceiver | null {
+  const hasZoneFlag = isPlainRecord(blocks) && scan.flagIds.some(id => flagReferencesZoneDispatch(blocks, id))
+  const isCandidate =
+    scan.entryIds.length > 0 ||
+    scan.prefix !== undefined ||
+    scan.clockPrefix !== undefined ||
+    hasZoneFlag ||
+    /Simulation$/i.test(name)
+  if (!isCandidate) return null
+  if (target.isStage) throw Error('Unexpected stage simulation receiver')
+  if (scan.badBroadcastHat) throw Error('Malformed broadcast receiver on ' + name)
+  if (!stage.isMulti) {
+    if (hasZoneFlag) throw Error('Unexpected standalone zone guard on ' + name)
+    return {name, entries: scan.entryIds.length, prefix: scan.prefix, clockPrefix: scan.clockPrefix}
+  }
+  if (!isPlainRecord(blocks)) throw Error('Missing simulation blocks on ' + name)
+  if (hasLocalZoneIndexShadow(target, stage.zoneIndexVarId!)) {
+    throw Error('Local s3k_zone_index shadows stage guard on ' + name)
+  }
+  if (scan.entryIds.length !== 1 || !scan.prefix || !scan.clockPrefix || scan.clockPrefix !== scan.prefix) {
+    throw Error('Expected one zone entry and matching keyed starts on ' + name)
+  }
+  if (scan.flagIds.length !== 1) throw Error('Expected one green-flag clock guard on ' + name)
+  const dispatch = {...stage, locals: target.variables ?? {}}
+  const clockGuard = readClockGuard(blocks, scan.flagIds[0], dispatch)
+  if (!clockGuard) throw Error('Invalid or missing clock zone guard on ' + name)
+  const entryGuard = readEntryGuard(blocks, scan.entryIds[0], dispatch)
+  if (!entryGuard) throw Error('Invalid or missing zone entry guard on ' + name)
+  if (clockGuard.position !== entryGuard.position || clockGuard.prefix !== scan.prefix || entryGuard.prefix !== scan.prefix) {
+    throw Error('Contradictory simulation guard on ' + name)
+  }
+  return {name, entries: scan.entryIds.length, prefix: scan.prefix, clockPrefix: scan.clockPrefix, position: clockGuard.position}
+}
+
+// bind each simulation to its embedded s3k_zone_index guard position; build.mjs appends copy rounds in held order
+function simulationSlots(receivers: SimulationReceiver[], isMulti: boolean) {
+  if (!receivers.length || (!isMulti && receivers.length !== 1)) {
+    throw Error('Invalid simulation count: ' + receivers.length)
+  }
+  if (!isMulti) {
+    const {name, entries, prefix, clockPrefix, position} = receivers[0]
+    if (entries || prefix !== undefined || clockPrefix !== undefined || position !== undefined) {
+      throw Error('Unexpected standalone zone receiver on ' + name)
+    }
+    return [simulationZone(name)]
+  }
+  const ordered = new Array<SimulationReceiver | undefined>(receivers.length)
+  for (const receiver of receivers) {
+    const {name, entries, prefix, clockPrefix, position} = receiver
+    if (entries !== 1 || !prefix || clockPrefix !== prefix ||
+        !Number.isSafeInteger(position) || position! < 1 || position! > receivers.length) {
+      throw Error('Expected one guarded zone position and matching keyed starts on ' + name)
+    }
+    if (ordered[position! - 1]) throw Error('Duplicate simulation position ' + position + ' on ' + name)
+    ordered[position! - 1] = receiver
+  }
+  const originals: string[] = []
+  return ordered.map((receiver, index) => {
+    if (!receiver) throw Error('Missing simulation at position ' + (index + 1))
+    const {name, prefix} = receiver
+    const id = simulationZone(name, prefix)
+    const size = originals.length
+    if (id) {
+      if (index !== size || originals.includes(prefix!)) throw Error('Misplaced simulation: ' + name)
+      originals.push(prefix!)
+    } else if (!size || prefix !== originals[index % size] + (Math.floor(index / size) + 1)) {
+      throw Error('Misplaced simulation copy: ' + name)
+    }
+    return id
+  })
 }
 
 // snapshot post-load scalars, writable lists, sprite transforms & zone count so each rate resets independently
 async function captureInitialSnapshot(vm: any, loadStart: number, snapshotStart: number): Promise<SnapshotCaptureResult> {
   const originalTargets = (vm.runtime.targets as Array<any>).filter(target => Boolean(target.isOriginal))
+  const stage = readStageZoneContext(vm)
   const writtenLists = new Set<string>()
-  let zoneReceivers = 0
-  let simTargets = 0
+  const receivers: SimulationReceiver[] = []
   let blocksScanned = 0
   let scalarCount = 0
   let writableLists = 0
@@ -452,21 +854,23 @@ async function captureInitialSnapshot(vm: any, loadStart: number, snapshotStart:
 
   for (let ti = 0; ti < originalTargets.length; ti++) {
     const target = originalTargets[ti]
-    if (typeof target.getName === 'function' && /Simulation$/.test(target.getName())) simTargets++
-    let hasZoneEnter = false
+    const name = String(target.getName?.() ?? '')
+    const scan: TargetDispatchScan = {entryIds: [], flagIds: [], badBroadcastHat: false}
     const blocks = target.blocks?._blocks
-    if (blocks) {
+    if (isPlainRecord(blocks)) {
       for (const blockId in blocks) {
         if (!Object.prototype.hasOwnProperty.call(blocks, blockId)) continue
         const block = blocks[blockId]
         blocksScanned++
-        if (block) {
+        if (isPlainRecord(block)) {
           if (LIST_WRITES.has(block.opcode)) {
             const listField = block.fields?.LIST
             if (listField?.id) writtenLists.add(String(listField.id))
             if (listField?.value) writtenLists.add(String(listField.value))
-          } else if (block.opcode === 'event_whenbroadcastreceived' && block.fields?.BROADCAST_OPTION?.value === 's3k_zone_enter') {
-            hasZoneEnter = true
+          } else if (block.opcode === 'event_whenflagclicked') {
+            scan.flagIds.push(blockId)
+          } else if (block.opcode === 'event_whenbroadcastreceived') {
+            recordZoneBroadcastHat(blocks, blockId, name, stage, scan)
           }
         }
         if ((blocksScanned & SNAPSHOT_BLOCK_CHECK_MASK) === 0) {
@@ -474,9 +878,11 @@ async function captureInitialSnapshot(vm: any, loadStart: number, snapshotStart:
         }
       }
     }
-    if (hasZoneEnter) zoneReceivers++
+    const receiver = buildSimulationReceiver(target, name, blocks, stage, scan)
+    if (receiver) receivers.push(receiver)
     await maybeReportAndYield('scan-blocks', ti + 1)
   }
+  const zones = simulationSlots(receivers, stage.isMulti)
 
   const targets: TargetSnapshot[] = []
   for (let ti = 0; ti < originalTargets.length; ti++) {
@@ -519,9 +925,8 @@ async function captureInitialSnapshot(vm: any, loadStart: number, snapshotStart:
     await maybeReportAndYield('copy-state', ti + 1)
   }
   targets.sort((a, b) => a.layerOrder - b.layerOrder)
-  const zoneCount = zoneReceivers > 0 ? zoneReceivers : Math.max(1, simTargets)
   return {
-    snapshot: {zoneCount, targets},
+    snapshot: {zoneCount: zones.length, zones, targets},
     blocksScanned,
     scalars: scalarCount,
     writableLists,
@@ -1255,6 +1660,7 @@ async function loadArchive(request: LoadRequest) {
     sampleRate: runtime.audioEngine.audioContext.sampleRate,
     encodedResidentBytes,
     stage: [runtime.stageWidth, runtime.stageHeight],
+    firstSkZone: initialSnapshot.zones.findIndex(id => skStages.some(map => map.id === id)) + 1,
     settings,
     glRenderer,
     compile,
@@ -1278,8 +1684,11 @@ async function enterScene(request: SceneRequest): Promise<{startState: StartStat
     step.call(runtime)
   }
   try {
+    const zoneId = initialSnapshot.zones[request.zoneIndex - 1]
+    if (!zoneId) throw Error('Unknown or synthetic simulation at held position ' + request.zoneIndex)
     return await navigateVmScene(vm, request, {
       zoneCount: initialSnapshot.zoneCount,
+      zoneId,
       resetToInitialState: () => resetToInitialState(vm),
       clearPressedKeys: () => clearPressedKeys(vm),
     })
@@ -1372,17 +1781,16 @@ async function measureRate(request: RateRequest) {
   const effectiveHz = startScheduling(request)
   const budgetMs = 1000 / request.targetHz
   const effectiveBudgetMs = effectiveHz > 0 ? 1000 / effectiveHz : budgetMs
-  const frameIntervals: number[] = []
   const stepDurations: number[] = []
   let recording = false
-  let lastStart = 0
-  let simStart = 0
+  let simTicks = 0
+  let tickResets = 0
   let prevSim = 0
   let maxCatchupTicks = 0
   let zeroTickFrames = 0
   let catchupFrames = 0
   let stepSumMs = 0
-  let recordBegan = 0
+  let observation: Awaited<ReturnType<ReturnType<typeof observeSimulation>>>
 
   const origStep = runtime._step.bind(runtime)
   runtime._step = () => {
@@ -1390,18 +1798,17 @@ async function measureRate(request: RateRequest) {
     origStep()
     const elapsed = now() - started
     if (!recording) return
-    if (lastStart > 0) frameIntervals.push(started - lastStart)
-    lastStart = started
     stepDurations.push(elapsed)
     stepSumMs += elapsed
     if (tickField !== 'none') {
       const curSim = fields.num(tickField)
       if (prevSim >= 0 && curSim >= prevSim) {
         const delta = curSim - prevSim
+        simTicks += delta
         if (delta === 0) zeroTickFrames++
         else if (delta > 1) catchupFrames++
         if (delta > maxCatchupTicks) maxCatchupTicks = delta
-      }
+      } else tickResets++
       prevSim = curSim
     }
   }
@@ -1410,13 +1817,13 @@ async function measureRate(request: RateRequest) {
   let heapEnd = heapStart
   if (request.holdKey) vm.postIOData('keyboard', {key: request.holdKey, isDown: true})
   try {
-    simStart = tickField === 'none' ? 0 : fields.num(tickField)
-    prevSim = simStart
+    prevSim = tickField === 'none' ? 0 : fields.num(tickField)
     heapStart = readBrowserHeap()
-    recordBegan = now()
+    const finish = observeSimulation(runtime, request.scene, request.holdKey)
     recording = true
     await new Promise(resolve => setTimeout(resolve, request.sampleMs))
     recording = false
+    observation = await finish()
     heapEnd = readBrowserHeap()
   } finally {
     runtime.frameLoop.stop()
@@ -1425,14 +1832,12 @@ async function measureRate(request: RateRequest) {
   }
 
   checkRenderer()
-  if (String(fields.read('mode')) !== request.scene || fields.num('paused') > 0) {
-    throw new Error('Sample left the requested scene or paused')
-  }
-  const durationMs = Math.round(now() - recordBegan)
-  const simEnd = tickField === 'none' ? 0 : fields.num(tickField)
-  const simTicks = tickField === 'none' ? 0 : Math.max(0, simEnd - simStart)
+  const progress = simulationProgress(observation, request.sampleMs)
+  const {draws, handoffs, hidden} = observation
+  const frameIntervals = draws.slice(1).map((at, index) => at - draws[index])
+  const durationMs = Math.round(progress.durationMs)
   const frames = stepDurations.length
-  const achievedFps = durationMs > 0 ? round2((frames * 1000) / durationMs) : 0
+  const achievedFps = durationMs > 0 ? round2((progress.renders * 1000) / durationMs) : 0
   const simTicksPerSec = durationMs > 0 ? round2((simTicks * 1000) / durationMs) : 0
   const overBudgetSteps = stepDurations.filter(ms => ms > budgetMs).length
   const overEffectiveBudgetSteps = stepDurations.filter(ms => ms > effectiveBudgetMs).length
@@ -1440,12 +1845,14 @@ async function measureRate(request: RateRequest) {
   const severeDroppedIntervals = frameIntervals.filter(ms => ms > budgetMs * 2).length
   const effectiveRateMatched = withinRateTolerance(effectiveHz, request.targetHz)
   const achievedRateMatched = withinRateTolerance(achievedFps, request.targetHz)
-  const rateMatched = frames > 0 && effectiveRateMatched && achievedRateMatched
+  const sustained = progress.passed && !tickResets && withinRateTolerance(simTicksPerSec, 60) && tickField === 'hfr_tick' &&
+    withinRateTolerance(frames * 1000 / durationMs, request.targetHz)
+  const rateMatched = sustained && effectiveRateMatched && achievedRateMatched
   const canvas: HTMLCanvasElement | null = activeScaffold._canvas ?? document.querySelector('#app canvas')
   const rect = (canvas ?? document.getElementById('app'))?.getBoundingClientRect()
 
   const stepStats = timingStats(stepDurations)
-  const headroomPassed = frames > 0 && stepStats.p95Ms <= budgetMs
+  const headroomPassed = rateMatched && stepStats.p95Ms <= budgetMs
 
   return {
     targetHz: request.targetHz,
@@ -1471,6 +1878,11 @@ async function measureRate(request: RateRequest) {
     overBudgetSteps,
     overBudgetShare: frames > 0 ? round3(overBudgetSteps / frames) : 0,
     droppedIntervals,
+    handoffs,
+    progress,
+    hidden: hidden || !canvas?.isConnected || runtime.renderer.gl.canvas !== canvas,
+    glRenderer: readGlRenderer(runtime.renderer?.gl),
+    tickResets,
     simTicks,
     simTicksPerSec,
     maxCatchupTicks,
@@ -1500,7 +1912,6 @@ async function measureRate(request: RateRequest) {
 ;(window as any).capacityHarness = Object.freeze({
   ready: true,
   probeDisplay,
-  probeGlRenderer,
   loadArchive,
   enterScene,
   warmRate,

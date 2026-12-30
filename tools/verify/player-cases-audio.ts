@@ -4,6 +4,7 @@
 import {existsSync} from 'node:fs'
 import {readFile} from 'node:fs/promises'
 import {basename, resolve} from 'node:path'
+import {stages} from '../../web/maps.ts'
 import {
   ACT_LOOPS,
   MARKS,
@@ -124,7 +125,7 @@ async function readAudioSnapshot(page: any): Promise<AudioSnapshot> {
 export const audioLazyDecodeCase: CaseDefinition = {
   id: 'audio-lazy-decode',
   group: 'audio',
-  summary: 'Verify all 12 original act loops stay packed (1-sample stand-in) at load, decode lazily via decodeAudioData on act entry, reuse resident track.buffer on in-zone Restart without re-decoding, and evict distant-zone track.buffer as proven by fresh re-decode & new AudioBuffer identity on revisit.',
+  summary: 'Verify all distinct original act loops stay packed (1-sample stand-in) at load, decode lazily via decodeAudioData on act entry, reuse resident track.buffer on in-zone Restart without re-decoding, and evict distant-zone track.buffer as proven by fresh re-decode & new AudioBuffer identity on revisit.',
   requirements: {
     inputs: ['export'],
     instrumentation: ['Scratch.vm', 'S3K Music soundPlayers', 'AudioBufferSourceNode.start', 'AudioContext.decodeAudioData'],
@@ -160,15 +161,15 @@ export const audioLazyDecodeCase: CaseDefinition = {
       await waitMark(page, MARKS.loaded, ctx.options.timeoutMs)
       await verifyBaseInstrumentation(page, checks)
 
-      // before starting any act, all 12 act loops must still hold their 1-sample stand-in buffer
+      // before starting any act, all distinct act loops must still hold their 1-sample stand-in buffer
       const atLoad = await readAudioSnapshot(page)
       requireInstrumentation(checks, 'music-sound-bank-present', Boolean(atLoad.states), {
         trackedLoops: atLoad.states ? Object.keys(atLoad.states).length : 0,
       })
       addCheck(
         checks,
-        'all-12-act-loops-packed-at-load',
-        atLoad.standInLoops.length === 12 && atLoad.playerAttachedLoops.length === 0 && atLoad.standInStarts === 0,
+        'all-act-loops-packed-at-load',
+        atLoad.standInLoops.length === ACT_LOOPS.length && atLoad.playerAttachedLoops.length === 0 && atLoad.standInStarts === 0,
         {
           standInCount: atLoad.standInLoops.length,
           playerAttachedLoops: atLoad.playerAttachedLoops,
@@ -183,12 +184,14 @@ export const audioLazyDecodeCase: CaseDefinition = {
         decodeCalls: atLoad.decodeCalls,
       })
 
-      // walk representative acts across distant zones (including short intro act 4 and long intro act 11)
-      const visited = [1, 4, 8, 11]
+      // mushroom hill keeps both loops after first entry, so verify the second against the first entry's decodes
+      const [hillOne, hillTwo] = stages.filter(stage => stage.id === 'mushroom-hill').map(stage => stage.stage)
+      const visited = [1, 4, 8, 11, hillOne, hillTwo]
+      let mushroomDecodeStart = -1
       let peakPlayerAttachedPcmMb = atLoad.playerAttachedPcmMb
       let act1FirstStart: any = null
       let act1FirstDecode: any = null
-      let decodesAfterAct11 = atLoad.decodeCalls
+      let decodesAfterWalk = atLoad.decodeCalls
 
       for (const act of visited) {
         const decodesBeforeAct = await page.evaluate(() => {
@@ -196,17 +199,24 @@ export const audioLazyDecodeCase: CaseDefinition = {
           v.audioStarts.length = 0
           return v.decodeCalls.length as number
         })
+        if (act === hillOne) mushroomDecodeStart = decodesBeforeAct
         await startActFromTitle(page, act, 1, ctx.options.timeoutMs)
         await waitTicksAdvance(page, 60, 20_000)
-        await wait(1200)
+        const loopName = stages[act - 1].audio
+        if (act === hillOne || act === hillTwo) {
+          await page.waitForFunction((name: string) => (window as any).__msis3Verify.audioStarts.some(
+            (start: any) => start.sprite === 'S3K Music' && start.name === name && start.length > 1,
+          ), loopName, {timeout: 15_000})
+        } else {
+          await wait(1200)
+        }
         const snap = await readAudioSnapshot(page)
         peakPlayerAttachedPcmMb = Math.max(peakPlayerAttachedPcmMb, snap.playerAttachedPcmMb)
 
-        const loopName = ACT_LOOPS[act - 1]
         const loopStart = snap.starts.find((s: any) => s.sprite === 'S3K Music' && s.name === loopName && s.length > 44_100 * 5) ?? null
         const introStart = snap.starts.find((s: any) => s.sprite === 'S3K Music' && s.name === loopName + '-intro' && s.length > 1) ?? null
-        const expectedStartOk = act === 4
-          ? Boolean(introStart && loopStart)
+        const expectedStartOk = act === 4 || act === hillOne || act === hillTwo
+          ? Boolean(introStart && loopStart && snap.starts.indexOf(introStart) < snap.starts.indexOf(loopStart))
           : act === 11
             ? Boolean(introStart || loopStart)
             : Boolean(loopStart)
@@ -217,15 +227,15 @@ export const audioLazyDecodeCase: CaseDefinition = {
           : -1
         const loopDecode = loopDecodeIdx >= 0 ? snap.decodeLog[loopDecodeIdx] : null
         const newActDecodes = snap.decodeLog.slice(decodesBeforeAct).filter(d => !d.failed && d.length > 44_100 * 5)
-        const lazyDecodeProven = loopStart
-          ? loopDecodeIdx >= decodesBeforeAct
-          : newActDecodes.length > 0
+        const lazyDecodeProven = act === hillTwo
+          ? mushroomDecodeStart >= 0 && loopDecodeIdx >= mushroomDecodeStart && loopDecodeIdx < decodesBeforeAct
+          : loopStart ? loopDecodeIdx >= decodesBeforeAct : newActDecodes.length > 0
 
         if (act === 1) {
           act1FirstStart = loopStart
           act1FirstDecode = loopDecode
         }
-        if (act === 11) decodesAfterAct11 = snap.decodeCalls
+        decodesAfterWalk = snap.decodeCalls
 
         const playerBoundOk = snap.playerAttachedLoops.length <= 1 && snap.standInStarts === 0 && snap.playerAttachedPcmMb < 200
         const point = {
@@ -234,7 +244,9 @@ export const audioLazyDecodeCase: CaseDefinition = {
           starts: snap.starts,
           loopBufferId: loopStart?.bufferId ?? null,
           loopDecodeIdx,
+          loopFingerprint: loopDecode?.fingerprint,
           decodesBeforeAct,
+          ...(act === hillTwo ? {mushroomDecodeStart} : {}),
           newActDecodeCount: newActDecodes.length,
           lazyDecodeProven,
           playerAttachedLoops: snap.playerAttachedLoops,
@@ -289,7 +301,7 @@ export const audioLazyDecodeCase: CaseDefinition = {
         (s: any) => s.sprite === 'S3K Music' && s.name === 'angel-island-act1' && s.length > 44_100 * 5,
       ) ?? null
       const revisitDecode = revisitStart?.bufferId
-        ? revisitSnap.decodeLog.slice(decodesAfterAct11).find(d => !d.failed && d.id === revisitStart.bufferId) ?? null
+        ? revisitSnap.decodeLog.slice(decodesAfterWalk).find(d => !d.failed && d.id === revisitStart.bufferId) ?? null
         : null
       const evictionProven = Boolean(
         act1FirstStart?.bufferId &&
@@ -307,7 +319,7 @@ export const audioLazyDecodeCase: CaseDefinition = {
         revisitBufferId: revisitStart?.bufferId ?? null,
         firstFingerprint: act1FirstDecode?.fingerprint ?? null,
         revisitFingerprint: revisitDecode?.fingerprint ?? null,
-        decodesAfterAct11,
+        decodesAfterWalk,
         totalDecodes: revisitSnap.decodeCalls,
         standInStarts: revisitSnap.standInStarts,
       }

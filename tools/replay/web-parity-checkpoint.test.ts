@@ -840,7 +840,7 @@ test('createLatePacer blocks web/pace.ts timer preloading, forces real unready->
       ...coldTrace.end,
       late: {
         ...coldTrace.end.late!,
-        waits: coldTrace.end.late!.waits.map(w => w.kind === 'entry' ? {...w, unreadyZonesAfter: [3, 4, 5, 6]} : w),
+        waits: coldTrace.end.late!.waits.map(w => w.kind === 'entry' ? {...w, unreadyZonesAfter: [3, 4, 5, 6, 7]} : w),
       },
     },
   }

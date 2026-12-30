@@ -1,6 +1,7 @@
 // tools/verify/player-cases-flow.ts
 // verify title interactivity during load, cancel/back, enter code & archive download fault retries
 
+import {stages, zones} from '../../web/maps.ts'
 import {
   MARKS,
   STORAGE_KEY,
@@ -30,7 +31,7 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const CODE_VERSION = 2
 
 // exact 40-bit handoff code encoder matching engine/session/progress.py s3k_code_encode
-function encodeZoneCode(issuer: number, lives: number, emeralds: number, score: number): {digits: number[]; text: string} {
+export function encodeZoneCode(issuer: number, lives: number, emeralds: number, score: number): {digits: number[]; text: string} {
   const scoreUnits = Math.floor(score / 10_000)
   const packed = (((BigInt(CODE_VERSION * 32 + issuer) * 128n + BigInt(lives)) * 128n + BigInt(emeralds)) * 1024n) +
     BigInt(scoreUnits)
@@ -43,7 +44,7 @@ function encodeZoneCode(issuer: number, lives: number, emeralds: number, score: 
   return {digits, text: digits.map(d => CODE_ALPHABET[d - 1]).join('')}
 }
 
-async function readCodeEntry(page: any): Promise<number[] | null> {
+export async function readCodeEntry(page: any): Promise<number[] | null> {
   return page.evaluate(() => {
     const vm = (window as any).__msis3Verify?.vm
     const stage = vm?.runtime?.getTargetForStage()
@@ -52,7 +53,12 @@ async function readCodeEntry(page: any): Promise<number[] | null> {
   })
 }
 
-async function enterCodeDigits(page: any, digits: number[]): Promise<void> {
+export async function enterCodeDigits(page: any, digits: number[]): Promise<void> {
+  // repeated keys need a released simulation tick to produce another edge
+  const release = (latch: string) => page.waitForFunction(
+    (name: string) => Number((window as any).__msis3Verify.readVar(name)) === 0,
+    latch, {timeout: 3000},
+  )
   for (let slot = 1; slot <= digits.length; slot++) {
     const target = digits[slot - 1]
     for (let guard = 0; guard < 40; guard++) {
@@ -64,6 +70,7 @@ async function enterCodeDigits(page: any, digits: number[]): Promise<void> {
       const downSteps = (value - target + 32) % 32
       const key = upSteps <= downSteps ? 'ArrowUp' : 'ArrowDown'
       await page.keyboard.press(key, {delay: 45})
+      await release(key === 'ArrowUp' ? 'menu_up_prev' : 'menu_down_prev')
       await page.waitForFunction(
         ([idx, prev]: [number, number]) => {
           const stage = (window as any).__msis3Verify?.vm?.runtime?.getTargetForStage()
@@ -80,6 +87,7 @@ async function enterCodeDigits(page: any, digits: number[]): Promise<void> {
         const curSlot = await page.evaluate(() => (window as any).__msis3Verify?.read()?.codeSlot ?? 0)
         if (curSlot === nextSlot) break
         await page.keyboard.press('ArrowRight', {delay: 45})
+        await release('menu_right_prev')
         await page.waitForFunction(
           (want: number) => (window as any).__msis3Verify?.read()?.codeSlot === want,
           nextSlot,
@@ -186,6 +194,14 @@ async function runCancelDuringLoad(ctx: VerifyContext, checks: CheckRecord[], er
   }
 }
 
+// the vm changes modes before the web menu finishes handing the keyboard back
+export async function waitCodeScreen(page: any, timeout: number) {
+  await page.waitForFunction(() => {
+    const state = (window as any).__msis3Verify?.read()
+    return state?.mode === 'code' && state.menuHidden && state.zoneCarry === 0
+  }, null, {timeout})
+}
+
 async function runCodeScreen(ctx: VerifyContext, checks: CheckRecord[], errors: string[]) {
   const session = await openPageSession(ctx, {
     url: ctx.exportServer!.url,
@@ -196,11 +212,8 @@ async function runCodeScreen(ctx: VerifyContext, checks: CheckRecord[], errors: 
     const {page} = session
     await waitTitle(page)
     await clickMenuItem(page, 'title', 2)
-    await page.waitForFunction(
-      () => (window as any).__msis3Verify?.read()?.mode === 'code' && document.getElementById('menu')?.hidden,
-      null,
-      {timeout: ctx.options.timeoutMs},
-    )
+    await clickMenuItem(page, 'characters', 1)
+    await waitCodeScreen(page, ctx.options.timeoutMs)
     const codeOpened = await readState(page)
     const entryList = await readCodeEntry(page)
     requireInstrumentation(checks, 'code-entry-list', Array.isArray(entryList) && entryList.length === 8, {entryList})
@@ -228,7 +241,8 @@ async function runCodeScreen(ctx: VerifyContext, checks: CheckRecord[], errors: 
     // quit to title, re-enter code screen, verify Escape returns to title
     await quitPlayToTitle(page)
     await clickMenuItem(page, 'title', 2)
-    await page.waitForFunction(() => (window as any).__msis3Verify?.read()?.mode === 'code', null, {timeout: 20_000})
+    await clickMenuItem(page, 'characters', 1)
+    await waitCodeScreen(page, 20_000)
     await page.keyboard.press('Escape', {delay: 70})
     await waitTitle(page, 15_000)
     const backOnTitle = await readState(page)
@@ -238,6 +252,93 @@ async function runCodeScreen(ctx: VerifyContext, checks: CheckRecord[], errors: 
     return {codeOpened, afterBad, code: code.text, fromCode, backOnTitle}
   } catch (error) {
     await saveFailureShot(ctx, session.page, 'title-code-screen')
+    throw error
+  } finally {
+    await session.close()
+  }
+}
+
+// the opening each mode gets from a code: knuckles drops at his own start, tails carries sonic, or tails flies in alone
+// knuckles runs first so the cross-zone entry from zone 1 proves a non-default s3k_character survives zone reset
+const MUSHROOM_OPENINGS = [
+  {
+    character: 3, char: 2, intro: 0, carry: 0, sidekick: 0, glide: 0, startX: 128, startY: -1664,
+    progress: {lives: 4, emeralds: 5, emeraldCount: 2, score: 70_000},
+  },
+  {
+    character: 0, char: 0, intro: 1, carry: 1, sidekick: 3, glide: 0, startX: 216, startY: -1280,
+    progress: {lives: 6, emeralds: 1, emeraldCount: 1, score: 30_000},
+  },
+  {
+    character: 1, char: 0, intro: 2, carry: 1, sidekick: 3, glide: 0, startX: 216, startY: -1280,
+    progress: {lives: 5, emeralds: 21, emeraldCount: 3, score: 120_000},
+  },
+  {
+    character: 2, char: 1, intro: 0, carry: 0, sidekick: 0, glide: 1, startX: 216, startY: -1280,
+    progress: {lives: 7, emeralds: 43, emeraldCount: 4, score: 90_000},
+  },
+] as const
+
+async function runMushroomCodes(ctx: VerifyContext, checks: CheckRecord[], errors: string[]) {
+  const session = await openPageSession(ctx, {
+    url: ctx.exportServer!.url,
+    gl: ctx.options.gl,
+    timeoutMs: ctx.options.timeoutMs,
+  })
+  try {
+    const {page} = session
+    const entries: Record<string, unknown>[] = []
+    const issuer = zones.find(zone => zone.id === 'launch-base')!.issuer
+    const hill = stages.find(stage => stage.id === 'mushroom-hill')!
+    // quitting keeps the old run in memory, so each entry must replace every progress field
+    for (const opening of MUSHROOM_OPENINGS) {
+      const want = opening.progress
+      const code = encodeZoneCode(issuer, want.lives, want.emeralds, want.score)
+      await waitTitle(page)
+      await clickMenuItem(page, 'title', 2)
+      await clickMenuItem(page, 'characters', opening.character)
+      await waitCodeScreen(page, ctx.options.timeoutMs)
+      await enterCodeDigits(page, code.digits)
+      await page.keyboard.press('z', {delay: 70})
+      const entered = await waitPlay(page, {zone: hill.zone, act: 1, timeoutMs: ctx.options.timeoutMs})
+      // a few ticks in, the opening is armed & still far from landing
+      await waitTicksAdvance(page, 3, 20_000)
+      const story = await page.evaluate(() => {
+        const v = (window as any).__msis3Verify
+        return {
+          stageTicks: Number(v.readVar('stage_ticks')),
+          openingArm: Number(v.readVar('mhz_opening_arm')),
+          char: Number(v.readVar('s3k_char')),
+          intro: Number(v.readVar('mhz_intro_mode')),
+          carry: Number(v.readVar('mhz_intro_carry')),
+          glide: Number(v.readVar('mhz_tails_alone_glide')),
+          sidekick: Number(v.readVar('s3k_sidekick')),
+          startX: Number(v.readVar('checkpoint_x')),
+          startY: Number(v.readVar('checkpoint_y')),
+          x: Number(v.readVar('player_x')),
+          y: Number(v.readVar('player_y')),
+          grounded: Number(v.readVar('grounded')),
+        }
+      })
+      const moved = opening.character === 3
+        ? story.x === opening.startX && story.y < opening.startY
+        : story.x > opening.startX
+      const openingOk = story.stageTicks > 0 && story.openingArm === 0 && story.grounded === 0 &&
+        story.char === opening.char && story.intro === opening.intro && story.carry === opening.carry &&
+        story.glide === opening.glide && story.sidekick === opening.sidekick &&
+        story.startX === opening.startX && story.startY === opening.startY && moved
+      const ok = entered.zone === hill.zone && entered.act === 1 &&
+        entered.character === opening.character && entered.lives === want.lives && entered.score === want.score &&
+        entered.emeralds === want.emeralds && entered.emeraldCount === want.emeraldCount && openingOk
+      const entry = {code: code.text, opening, entered, story}
+      entries.push(entry)
+      addCheck(checks, 'code-valid-handoff-mushroom-hill-' + opening.character, ok, entry)
+      await quitPlayToTitle(page)
+    }
+    errors.push(...session.errors)
+    return entries
+  } catch (error) {
+    await saveFailureShot(ctx, session.page, 'title-mushroom-codes')
     throw error
   } finally {
     await session.close()
@@ -411,7 +512,7 @@ async function runDownloadFaultRetry(ctx: VerifyContext, checks: CheckRecord[], 
 export const titleCancelCodeCase: CaseDefinition = {
   id: 'title-cancel-code',
   group: 'flow',
-  summary: 'Title interactivity during load, Back/cancel during load, Enter Code (invalid + valid cross-zone + Escape), and archive download fault retries preserving and playing a synthetic imported voice cue.',
+  summary: 'Title interactivity during load, Back/cancel during load, Enter Code (invalid + valid cross-zone + Escape, & the Launch Base code into Mushroom Hill for all four characters), and archive download fault retries preserving and playing a synthetic imported voice cue.',
   requirements: {
     inputs: ['export'],
     instrumentation: [
@@ -436,6 +537,7 @@ export const titleCancelCodeCase: CaseDefinition = {
       evidence.titleAndMenus = await runTitleOptionsCredits(ctx, checks, errors)
       evidence.cancelDuringLoad = await runCancelDuringLoad(ctx, checks, errors)
       evidence.codeScreen = await runCodeScreen(ctx, checks, errors)
+      evidence.mushroomCodes = await runMushroomCodes(ctx, checks, errors)
       evidence.downloadFaultRetry = await runDownloadFaultRetry(ctx, checks, errors)
     } catch (error) {
       errors.push('case failed: ' + shortError(error))

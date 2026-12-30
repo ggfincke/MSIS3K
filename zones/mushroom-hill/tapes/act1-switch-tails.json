@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "description": "Tails: run from the landing into the switch scene. Knuckles shuts the door, control returns and checkpoint 1 is saved. A fall respawns there, and passing the trigger again starts nothing.",
+  "ticks": 1700,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 2}},
+    {"key": "z", "from": 13, "to": 17},
+    {"key": "right", "from": 210, "to": 440},
+    {"tick": 1261, "set": {"player_y": -3300, "previous_y": -3300, "vy": 0}},
+    {"key": "right", "from": 1441, "to": 1640}
+  ],
+  "expect": {
+    "480": {"player_x": 905, "s3k_ctrl_locked": "1", "obj_checkpoint_number": "0"},
+    "1250": {"mhz_a1_phase": "0", "mhz_a1_crouch": "0", "mhz_a1_cam_lock": "0", "mhz_a1_door_flag": "1", "s3k_ctrl_locked": "0", "obj_checkpoint_number": "1", "checkpoint_x": 400, "checkpoint_y": -1388, "s3k_sidekick": "0"},
+    "1261": {"deaths": 1, "s3k_dead": "1"},
+    "1440": {"mode": "play", "s3k_act": 1, "s3k_respawns": 1, "lives": 2, "mhz_intro_mode": "0", "mhz_a1_phase": "0", "s3k_ctrl_locked": "0"},
+    "1700": {"mode": "play", "deaths": 1, "mhz_a1_phase": "0", "mhz_a1_cam_lock": "0", "s3k_ctrl_locked": "0"}
+  }
+}

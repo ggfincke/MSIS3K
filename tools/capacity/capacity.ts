@@ -1,11 +1,11 @@
 // tools/capacity/capacity.ts
 // measure capacity: isolated 14-zone builds, workspace/archive budgets, distinct media, lists, memory & hfr benchmarks
 
-import {preflight} from '../verify/entry.ts'
+import {candidateRoot, preflight} from '../verify/entry.ts'
 import {lstat, mkdir, readdir, realpath, writeFile} from 'node:fs/promises'
 import {basename, dirname, join, resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
-import {parseArgs} from 'node:util'
+import {isDeepStrictEqual, parseArgs} from 'node:util'
 import {execFileSync, spawn} from 'node:child_process'
 import {POINTER_SCHEMA, pointerName, receiptRoot, sourceRoot} from '../core/archives.mjs'
 import {archiveSettings} from '../core/archive-settings.mjs'
@@ -14,15 +14,22 @@ import {
   CAPACITY_READ_LIMITS,
   admitArchiveForCapacity,
   compareReports,
+  compileEvidenceNotes,
   measureArchive,
   measureWorkspace,
 } from './capacity-budget.ts'
 import {formatCapacityMarkdown, formatComparisonMarkdown} from './capacity-format.ts'
+import {physicalTrialValid, syntheticTrial} from './capacity-comparison.ts'
 import {
   CAPACITY_LIVE_ZONES_DIR,
   CAPACITY_PHYSICAL_LIVE_ZONES_DIR,
+  CAPACITY_PHYSICAL_REPO_ROOT,
   CAPACITY_REPO_ROOT,
+  CATALOG_BASE,
+  CATALOG_RUNTIME,
+  CATALOG_RUNTIME_S3,
   RECEIPT_READ_LIMITS,
+  assertArchiveClones,
   assertReceiptsMatchArchive,
   assertSafeOutputFilePath,
   assertSafeOutputPath,
@@ -31,22 +38,35 @@ import {
   assertValidZoneId,
   assertZoneReceivers,
   assertZonesMatchTargets,
+  describeZones,
+  layoutHeldZones,
   loadValidatedReceipts,
+  parseAssetBaseline,
+  parseHeldZones,
+  parseStrictAssetJson,
+  readAssetIndexes,
   readBoundedFile,
   readBoundedJson,
+  readSelectedCandidateSources,
   resolveCapacityInputs,
   resolveContainedDir,
   resolveContainedFile,
+  selectStageScope,
   snapshotLivePointers,
+  validateAssetCandidate,
+  validateAssetLock,
+  validateCandidateManifest,
+  validateReleaseManifest,
   verifyLivePointersUnchanged,
   type ValidatedReceipts,
 } from './capacity-inputs.ts'
 import type {
+  AssetBaseline,
   CapacityReport,
   DisplayRequest,
   HfrReport,
-  HfrSceneConfig,
   IsolatedBuildResult,
+  ZoneComposition,
 } from './capacity-types.ts'
 
 const repoRoot = CAPACITY_REPO_ROOT
@@ -58,7 +78,7 @@ Usage:
   node tools/capacity/capacity.ts budget  [inputs] [budget options] [output options]
   node tools/capacity/capacity.ts hfr     [inputs] [hfr options] [output options]
   node tools/capacity/capacity.ts measure [inputs] [budget + hfr options] [output options]
-  node tools/capacity/capacity.ts build   --stage DIR [--zone-count 14] [--replicate 3] [--archive turbowarp-hfr]
+  node tools/capacity/capacity.ts build   --stage DIR [--zone-count 14] [--replicate N] [--archive turbowarp-hfr]
   node tools/capacity/capacity.ts compare --base A.json --target B.json [output options]
 
 Isolated inputs (live pointers are only hashed to check isolation):
@@ -86,7 +106,7 @@ HFR options:
   --swiftshader         Force SwiftShader software WebGL backend
   --no-gpu-probe        Skip optional nvidia-smi / drm sysfs GPU probe
   --scene MODE          play | title (default: play)
-  --zone-index N        1-based zone index to enter in play scene (default: 1)
+  --zone-index N        1-based held &K position (default: first selectable &K zone)
   --act N               Act 1 or 2 (default: 1)
   --character N         Character index 0..3 (default: 0)
   --hold-key KEY        Key held during play sampling, or "none" (default: ArrowRight)
@@ -97,7 +117,7 @@ HFR options:
 Build options (isolated staging tree; zero writes to live repo):
   --stage DIR           Fresh isolated staging directory (required; must be outside live zones/)
   --zone-count N        Exact multi-zone count (default: 14)
-  --replicate N         Zone replication factor (default: ceil(zone-count / base-zones))
+  --replicate N         Allow up to N rounds of synthetic zone copies (default: 1, real zones only)
   --archive ID          Multi-zone archive id to build (default: turbowarp-hfr)
   --max-old-space-mb N  Node heap limit for build.mjs (default: 20000)
   --copy-frame-cache    Copy live cache/frames into stage dir to speed up isolated rebuilds
@@ -139,10 +159,10 @@ function parseIntFlag(raw: string | undefined, fallback: number, name: string, m
   return value
 }
 
-function parseHfrScene(values: Record<string, any>): HfrSceneConfig {
+function parseHfrScene(values: Record<string, any>): import('./capacity-hfr.ts').HfrRunOptions['scene'] {
   const scene = String(values.scene ?? 'play')
   if (scene !== 'play' && scene !== 'title') throw new Error('--scene must be play or title')
-  const zoneIndex = parseIntFlag(values['zone-index'], 1, '--zone-index', 1)
+  const zoneIndex = values['zone-index'] === undefined ? undefined : parseIntFlag(values['zone-index'], 1, '--zone-index', 1)
   const act = parseIntFlag(values.act, 1, '--act', 1)
   if (act !== 1 && act !== 2) throw new Error('--act must be 1 or 2')
   const character = parseIntFlag(values.character, 0, '--character', 0)
@@ -182,6 +202,9 @@ function parseHfrOptions(values: Record<string, any>) {
 function assembleReport(params: {
   label: string
   zoneCount: number | null
+  composition: ZoneComposition | null
+  assets: AssetBaseline | null
+  compileEvidence: string[]
   isolatedInputs: CapacityReport['isolatedInputs']
   workspace: CapacityReport['workspace']
   archive: CapacityReport['archive']
@@ -193,11 +216,22 @@ function assembleReport(params: {
   ]
   const overBudgetMetrics = allBudgets.filter(b => b.status === 'over').map(b => b.scope)
   const warnBudgetMetrics = allBudgets.filter(b => b.status === 'warn').map(b => b.scope)
+  const {clones} = params.archive ?? {}
+  const missingEvidence = [
+    ...(params.composition ? params.composition.notes : ['zone identities (no zones.json receipt)']),
+    ...(params.assets ? [] : ['asset baseline (no verified stage descriptors)']),
+    ...(params.workspace ? [] : ['workspace budgets (no workspace)']),
+    ...(params.archive ? [] : ['archive budgets (not measured)']),
+    ...(params.archive && clones?.status !== 'checked' ? [`clone reserve (${clones?.note ?? 'no receipts'})`] : []),
+    ...params.compileEvidence,
+  ]
   return {
     schemaVersion: 1,
     generatedAt: new Date().toISOString(),
     label: params.label,
     zoneCount: params.zoneCount,
+    composition: params.composition,
+    assets: params.assets,
     isolatedInputs: params.isolatedInputs,
     workspace: params.workspace,
     archive: params.archive,
@@ -205,6 +239,7 @@ function assembleReport(params: {
     summary: {
       overBudgetMetrics,
       warnBudgetMetrics,
+      missingEvidence,
       displayMode: params.hfr?.display.mode ?? null,
     },
   }
@@ -288,6 +323,165 @@ async function readMultiZoneIds(): Promise<string[]> {
   return ids
 }
 
+// resolve active runtime zones and optional candidate dir so isolated builds match both format-3 & format-4 checkouts
+export async function resolveStageZoneSelection(
+  manifestZoneIds: string[],
+  options: {rootDir?: string; candidateEnv?: string | null} = {},
+): Promise<{zoneIds: string[]; candidateDir: string | null; assets: AssetBaseline}> {
+  const rootDir = resolve(options.rootDir ?? repoRoot)
+  const physicalRootDir = await realpath(rootDir)
+  const candidateDir = candidateRoot(physicalRootDir, options.candidateEnv)
+  const lockFile = await resolveContainedFile(rootDir, physicalRootDir, 'assets.lock.json', 'asset lock descriptor', {
+    noSymlinks: true,
+  })
+  const lockBytes = await readBoundedFile(lockFile.physical, RECEIPT_READ_LIMITS.smallJsonBytes, 'asset lock descriptor', true)
+  const lock = validateAssetLock(parseStrictAssetJson(lockBytes, 'asset lock descriptor'), 'asset lock descriptor')
+
+  let descriptorPath = lockFile.resolved
+  let descriptorLabel = 'asset lock descriptor'
+  let availableZones: Set<string>
+  let assets: AssetBaseline
+
+  const readManifest = async (
+    baseDir: string,
+    physicalBaseDir: string,
+    relPath: string,
+    expectedSha: string,
+    label: string,
+    required: boolean,
+  ) => {
+    const full = join(baseDir, relPath)
+    try {
+      await lstat(full)
+    } catch (error: any) {
+      if (error?.code === 'ENOENT' && !required) return null
+      throw new Error(`${label} is missing or unreadable (${error?.code ?? 'error'}): ${full}`)
+    }
+    const file = await resolveContainedFile(baseDir, physicalBaseDir, relPath, label, {noSymlinks: true})
+    const bytes = await readBoundedFile(file.physical, RECEIPT_READ_LIMITS.assetManifestBytes, label, true)
+    if (!bytes.byteLength || sha(bytes) !== expectedSha) throw new Error(`${label} digest mismatch`)
+    return parseStrictAssetJson(bytes, label, true)
+  }
+
+  if (candidateDir) {
+    if (!(await lstat(candidateDir)).isDirectory() || await realpath(candidateDir) !== candidateDir) {
+      throw new Error('Expected a candidate directory without symlinks: ' + candidateDir)
+    }
+    const stagedRoot = candidateDir === physicalRootDir
+    descriptorLabel = 'asset candidate descriptor'
+    const candFile = await resolveContainedFile(candidateDir, candidateDir, 'candidate.json', descriptorLabel, {
+      noSymlinks: true,
+    })
+    descriptorPath = candFile.resolved
+    const candBytes = await readBoundedFile(candFile.physical, RECEIPT_READ_LIMITS.smallJsonBytes, descriptorLabel, true)
+    const candidate = validateAssetCandidate(parseStrictAssetJson(candBytes, descriptorLabel), lock, descriptorLabel)
+    const manifestRel = stagedRoot ? join('cache', 'assets', candidate.manifest + '.json') : 'manifest.json'
+    const candManifest = await readManifest(
+      candidateDir,
+      candidateDir,
+      manifestRel,
+      candidate.manifest,
+      'asset candidate manifest',
+      true,
+    )
+    const indexes = (await readAssetIndexes(candidateDir, candidateDir, candidate.groups, {
+      format: candidate.format,
+      label: 'asset candidate path indexes',
+      requireDir: true,
+      requireKeys: stagedRoot ? CATALOG_BASE : Object.keys(candidate.groups),
+    }))!
+    let sourceDigests
+    if (candidate.format === 4) {
+      const selectedKeys = stagedRoot
+        ? Object.keys(indexes)
+        : CATALOG_RUNTIME.every(key => Object.hasOwn(candidate.groups, key))
+          ? CATALOG_RUNTIME
+          : Object.keys(candidate.groups).filter(key =>
+              key === 'shared' || key === 'characters' || key === 'audio' || key.startsWith('zones/'),
+            )
+      let hasMulti = true
+      if (stagedRoot) {
+        try {
+          await lstat(join(rootDir, 'zones', 'multi', 'manifest.json'))
+        } catch (error: any) {
+          if (error?.code !== 'ENOENT') throw error
+          hasMulti = false
+        }
+      }
+      const scope = selectStageScope(selectedKeys, hasMulti)
+      sourceDigests = (await readSelectedCandidateSources(rootDir, physicalRootDir, selectedKeys, {
+        scope,
+        label: 'asset candidate sources',
+        staged: stagedRoot && scope !== 'verification',
+        requireAllowlist: true,
+      }))!
+    }
+    validateCandidateManifest(candManifest!, candidate, 'asset candidate manifest', {indexes, sourceDigests})
+    availableZones = new Set(Object.keys(indexes).filter(name => name.startsWith('zones/')).map(name => name.slice('zones/'.length)))
+    assets = parseAssetBaseline(
+      {source: 'candidate', version: candidate.version, manifestSha256: candidate.manifest},
+      descriptorLabel,
+    )
+  } else {
+    assets = parseAssetBaseline(
+      {source: 'release', version: lock.version, manifestSha256: lock.manifest},
+      descriptorLabel,
+    )
+    const runtimeKeys = lock.format === 4 ? CATALOG_RUNTIME : CATALOG_RUNTIME_S3
+    const indexes = (await readAssetIndexes(rootDir, physicalRootDir, lock.groups, {
+      format: lock.format,
+      label: 'asset release path indexes',
+      requireDir: true,
+      requireKeys: runtimeKeys,
+    }))!
+    const relManifest = await readManifest(
+      rootDir,
+      physicalRootDir,
+      join('cache', 'assets', assets.manifestSha256 + '.json'),
+      assets.manifestSha256,
+      'asset release manifest',
+      false,
+    )
+    if (relManifest) validateReleaseManifest(relManifest, lock, 'asset release manifest', {indexes})
+    availableZones = new Set(Object.keys(indexes).filter(name => name.startsWith('zones/')).map(name => name.slice('zones/'.length)))
+  }
+
+  const zoneIds = manifestZoneIds.filter(id => availableZones.has(id))
+  if (zoneIds.length === 0) {
+    throw new Error(`No zones/multi/manifest.json zones are available in ${descriptorLabel} (${descriptorPath})`)
+  }
+  return {zoneIds, candidateDir, assets}
+}
+
+// plan the zones a stage will hold. only an explicit --replicate adds copies, so a checkout that lacks zones can't fill
+// the campaign count w/ them unnoticed
+export function planStageZones(zoneIds: string[], zoneCount: number, replicate: number | null): ZoneComposition {
+  const base = zoneIds.length
+  const most = base * (replicate ?? 1)
+  if (zoneCount < base || (replicate !== null && zoneCount > most)) {
+    throw new Error(`--zone-count ${zoneCount} must be between ${base} and ${most} (--replicate ${replicate ?? 1})`)
+  }
+  const plan = describeZones(layoutHeldZones(zoneIds, zoneCount), 'stage plan')
+  if (replicate === null && plan.copies.length > 0) {
+    const missing = plan.missingZones.length ? ` (missing ${plan.missingZones.join(', ')})` : ''
+    throw new Error(
+      `--zone-count ${zoneCount} needs ${zoneCount} real zones, but the active assets hold ${base}${missing}. ` +
+      `Use --zone-count ${base} for the real zones alone, or --replicate ${plan.replicate} for a synthetic scale run`,
+    )
+  }
+  return plan
+}
+
+// hold a finished build to its plan before its receipts are trusted
+export function assertBuiltZones(plan: ZoneComposition, pointerZones: unknown): ZoneComposition {
+  if (!Array.isArray(pointerZones)) throw new Error('Stage build pointer lists no zones')
+  const built = describeZones(parseHeldZones(pointerZones, 'stage build pointer'), 'stage build pointer')
+  if (!isDeepStrictEqual(built, plan)) {
+    throw new Error(`Stage built ${built.kind} zones (${built.realZones.length} real, ${built.copies.length} copies), not the planned ${plan.kind} (${plan.realZones.length} real, ${plan.copies.length} copies)`)
+  }
+  return built
+}
+
 async function assertEmptyOrAbsentStage(stageDirInput: string): Promise<void> {
   let info
   try {
@@ -302,11 +496,17 @@ async function assertEmptyOrAbsentStage(stageDirInput: string): Promise<void> {
 }
 
 // delegate single-threaded real-file staging to tools/assets/stage.py via pinned offline uv
-async function runStageMaterializer(stageDir: string, zoneIds: string[], copyFrameCache: boolean): Promise<void> {
+async function runStageMaterializer(
+  stageDir: string,
+  zoneIds: string[],
+  copyFrameCache: boolean,
+  candidateDir: string | null,
+): Promise<void> {
   const args = [
     'run',
     '--no-project',
     '--offline',
+    '--no-cache',
     '--python',
     '3.14',
     'python',
@@ -314,6 +514,7 @@ async function runStageMaterializer(stageDir: string, zoneIds: string[], copyFra
     join(repoRoot, 'tools', 'assets', 'stage.py'),
     '--stage',
     stageDir,
+    ...(candidateDir ? ['--candidate', candidateDir] : []),
     ...zoneIds.flatMap(id => ['--zone', id]),
     ...(copyFrameCache ? ['--copy-frame-cache'] : []),
   ]
@@ -351,17 +552,18 @@ async function prepareIsolatedStage(
   stageDirInput: string,
   zoneIds: string[],
   copyFrameCache: boolean,
+  candidateDir: string | null,
 ): Promise<string> {
   await assertEmptyOrAbsentStage(stageDirInput)
   await mkdir(stageDirInput, {recursive: true})
   const stageDir = await realpath(stageDirInput)
   assertSafeOutputPath(stageDir, '--stage')
   await assertEmptyOrAbsentStage(stageDir)
-  await runStageMaterializer(stageDir, zoneIds, copyFrameCache)
+  await runStageMaterializer(stageDir, zoneIds, copyFrameCache, candidateDir)
   return stageDir
 }
 
-// run an isolated multi-zone build (default: 14 zones via --replicate 3 --zone-count 14) with live pointer verification
+// run an isolated multi-zone build (default: 14 zones) with live pointer verification
 async function runIsolatedBuild(values: Record<string, any>): Promise<void> {
   if (!values.stage) throw new Error('build requires --stage DIR (an empty or new directory outside zones/)')
   const requestedStageDir = assertSafeOutputPath(String(values.stage), '--stage')
@@ -369,21 +571,29 @@ async function runIsolatedBuild(values: Record<string, any>): Promise<void> {
   const zoneCount = parseIntFlag(values['zone-count'], 14, '--zone-count', 1)
   const maxOldSpaceMb = parseIntFlag(values['max-old-space-mb'], 20000, '--max-old-space-mb', 1024)
 
-  // validate zone manifest, replica bounds & stage emptiness BEFORE populating the stage directory
-  const zoneIds = await readMultiZoneIds()
-  const baseZoneCount = zoneIds.length
-  const replicate = parseIntFlag(values.replicate, Math.ceil(zoneCount / baseZoneCount), '--replicate', 1)
-  if (zoneCount < baseZoneCount || zoneCount > baseZoneCount * replicate) {
-    throw new Error(
-      `--zone-count ${zoneCount} must be between ${baseZoneCount} and ${baseZoneCount * replicate} (--replicate ${replicate})`,
-    )
+  // validate zone manifest, active asset descriptor, replica bounds & stage emptiness BEFORE populating stage
+  const {zoneIds, candidateDir, assets} = await resolveStageZoneSelection(await readMultiZoneIds())
+  if (candidateDir === CAPACITY_PHYSICAL_REPO_ROOT) {
+    throw new Error('Run capacity build from the source checkout with the original candidate, outside the staged copy')
+  }
+  const requested = values.replicate === undefined ? null : parseIntFlag(values.replicate, 1, '--replicate', 1)
+  const plan = planStageZones(zoneIds, zoneCount, requested)
+  // a round the zone count leaves unused holds the same zones, but would tag a real campaign as a replica build
+  const {replicate} = plan
+  if (requested !== null && requested !== replicate) {
+    process.stderr.write(`--zone-count ${zoneCount} fills ${replicate} of ${requested} rounds, building with --replicate ${replicate}\n`)
   }
   await assertEmptyOrAbsentStage(requestedStageDir)
 
   // verify live runtime inputs before staging; the guarded stage child re-verifies its materialized copy
   preflight('multi')
   const beforePointers = await snapshotLivePointers()
-  const stageDir = await prepareIsolatedStage(requestedStageDir, zoneIds, Boolean(values['copy-frame-cache']))
+  const stageDir = await prepareIsolatedStage(
+    requestedStageDir,
+    zoneIds,
+    Boolean(values['copy-frame-cache']),
+    candidateDir,
+  )
 
   const started = Date.now()
   let peakRssBytes: number | null = null
@@ -416,6 +626,7 @@ async function runIsolatedBuild(values: Record<string, any>): Promise<void> {
   }
   delete childEnv.MSIS3_VERIFIED_ROOT
   delete childEnv.MSIS3_VERIFIED_ZONE
+  delete childEnv.MSIS3_ASSET_CANDIDATE
   const exitCode = await new Promise<number>((resolveExit, rejectExit) => {
     const child = spawn(process.execPath, buildArgs, {
       cwd: stageDir,
@@ -467,11 +678,13 @@ async function runIsolatedBuild(values: Record<string, any>): Promise<void> {
     sha256?: string
     receiptRoot?: string
     tier?: unknown
+    zones?: unknown
   }>(pointerFile.physical, RECEIPT_READ_LIMITS.smallJsonBytes, 'stage build pointer')
   if (pointer.schemaVersion !== POINTER_SCHEMA || !pointer.destination || !pointer.sha256 || !pointer.receiptRoot) {
     throw new Error('Malformed stage build pointer: ' + pointerFile.resolved)
   }
   if (pointer.tier !== undefined) assertValidTier(pointer.tier, 'stage build pointer tier')
+  const composition = assertBuiltZones(plan, pointer.zones)
   const builtArchive = await resolveContainedFile(
     join(multiDir, 'builds'),
     join(multiDir, 'builds'),
@@ -506,6 +719,8 @@ async function runIsolatedBuild(values: Record<string, any>): Promise<void> {
     stageDir,
     zoneCount,
     replicate,
+    composition,
+    assets,
     archiveId,
     archivePath: builtArchive.resolved,
     workspaceDir: builtWorkspace.resolved,
@@ -551,6 +766,7 @@ export async function computeCapacityReport(
         ? {containedIn: {root: inputs.isolatedRoot, physicalRoot: inputs.physicalIsolatedRoot}}
         : {}),
       zoneBinding: inputs.zoneBinding,
+      stageRecord: inputs.stageRecord,
       expectedTier: inputs.expectedTier,
       expectedCompiledSha256: inputs.expectedCompiledSha256,
     })
@@ -593,9 +809,16 @@ export async function computeCapacityReport(
     inputs.workspaceDir
       ? await measureWorkspace(inputs.workspaceDir, inputs.receiptsDir, {validatedReceipts})
       : null
+  const workspaceCompileObserved = new Map(
+    workspace?.budgets.filter(b => b.metric.startsWith('compileReceipt.')).map(b => [b.metric, b.observed]) ?? [],
+  )
+  const workspaceCompileMetrics = new Set(workspaceCompileObserved.keys())
   const archive =
     (command === 'budget' || command === 'measure') && inputs.artifactPath
       ? await measureArchive(inputs.artifactPath, {
+          workspaceMeasured: workspace !== null,
+          workspaceCompileMetrics,
+          workspaceCompileObserved,
           receiptsDir: inputs.receiptsDir,
           runAdmission: !values['no-admission'],
           measureVmHeap: !values['no-vm-heap'],
@@ -603,6 +826,15 @@ export async function computeCapacityReport(
           validatedReceipts,
         })
       : null
+  if (workspace && archive) {
+    // drop weaker workspace compile overruns superseded by stronger archive measurements
+    const archiveCompileMetrics = new Set(
+      archive.budgets.filter(b => b.metric.startsWith('compileReceipt.')).map(b => b.metric),
+    )
+    if (archiveCompileMetrics.size > 0) {
+      workspace.budgets = workspace.budgets.filter(b => !archiveCompileMetrics.has(b.metric))
+    }
+  }
 
   let hfr: HfrReport | null = null
   if (hfrConfig) {
@@ -628,6 +860,7 @@ export async function computeCapacityReport(
           'archive project.json',
         )
       }
+      if (validatedReceipts) assertArchiveClones(validatedReceipts, admission.admitted.project)
     } else if (archive && archive.toolkitAdmission.passed !== true) {
       canRunBrowser = false
       process.stderr.write(
@@ -652,6 +885,9 @@ export async function computeCapacityReport(
   return assembleReport({
     label: values.label ? String(values.label) : fallbackLabel,
     zoneCount: verifiedZoneCount,
+    composition: validatedReceipts?.composition ?? null,
+    assets: inputs.stageRecord?.assets ?? null,
+    compileEvidence: compileEvidenceNotes(validatedReceipts, workspace, archive),
     isolatedInputs: {
       isolatedRoot: inputs.isolatedRoot,
       workspaceDir: inputs.workspaceDir,
@@ -668,6 +904,12 @@ async function runBudgetOrMeasure(command: 'budget' | 'hfr' | 'measure', values:
   validateOutputTargets(values)
   const report = await computeCapacityReport(command, values)
   await emitOutputs(report, formatCapacityMarkdown(report), values)
+  const {hfr} = report
+  if (hfr?.physicalFailures?.length) throw Error('Incomplete physical benchmark, see the failed trials in the report')
+  if (command !== 'budget' && values.display === 'physical' && !hfr?.rates.some(rate => rate.displayMode === 'physical-display'))
+    throw Error('Incomplete physical benchmark, no physical trials')
+  if (hfr?.rates.some(rate => !syntheticTrial(hfr, rate) && !physicalTrialValid(hfr, rate)))
+    throw Error('Incomplete physical benchmark, see the trial evidence in the report')
 }
 
 async function runCompare(values: Record<string, any>): Promise<void> {

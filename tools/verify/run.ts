@@ -6,11 +6,16 @@ import {resolve, join} from 'node:path'
 import {parseArgs} from 'node:util'
 import {randomUUID} from 'node:crypto'
 import {limitBudget, admit, checkAvailable, preflight} from './entry.ts'
-import {all, matrix, repairs, repairMatrix} from './plan.ts'
 import {atomic, batchDir, checkBaseline, digest, runTool} from './batch.ts'
 
 const root = resolve(import.meta.dirname, '../..')
 const [mode,...args] = process.argv.slice(2)
+if (args.some(arg=>arg==='--campaign' || arg.startsWith('--campaign='))) {
+  const {runSkGate} = await import('../gate/sk-gate.ts')
+  await runSkGate(mode,args)
+  process.exit(0)
+}
+const {all,matrix,repairs,repairMatrix} = await import('./plan.ts')
 const {values} = parseArgs({args, options: {
   zones:{type:'string'}, tapes:{type:'string'}, pre:{type:'string'}, out:{type:'string'},
   minutes:{type:'string'}, tier:{type:'string'}, label:{type:'string'}, soak:{type:'boolean'},
@@ -81,6 +86,11 @@ if (preview) {
   process.exit(0)
 }
 
+// scope and progress are written before the gate has a chance to check its own log path
+if (scope.freeze) {
+  const {validateExplicitLogsDir} = await import('../gate/archive-reuse.ts')
+  await validateExplicitLogsDir(scope.freeze, join(out, 'batches', batch))
+}
 const dir = batchDir(out, batch, !!values.resume)
 const binding = join(dir,'scope.json')
 if (values.resume) {

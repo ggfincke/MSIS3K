@@ -9,6 +9,11 @@ import {archiveSettings} from '../core/archive-settings.mjs'
 import {STORAGE_KEY} from '../core/turbowarp-extensions.mjs'
 import {EMPTY_LIST_HASH, exactJson, fnv1a, listHash} from './observe-core.mjs'
 import {createStepper, nextTask, scanArchive} from './stepper-browser.mjs'
+import {attachSkProbe} from './sk-probe.ts'
+import {
+  assertSkMap, assertSkSlotValues, SK_HANDOFFS, skCrossMapValid, skEntryMap, skInitialMap, skRoute,
+  type SkEvidence, type SkRoute, type SkTransfer,
+} from './sk-replay.ts'
 import {
   createLatePacer, findVisibleBlankSkin, LATE_ZONES, MIN_LATE_BLANK_COSTUMES, presetZoneAtTick,
   type LateEvidence, type LatePacer, type ZoneWait,
@@ -42,6 +47,7 @@ export interface LoadReport {
 export interface TapeInput {
   ticks: number
   events: Record<string, any[]>
+  physical?: Record<string, any[]>
   localStorage?: Record<string, any>
 }
 
@@ -67,6 +73,14 @@ export interface Drawn {
 }
 
 export interface Chunk {done: boolean, step: number, tick: number, rows: string[], canvases: string[]}
+export interface SlotAssertion {
+  t: number
+  step: number
+  tick: number
+  frame: number
+  sample: number
+  values: string
+}
 export interface Finish {
   steps: number
   ticks: number
@@ -76,6 +90,8 @@ export interface Finish {
   storage: string
   mismatch: Pixels | null
   late?: LateEvidence
+  assertions?: SlotAssertion[]
+  sk?: SkEvidence
 }
 
 interface Look {text: string, sprite: string, costume: any, onStage: boolean}
@@ -88,6 +104,7 @@ const WATCHED = ['s3k_zone_index', 's3k_act', 'mode']
 const WATCH_STEPS = 120
 const MAX_IDLE_STEPS = 1000
 const ZONES = [...LATE_ZONES]
+const HEX64 = /^[0-9a-f]{64}$/
 // the one sprite whose sound starts a tape may expect, traced as count:last name
 const SOUND_SPRITE = 'S3K SFX'
 
@@ -98,6 +115,7 @@ const assetIds = new Map<any, string>()
 let stamps: Look[] = [], sounds = '0:'
 let pixels = new Uint8Array(0)
 let art: ZoneArt | null = null, latePacer: LatePacer | null = null, loaderMode: Loader = 'stock', blankSkin = -1
+let archiveSha256 = ''
 let session: Session | null = null
 
 const encode = (value: unknown) => typeof value === 'number' ? value : String(value)
@@ -263,16 +281,23 @@ function findBlank(): void {
   }
 }
 
-async function load(loader: Loader, base: string): Promise<LoadReport> {
+async function load(loader: Loader, base: string, expectedArchiveSha256?: string): Promise<LoadReport> {
   loaderMode = loader
   art = null
   latePacer = null
   blankSkin = -1
+  archiveSha256 = ''
   const heap = () => (performance as any).memory?.usedJSHeapSize ?? 0
   let heapPeak = 0
   const sampler = setInterval(() => { heapPeak = Math.max(heapPeak, heap()) }, 250)
   const names: ArchiveArt = await (await fetched(base + '/art.json')).json()
   const archive = await (await fetched(base + '/archive.sb3')).arrayBuffer()
+  const digest = sha256Hex(await crypto.subtle.digest('SHA-256', archive))
+  if (expectedArchiveSha256 !== undefined && digest !== expectedArchiveSha256) {
+    clearInterval(sampler)
+    throw new Error('Loaded archive digest ' + digest + ' disagrees with expected ' + expectedArchiveSha256)
+  }
+  archiveSha256 = digest
   const began = performance.now()
   const scaffold = await createPlayer(document.getElementById('app')!)
   if (loader === 'stock') await scaffold.loadProject(archive)
@@ -332,6 +357,7 @@ function checkGl(when: string): void {
 }
 
 const hex = (digest: ArrayBuffer) => [...new Uint8Array(digest).slice(0, 8)].map(byte => byte.toString(16).padStart(2, '0')).join('')
+const sha256Hex = (digest: ArrayBuffer) => [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('')
 
 // the premultiplied pixels a skin's texture holds on the gpu; use sees the texture while it is still bound
 function readTexture(skin: any, use?: (width: number, height: number) => void): Uint8Array<ArrayBuffer> {
@@ -386,6 +412,25 @@ function withhold(art: string): number {
   return opaque
 }
 
+// during the black handoff s3k_act still belongs to the old zone. resolve the destination
+// from its public selection, including the knuckles variant, until the new clock takes over
+function wantedMap(active: Session, zone: number): number {
+  if (!active.probe) return 0
+  const read = (name: string) => Number(stepper.named(name).value)
+  if (active.currentZone === null) return skInitialMap(zone, active.tape)
+  if (active.currentZone !== zone) {
+    return skEntryMap(zone, read('s3k_zone_act'), read('s3k_character'))
+  }
+  const mode = stepper.named('mode').value
+  const liveAct = read('s3k_act')
+  if (read('hfr_frame') === 0 || liveAct === active.currentAct) {
+    active.carryLingerAct = null
+  }
+  if (mode !== 'play') return active.currentAct
+  if (active.carryLingerAct !== null && liveAct === active.carryLingerAct) return active.currentAct
+  return liveAct
+}
+
 // * the player skips whole steps while a zone's art is on its way. a wait inside the stepper would still advance the tape
 async function ready(): Promise<void> {
   if (!art || !session) return
@@ -399,26 +444,43 @@ async function ready(): Promise<void> {
   const zone = preset ?? liveZone
   if (!ZONES.includes(zone as (typeof LATE_ZONES)[number])) return
   if (loaderMode === 'late' && latePacer) {
+    const act = wantedMap(session, zone)
+    if (session.probe) assertSkMap(zone, act, SK_HANDOFFS.includes(session.sk!.id))
     const isEntry = session.currentZone === null
-    const isHandoff = !isEntry && zone !== session.currentZone
-    if (!isEntry && !isHandoff && art.ready(zone)) return
+    const isHandoff = !isEntry && (zone !== session.currentZone || act !== session.currentAct)
+    if (!isEntry && !isHandoff && art.ready(zone, act)) return
     const fromZone = isEntry ? null : session.currentZone
     session.currentZone = zone
-    const wasReady = art.ready(zone)
+    session.currentAct = act
+    if (!isEntry && fromZone !== zone) {
+      // the menu may have requested different art before the first stage actually loaded
+      const fromAct = Number(session.probe?.lastTick()?.before.s3k_act)
+      const carry = Number(stepper.named('s3k_zone_carry').value)
+      const mode = stepper.named('mode').value
+      const liveAct = Number(stepper.named('s3k_act').value)
+      if (session.probe && !skCrossMapValid(fromAct, act, liveAct, carry, mode, Number(stepper.named('hfr_frame').value) === 0)) {
+        throw new Error('Unexpected s3k_act ' + liveAct + ' during zone crossing ' + fromZone + '/' + fromAct + ' -> ' + zone + '/' + act)
+      }
+      session.carryLingerAct = liveAct === fromAct && fromAct !== act ? fromAct : null
+    } else {
+      session.carryLingerAct = null
+    }
+    const wasReady = art.ready(zone, act)
     const blankBefore = countBlankCostumes()
     const began = performance.now()
     if (!wasReady) {
-      await latePacer.loadZone(zone)
+      await latePacer.loadZone(zone, act)
       await skinsReady()
     }
     const waitMs = performance.now() - began
-    const becameReady = art.ready(zone)
+    const becameReady = art.ready(zone, act)
     const blankAfter = countBlankCostumes()
     const unreadyZonesAfter = latePacer.unreadyZones(ZONES)
     if (isEntry || isHandoff) {
       session.zoneWaits.push({
         kind: isEntry ? 'entry' : 'handoff',
         zone,
+        ...(act ? {act} : {}),
         fromZone,
         step: session.step,
         tick: session.tick,
@@ -455,6 +517,15 @@ class Session {
   listHashes: Record<string, string> = {}
   looks: Record<string, number> = {}
   currentZone: number | null = null
+  currentAct = 0
+  carryLingerAct: number | null = null
+  sk?: SkRoute
+  inputSha256?: string
+  tapeSha256?: string
+  probe?: ReturnType<typeof attachSkProbe>
+  skEvidence?: SkEvidence
+  assertions: SlotAssertion[] = []
+  transfers?: SkTransfer[]
   peekedTick = 0
   initialBlankCostumes = 0
   initialUnreadyZones: number[] = []
@@ -480,6 +551,7 @@ class Session {
       initialBlankCostumes: this.initialBlankCostumes,
       initialUnreadyZones: this.initialUnreadyZones,
       waits: this.zoneWaits,
+      ...(this.transfers ? {transfers: this.transfers} : {}),
       visibleBlankChecks: this.visibleBlankChecks,
       visibleBlankHits: this.visibleBlankHits,
       stampBlankHits: this.stampBlankHits,
@@ -493,6 +565,21 @@ class Session {
       const value = listHash(list.value)
       if (value !== this.listHashes[list.name]) (row.l ??= {})[list.name] = this.listHashes[list.name] = value
     }
+  }
+
+  // the stepper has paid this slot but hasn't applied the next tape event yet
+  recordSlot(t: number, names: string[]): void {
+    const tick = this.probe?.lastTick()
+    const step = this.step + 1
+    if (!tick || tick.slot < 1 || tick.slot >= tick.due || tick.tapeTick + (step - tick.step) !== t) {
+      throw Error('Unbound first slot at tape tick ' + t)
+    }
+    const values = Object.fromEntries(scalarValues(new Set(names)))
+    assertSkSlotValues(tick, names, values, {
+      step, previousState: this.vars, events: this.tape?.events, tapeTicks: this.tape?.ticks,
+    })
+    this.assertions.push({t, step, tick: tick.tick, frame: tick.frame, sample: tick.sample,
+      values: exactJson(values)})
   }
 
   // r covers the visible sprites, p the stamps under them too, & q each sprite's share of p so a difference has names
@@ -569,10 +656,16 @@ class Session {
 
 const watchedValues = () => exactJson(WATCHED.map(name => stepper.named(name).value))
 
-function * scalarValues(): Generator<[string, unknown]> {
-  for (const variable of stepper.scalars) yield [variable.name, encode(variable.value)]
-  for (const target of originals) if (!target.isStage) yield ['clones:' + target.getName(), target.sprite.clones.length - 1]
-  yield [SOUND_SPRITE + '@sound', sounds]
+function * scalarValues(wanted?: Set<string>): Generator<[string, unknown]> {
+  for (const variable of stepper.scalars) {
+    if (!wanted || wanted.has(variable.name)) yield [variable.name, encode(variable.value)]
+  }
+  for (const target of originals) if (!target.isStage) {
+    const name = 'clones:' + target.getName()
+    if (!wanted || wanted.has(name)) yield [name, target.sprite.clones.length - 1]
+  }
+  const sound = SOUND_SPRITE + '@sound'
+  if (!wanted || wanted.has(sound)) yield [sound, sounds]
 }
 
 const visibleLooks = () => runtime.targets.filter((target: any) => !target.isStage && target.visible)
@@ -597,13 +690,64 @@ function base64(bytes: Uint8Array): string {
 }
 
 // every tape starts from the same reset, the first one too, so a trace doesn't depend on what the page played before
-function start(tape: TapeInput, options: PlayOptions): string {
+function start(
+  tape: TapeInput,
+  options: PlayOptions,
+  sk?: SkRoute,
+  names?: Record<string, string[]>,
+  inputSha256?: string,
+  tapeSha256?: string,
+  expectedArchiveSha256?: string,
+): string {
+  session?.probe?.dispose()
+  if (!sk && (tape.physical !== undefined || inputSha256 !== undefined)) {
+    throw new Error('Unexpected physical controls without scoped route')
+  }
+  const route = sk ? skRoute(sk.id, tape) : undefined
+  if (route) {
+    if (sk!.zone !== route.zone || sk!.campaign !== route.campaign) {
+      throw new Error('Scoped route mismatch for ' + sk!.id)
+    }
+    if (!HEX64.test(archiveSha256)) {
+      throw new Error('Missing loaded archive digest before observing ' + route.id)
+    }
+    if (expectedArchiveSha256 !== undefined && expectedArchiveSha256 !== archiveSha256) {
+      throw new Error('Supplied archive digest disagrees with loaded archive for ' + route.id)
+    }
+    if (typeof tapeSha256 !== 'string' || !HEX64.test(tapeSha256)) {
+      throw new Error('Missing scoped tape digest before observing ' + route.id)
+    }
+    if (tape.physical !== undefined
+      ? (typeof inputSha256 !== 'string' || !HEX64.test(inputSha256))
+      : inputSha256 !== undefined) {
+      throw new Error('Missing or unexpected scoped input digest before observing ' + route.id)
+    }
+  }
   resetStorage(tape.localStorage ?? null)
   restoreInitialState()
   stamps = []
   sounds = '0:'
-  stepper.start((tick: number) => tape.events[tick], tape.ticks, {refresh: options.refresh})
+  stepper.start((tick: number) => tape.events[tick], tape.ticks, {
+    refresh: options.refresh,
+    physical: tape.physical ?? null,
+    beforeNextTick: (tick: number) => {
+      if (names?.[tick]) session!.recordSlot(tick, names[tick])
+    },
+  })
   session = new Session(tape, options)
+  if (route) {
+    session.sk = route
+    session.inputSha256 = inputSha256
+    session.tapeSha256 = tapeSha256
+    session.probe = attachSkProbe(vm, route, options.refresh, () => stepper.ran() + 1, true, {
+      archiveSha256,
+      tapeSha256: tapeSha256!,
+      initialVars: session.vars,
+      events: tape.events, tapeTicks: tape.ticks,
+      ...(inputSha256 !== undefined ? {inputSha256} : {}),
+      ...(names ? {expectNames: names} : {}),
+    })
+  }
   return exactJson({v: session.vars, l: session.listHashes})
 }
 
@@ -615,6 +759,7 @@ async function advance(steps: number): Promise<Chunk> {
     active.record(stepper.step())
     await nextTask()
   }
+  if (active.probe && loaderMode === 'late' && active.tick >= active.tape.ticks) await ready()
   await Promise.all(active.hashing.splice(0))
   return {done: active.tick >= active.tape.ticks, step: active.step, tick: active.tick, rows: active.rows.splice(0), canvases: active.canvases.splice(0).map(exactJson)}
 }
@@ -624,11 +769,28 @@ function finish(): Finish {
   const active = session!
   const saved = localStorage.getItem(STORAGE_KEY)
   const {step: steps, tick: ticks, samples, began, mismatch} = active
+  if (active.probe) {
+    if (ticks >= active.tape.ticks) {
+      if (active.tape.physical && Object.keys(active.tape.physical).some(step => Number(step) > steps)) {
+        throw new Error('Physical input extends past the last VM step')
+      }
+      const evidence = active.probe.finish()
+      if (evidence.archiveSha256 !== archiveSha256 || evidence.tapeSha256 !== active.tapeSha256 ||
+          evidence.inputSha256 !== active.inputSha256) {
+        throw new Error('Scoped replay evidence lost supplied identity digests')
+      }
+      active.skEvidence = evidence
+      active.transfers = evidence.transfers
+    } else active.probe.dispose()
+    active.probe = undefined
+  }
   return {
     steps, ticks, samples, ms: performance.now() - began,
     drawn: [...active.drawn.values()],
     storage: exactJson(saved === null ? null : JSON.parse(saved).data ?? null),
     mismatch,
+    ...(active.assertions.length ? {assertions: active.assertions} : {}),
+    ...(active.skEvidence ? {sk: active.skEvidence} : {}),
     ...(loaderMode === 'late' ? {late: active.lateEvidence()} : {}),
   }
 }

@@ -9,6 +9,7 @@ import {
   computeDisplayProbeMetrics,
   createCapacityDisplay,
   navigateVmScene,
+  simulationProgress,
   withinRateTolerance,
 } from './capacity-rates.ts'
 import type {
@@ -90,6 +91,27 @@ function wrapHfrReport(label: string, hfr: HfrReport, archiveSha256?: string): C
   }
 }
 
+function physicalReport(targetHz: number, displayHz: number, paced = false) {
+  const renderer = 'NVIDIA GeForce RTX 3090'
+  const effectiveHz = paced ? targetHz : displayHz
+  const rate = makeRate({
+    targetHz, effectiveHz, achievedFps: effectiveHz, schedulingMode: paced ? 'display-raf-paced' : 'display-raf',
+    displayMode: 'physical-display', sampleMs: 2000, durationMs: 2000, frames: effectiveHz * 2,
+    tickResets: 0, simTicks: 120, handoffs: [],
+    progress: {passed: true, complete: true, renders: effectiveHz * 2, durationMs: 2000, spanMs: 1992,
+      ticks: 120, longestGapMs: 20, worstWindowError: 0, windows: [{spanMs: 1992, ticks: 120}]},
+    physical: {
+      renderer, visible: true, focusChecks: 5, controlHz: displayHz, controlMs: 3000, controlMissedPercent: 0,
+      monitor: {pid: 10, window: '0xabc', monitor: 0, name: 'DP-1', connector: 'card0-DP-1', driver: 'nvidia',
+        edidSha256: SAMPLE_SHA, width: 1920, height: 1080, refreshRate: displayHz},
+    },
+  })
+  return wrapHfrReport('physical', makeHfrReport({
+    display: {mode: 'physical-display', headless: false, glRenderer: renderer, measuredDisplayHz: displayHz},
+    rates: [rate],
+  }))
+}
+
 test('pairTrials accepts compatible synthetic, paced and native display trials', () => {
   const base = wrapHfrReport('base', makeHfrReport())
   const same = wrapHfrReport('target', makeHfrReport({rates: [makeRate({targetHz: 50, achievedFps: 50.5})]}))
@@ -98,26 +120,35 @@ test('pairTrials accepts compatible synthetic, paced and native display trials',
   assert.deepEqual(matched.excludedTrials, [])
   assert.equal(matched.pairs.length, 1)
 
-  const pacedRate = makeRate({targetHz: 120, effectiveHz: 120, achievedFps: 120, schedulingMode: 'display-raf-paced', displayMode: 'physical-display'})
-  const pacedA = wrapHfrReport('paced-a', makeHfrReport({display: {mode: 'physical-display', headless: false, measuredDisplayHz: 240}, rates: [pacedRate]}))
-  const pacedB = wrapHfrReport('paced-b', makeHfrReport({display: {mode: 'physical-display', headless: false, measuredDisplayHz: 239}, rates: [pacedRate]}))
-  assert.equal(pairTrials(pacedA, pacedB).pairs.length, 1)
+  assert.equal(pairTrials(physicalReport(120, 240, true), physicalReport(120, 239, true)).pairs.length, 1)
+  assert.equal(pairTrials(physicalReport(144, 144), physicalReport(144, 143.5)).pairs.length, 1)
+})
 
-  const rafA = wrapHfrReport('raf-a', makeHfrReport({
-    display: {mode: 'physical-display', headless: false, measuredDisplayHz: 144},
-    rates: [makeRate({targetHz: 144, effectiveHz: 144, achievedFps: 144, schedulingMode: 'display-raf', displayMode: 'physical-display'})],
-  }))
-  const rafB = wrapHfrReport('raf-b', makeHfrReport({
-    display: {mode: 'physical-display', headless: false, measuredDisplayHz: 143.5},
-    rates: [makeRate({targetHz: 144, effectiveHz: 143.5, achievedFps: 143.5, schedulingMode: 'display-raf', displayMode: 'physical-display'})],
-  }))
-  assert.equal(pairTrials(rafA, rafB).pairs.length, 1)
+test('pairTrials rejects missing control or progress evidence after a JSON round trip', () => {
+  const base = physicalReport(144, 144)
+  for (const field of ['controlMissedPercent', 'longestGapMs']) {
+    const missing = JSON.parse(JSON.stringify(base, (key, value) => key === field ? null : value))
+    const result = pairTrials(base, missing)
+    assert.deepEqual(result.excludedTrials, ['144 Hz, incomplete physical trial'])
+    assert.equal(result.pairs.length, 0)
+  }
+})
+
+test('15 Hz draws count the first advancing tick without hiding a stalled start', () => {
+  const draws = Array.from({length: 15}, (_, i) => (i + 1) * 1000 / 15)
+  const sample = {started: 0, end: 1000, initialTick: 0, draws, ticks: draws.map((_, i) => 4 * (i + 1)),
+    invalid: false, outside: 0, released: 0, resets: 0, handoffs: [], hidden: false}
+  const progress = simulationProgress(sample, 1000)
+  assert.equal(progress.passed, true)
+  assert.ok(progress.longestGapMs < 67)
+  const stalled = simulationProgress({...sample, initialTick: 4}, 1000)
+  assert.ok(stalled.longestGapMs > 100)
+  assert.equal(stalled.passed, false)
 })
 
 test('pairTrials rejects incompatible digests, scenes, states, schedules and missed rates', () => {
   const base = wrapHfrReport('base', makeHfrReport())
-  const pacedRate = makeRate({targetHz: 120, effectiveHz: 120, achievedFps: 120, schedulingMode: 'display-raf-paced', displayMode: 'physical-display'})
-  const paced240 = wrapHfrReport('paced-240', makeHfrReport({display: {mode: 'physical-display', headless: false, measuredDisplayHz: 240}, rates: [pacedRate]}))
+  const paced240 = physicalReport(120, 240, true)
 
   assert.throws(() => pairTrials(wrapHfrReport('bad', makeHfrReport(), 'b'.repeat(64)), base), /HFR measurement and archive digests differ/)
   assert.deepEqual(pairTrials(base, wrapHfrReport('act1', makeHfrReport({scene: {act: 1}}))).excludedTrials, ['HFR measurements, different scene or player settings'])
@@ -131,7 +162,7 @@ test('pairTrials rejects incompatible digests, scenes, states, schedules and mis
   const quantized = wrapHfrReport('q144', makeHfrReport({rates: [makeRate({targetHz: 144, effectiveHz: 166.67, achievedFps: 144, rateMatched: true})]}))
   assert.deepEqual(pairTrials(quantized, quantized).excludedTrials, ['144 Hz, requested rate missed'])
 
-  const paced120 = wrapHfrReport('paced-120', makeHfrReport({display: {mode: 'physical-display', headless: false, measuredDisplayHz: 120}, rates: [pacedRate]}))
+  const paced120 = physicalReport(120, 120, true)
   assert.deepEqual(pairTrials(paced240, paced120).excludedTrials, ['120 Hz, different display cadence'])
 
   const partial = pairTrials(base, wrapHfrReport('extra', makeHfrReport({rates: [makeRate({targetHz: 50}), makeRate({targetHz: 100})]})))
