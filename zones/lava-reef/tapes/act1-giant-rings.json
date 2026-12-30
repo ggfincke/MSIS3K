@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "description": "Unverified seeded diagnostic. Wait beside each placement before contact. Verify the 221-tick hold and lowest missing emerald, then move away and revisit each retired ring. Raw subtypes in order are 2, 3, 4.",
+  "ticks": 1026,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 1, "s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 151, "set": {"player_x": 4356, "player_y": -1724, "previous_x": 4356, "previous_y": -1724, "camera_x": 4356, "camera_y": -1724, "camera_native_x": 4356, "camera_native_y": -1740, "s3k_camera_follow_y": -1724, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0, "invulnerable_ticks": 300}},
+    {"tick": 176, "set": {"player_x": 4356, "player_y": -1724, "previous_x": 4356, "previous_y": -1724, "camera_x": 4356, "camera_y": -1724, "camera_native_x": 4356, "camera_native_y": -1740, "s3k_camera_follow_y": -1724, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0}},
+    {"tick": 201, "set": {"player_x": 4416, "player_y": -1724, "previous_x": 4416, "previous_y": -1724, "camera_x": 4416, "camera_y": -1724, "camera_native_x": 4416, "camera_native_y": -1740, "s3k_camera_follow_y": -1724, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0, "rings": 5}},
+    {"tick": 424, "set": {"player_x": 4356, "player_y": -1724, "previous_x": 4356, "previous_y": -1724, "camera_x": 4356, "camera_y": -1724, "camera_native_x": 4356, "camera_native_y": -1740, "s3k_camera_follow_y": -1724, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0}},
+    {"tick": 426, "set": {"player_x": 4416, "player_y": -1724, "previous_x": 4416, "previous_y": -1724, "camera_x": 4416, "camera_y": -1724, "camera_native_x": 4416, "camera_native_y": -1740, "s3k_camera_follow_y": -1724, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0}},
+    {"tick": 451, "set": {"player_x": 5764, "player_y": -1472, "previous_x": 5764, "previous_y": -1472, "camera_x": 5764, "camera_y": -1472, "camera_native_x": 5764, "camera_native_y": -1488, "s3k_camera_follow_y": -1472, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0, "invulnerable_ticks": 300}},
+    {"tick": 476, "set": {"player_x": 5764, "player_y": -1472, "previous_x": 5764, "previous_y": -1472, "camera_x": 5764, "camera_y": -1472, "camera_native_x": 5764, "camera_native_y": -1488, "s3k_camera_follow_y": -1472, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0}},
+    {"tick": 501, "set": {"player_x": 5824, "player_y": -1472, "previous_x": 5824, "previous_y": -1472, "camera_x": 5824, "camera_y": -1472, "camera_native_x": 5824, "camera_native_y": -1488, "s3k_camera_follow_y": -1472, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0, "rings": 5}},
+    {"tick": 724, "set": {"player_x": 5764, "player_y": -1472, "previous_x": 5764, "previous_y": -1472, "camera_x": 5764, "camera_y": -1472, "camera_native_x": 5764, "camera_native_y": -1488, "s3k_camera_follow_y": -1472, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0}},
+    {"tick": 726, "set": {"player_x": 5824, "player_y": -1472, "previous_x": 5824, "previous_y": -1472, "camera_x": 5824, "camera_y": -1472, "camera_native_x": 5824, "camera_native_y": -1488, "s3k_camera_follow_y": -1472, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0}},
+    {"tick": 751, "set": {"player_x": 6660, "player_y": -572, "previous_x": 6660, "previous_y": -572, "camera_x": 6660, "camera_y": -572, "camera_native_x": 6660, "camera_native_y": -588, "s3k_camera_follow_y": -572, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0, "invulnerable_ticks": 300}},
+    {"tick": 776, "set": {"player_x": 6660, "player_y": -572, "previous_x": 6660, "previous_y": -572, "camera_x": 6660, "camera_y": -572, "camera_native_x": 6660, "camera_native_y": -588, "s3k_camera_follow_y": -572, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0}},
+    {"tick": 801, "set": {"player_x": 6720, "player_y": -572, "previous_x": 6720, "previous_y": -572, "camera_x": 6720, "camera_y": -572, "camera_native_x": 6720, "camera_native_y": -588, "s3k_camera_follow_y": -572, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0, "rings": 5}},
+    {"tick": 1024, "set": {"player_x": 6660, "player_y": -572, "previous_x": 6660, "previous_y": -572, "camera_x": 6660, "camera_y": -572, "camera_native_x": 6660, "camera_native_y": -588, "s3k_camera_follow_y": -572, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0}},
+    {"tick": 1026, "set": {"player_x": 6720, "player_y": -572, "previous_x": 6720, "previous_y": -572, "camera_x": 6720, "camera_y": -572, "camera_native_x": 6720, "camera_native_y": -588, "s3k_camera_follow_y": -572, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0}}
+  ],
+  "expect": {
+    "201": {"s3k_emeralds": 1, "s3k_emerald_count": 1, "s3k_zone_emerald": "1", "s3k_ring_hold": "221", "rings": 5},
+    "421": {"s3k_ring_hold": 1},
+    "422": {"s3k_emeralds": 1, "s3k_emerald_count": 1, "s3k_zone_emerald": "1", "s3k_ring_hold": 0},
+    "426": {"s3k_emeralds": 1, "s3k_emerald_count": 1, "s3k_zone_emerald": "1", "s3k_ring_hold": 0, "rings": 5},
+    "501": {"s3k_emeralds": 3, "s3k_emerald_count": 2, "s3k_zone_emerald": "1", "s3k_ring_hold": "221", "rings": 5},
+    "721": {"s3k_ring_hold": 1},
+    "722": {"s3k_emeralds": 3, "s3k_emerald_count": 2, "s3k_zone_emerald": "1", "s3k_ring_hold": 0},
+    "726": {"s3k_emeralds": 3, "s3k_emerald_count": 2, "s3k_zone_emerald": "1", "s3k_ring_hold": 0, "rings": 5},
+    "801": {"s3k_emeralds": 7, "s3k_emerald_count": 3, "s3k_zone_emerald": "1", "s3k_ring_hold": "221", "rings": 5},
+    "1021": {"s3k_ring_hold": 1},
+    "1022": {"s3k_emeralds": 7, "s3k_emerald_count": 3, "s3k_zone_emerald": "1", "s3k_ring_hold": 0},
+    "1026": {"s3k_emeralds": 7, "s3k_emerald_count": 3, "s3k_zone_emerald": "1", "mode": "play", "s3k_ring_hold": 0, "rings": 5, "deaths": "0", "s3k_act": 1}
+  }
+}

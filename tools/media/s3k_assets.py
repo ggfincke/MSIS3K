@@ -23,7 +23,7 @@ import time
 import wave
 import zlib
 
-from skdisasm_source import COMMIT, matches_blob, revision
+from skdisasm_source import COMMIT, matches_blob, nemesis, revision
 
 PROJECT = Path(__file__).resolve().parents[2]
 
@@ -38,7 +38,8 @@ def load_module(path):
 read_original = load_module(PROJECT / 'engine/core/tables.py').read_original
 # the game-wide originals: the disassembly & the shared rips every zone reads in place
 REF = PROJECT / 'reference/s3k'
-SOURCE = REF / 'skdisasm'
+SOURCE_PATH = REF / 'skdisasm'
+SOURCE = SOURCE_PATH
 SFX = REF / 'sonic3-sfx/Sonic 3K'
 MUSIC = REF / 'music'
 VGM = REF / 'sonic3-vgm'
@@ -74,7 +75,7 @@ def source(relative):
     data = path.read_bytes()
     if not matches_blob(SOURCE, COMMIT, relative, data):
         raise ValueError(f'{relative}: native bytes differ from {COMMIT}')
-    SOURCES[relative] = {'path': rel(path), 'sha256': sha(data), 'bytes': len(data), 'url': f'https://github.com/sonicretro/skdisasm/blob/{COMMIT}/' + relative.replace(' ', '%20')}
+    SOURCES[relative] = {'path': rel(SOURCE_PATH / relative), 'sha256': sha(data), 'bytes': len(data), 'url': f'https://github.com/sonicretro/skdisasm/blob/{COMMIT}/' + relative.replace(' ', '%20')}
     return data
 
 
@@ -145,11 +146,25 @@ def crop(pixels, width, box):
     return b''.join(pixels[y * width + left:y * width + right] for y in range(top, bottom))
 
 
-# act 2 media lands under catalog['act2'] so the act 1 build ignores it until the runtime reads that act
+def map_catalog(act):
+    return CATALOG if act == 1 else CATALOG[f'act{act}']
+
+
+def map_catalogs():
+    # each manifest act is an internal map, including the private boss arenas
+    manifest = json.loads((ZONE / 'manifest.json').read_bytes())
+    acts = sorted(map(int, manifest['acts']))
+    sections = {name for name in CATALOG if re.fullmatch(r'act[0-9]+', name)}
+    if sections != {f'act{act}' for act in acts if act != 1}:
+        raise ValueError(f'{ZONE.name}: catalog map sections do not match manifest')
+    return [map_catalog(act) for act in acts]
+
+
+# map 1 lives at the catalog root
 def emit(section, name, width, height, pixels, palette, pivot, **metadata):
     transparent = metadata.pop('transparent', True)
     payload = png_bytes(width, height, pixels, palette, transparent)
-    catalog = CATALOG['act2'] if metadata.pop('act', 1) == 2 else CATALOG
+    catalog = map_catalog(metadata.pop('act', 1))
     path = ZONE / 'assets' / section / (name + '.png')
     write_atomic(path, payload)
     placed = {'crop': metadata.pop('crop')} if 'crop' in metadata else {}
@@ -259,7 +274,7 @@ def cell_of(pixels, n):
 
 # the act's cell table, or its table for the extra fields, made on first use
 def cell_table(act, extra=None, **metadata):
-    group = CATALOG['act2'] if act == 2 else CATALOG
+    group = map_catalog(act)
     layout = {'cellSize': CELL, 'cellsPerChunk': 16, 'cellOrder': 'row-major from the chunk top-left: cell = cy * 4 + cx', 'chunks': {}}
     if extra:
         sets = group.setdefault('cellSets', [])
@@ -477,62 +492,11 @@ def decompress(relative):
     data = source(relative)
     if relative.endswith('.kosm'):
         return CODEC.moduled(data)
-    if relative.endswith('.kos'):
+    if relative.endswith('.kos') or relative == 'Levels/SOZ/Chunks/Primary.bin':
         return CODEC.kosinski(data)[0]
     if relative.endswith('.nem'):
         return nemesis(data)
     return data
-
-
-def nemesis(data):
-    header = int.from_bytes(data[:2], 'big')
-    expected = (header & 0x7FFF) * 64
-    pos = 2
-    table = {}
-    nibble = 0
-    while data[pos] != 255:
-        value = data[pos]
-        pos += 1
-        if value & 128:
-            nibble = value & 15
-            value = data[pos]
-            pos += 1
-        length = value & 15
-        count = ((value >> 4) & 7) + 1
-        code = data[pos]
-        pos += 1
-        table[(length, code)] = (nibble, count)
-    pos += 1
-    bitpos = pos * 8
-
-    def bits(count):
-        nonlocal bitpos
-        result = 0
-        for _ in range(count):
-            result = result * 2 + ((data[bitpos // 8] >> (7 - bitpos % 8)) & 1)
-            bitpos += 1
-        return result
-
-    nibbles = []
-    while len(nibbles) < expected:
-        code = 0
-        for length in range(1, 9):
-            code = code * 2 + bits(1)
-            if length == 6 and code == 63:
-                count, nibble = bits(3) + 1, bits(4)
-                break
-            if (length, code) in table:
-                nibble, count = table[(length, code)]
-                break
-        else:
-            raise ValueError('invalid nemesis code')
-        nibbles.extend([nibble] * count)
-    assert len(nibbles) == expected
-    output = bytearray(nibbles[i] * 16 + nibbles[i + 1] for i in range(0, expected, 2))
-    if header & 0x8000:
-        for i in range(4, len(output)):
-            output[i] ^= output[i - 4]
-    return bytes(output)
 
 
 # a mapping file's labels as one stream: each label's position, then every dc.w token as text and every dc.b value
@@ -673,8 +637,13 @@ def animated(relative, tile_index, tile_count, frame):
 
 
 # the zone's primary and secondary 8x8 art w/ each replacement (relative, tile index, [(start, end) byte ranges]) laid over it
-def terrain_art(primary, secondary, replacements):
-    data = bytearray(decompress(primary) + decompress(secondary))
+def terrain_art(primary, secondary, replacements=None):
+    # single-bank maps have just one source before the replacements list
+    if replacements is None:
+        replacements, secondary = secondary, None
+    data = bytearray(decompress(primary))
+    if secondary and secondary != primary:
+        data.extend(decompress(secondary))
     for relative, index, parts in replacements:
         b = source(relative)
         payload = b''.join(b[start:end] for start, end in parts)
@@ -682,7 +651,7 @@ def terrain_art(primary, secondary, replacements):
     return bytes(data)
 
 
-def terrain_tiles(primary, secondary, replacements):
+def terrain_tiles(primary, secondary, replacements=None):
     return tile_pixels(terrain_art(primary, secondary, replacements))
 
 
@@ -890,8 +859,27 @@ def rom_music(directory=None):
     return json.loads(((directory or MUSIC_ROM) / 'music-rom.json').read_text())
 
 
+def rom_music_song(doc, name, ident, kind):
+    """Resolve one lock-on recording by both its catalog name and sound test id."""
+    if doc['rom']['skdisasmCommit'] != COMMIT:
+        raise ValueError('Music catalog references a different skdisasm revision')
+    songs = [song for song in doc['songs'] if song['name'].lower() == name
+             or song['songId'].lower().removeprefix('$') == ident]
+    if (len(songs) != 1 or songs[0]['name'] != name or songs[0]['kind'] != kind
+            or songs[0]['songId'].lower() != '$' + ident):
+        raise ValueError(f'Missing or unmatched {kind} recording for {name} in music-rom.json')
+    return songs[0]
+
+
 def rom_music_piece(name, directory=None):
-    pieces = [piece for piece in rom_music(directory or MUSIC_ROM)['pieces'] if piece['name'] == name]
+    doc = rom_music() if directory is None or directory == MUSIC_ROM else rom_music(directory)
+    pieces = [piece for piece in doc['pieces'] if piece['name'] == name]
+    if name in ('knuckles', 'knuckles-intro'):
+        song = rom_music_song(doc, 'knuckles', '1f', 'loop')
+        part = 'intro' if name.endswith('-intro') else 'loop'
+        if (len(pieces) != 1 or pieces[0]['songId'] != song['songId'] or pieces[0]['part'] != part
+                or pieces[0]['label'] != song['label'] or song['label'] != 'mus_Knuckles'):
+            raise ValueError(f'Conflicting story recording for {name}')
     assert len(pieces) == 1, name
     return pieces[0]
 
@@ -910,21 +898,86 @@ def wav_pcm(path):
         return audio.readframes(audio.getnframes())
 
 
-# a rom music piece as the zone's or engine's wav (a plain riff: fmt & data only) and its sound record. the piece is
-# already cut: an intro or a once track plays through; a loop piece is one whole driver pass from its own loop start
-def rom_music_record(name, out):
-    piece = rom_music_piece(name)
+def write_music_wav(out, pcm):
     buffer = io.BytesIO()
     with wave.open(buffer, 'wb') as audio:
         audio.setnchannels(2)
         audio.setsampwidth(2)
         audio.setframerate(44100)
-        audio.writeframes(rom_music_pcm(piece))
+        audio.writeframes(pcm)
     write_atomic(out, buffer.getvalue())
+
+
+# a rom music piece as the zone's or engine's wav (a plain riff: fmt & data only) and its sound record. the piece is
+# already cut: an intro or a once track plays through; a loop piece is one whole driver pass from its own loop start
+def rom_music_record(name, out):
+    piece = rom_music_piece(name)
+    write_music_wav(out, rom_music_pcm(piece))
     looping = piece['part'] == 'loop'
     span = f"render samples {piece['renderStartSample']}..{piece['renderEndSample']}"
     metadata = {'loop': looping, 'loopStartSample': 0 if looping else None, 'loopEndSample': piece['sampleCount'] if looping else None, 'songId': piece['songId'], 'songLabel': piece['label'], 'part': piece['part'], 'renderStartSample': piece['renderStartSample'], 'renderEndSample': piece['renderEndSample'], 'sourceProvenance': rel(MUSIC_ROM / 'music-rom.json'), 'transformation': f"FLAC decode of the lossless lock-on ROM render (Genesis Plus GX, Nuked YM2612, no filter); {piece['part']} {span}; stereo 44100 Hz"}
     return sound_record(name, out, MUSIC_ROM / piece['path'], metadata)
+
+
+# * cut points hold for one decode only, so another mp3 or a decoder that gives other samples stops here
+@functools.cache
+def recording_pcm(original, digest, pcm_digest):
+    if sha(original.read_bytes()) != digest:
+        raise ValueError(f'{rel(original)} is not the recording its cut points were measured on')
+    pcm = mp3_pcm(original, 'anull')
+    if sha(pcm) != pcm_digest:
+        raise ValueError(f'{rel(original)} decodes to other samples here, so its cut points do not hold')
+    return pcm
+
+
+class RecordingCut(TypedDict):
+    """One piece of an mp3 recording, in stereo sample frames of its whole decode."""
+
+    title: str
+    sha256: str
+    pcmSha256: str
+    songId: str
+    songLabel: str
+    # intro (plays once) or loop (repeats whole)
+    part: str
+    start: int
+    end: int
+
+
+# music cut from an existing mp3 recording rather than the rom render. recordingPcmSha256 marks such a record, so its
+# provenance names the mp3 & refresh_records cuts it again
+def recorded_music_record(name, out, original, cut: RecordingCut):
+    start, end, looping = cut['start'], cut['end'], cut['part'] == 'loop'
+    pcm = recording_pcm(original, cut['sha256'], cut['pcmSha256'])
+    if not 0 <= start < end <= len(pcm) // 4:
+        raise ValueError(f'{name} is cut outside {rel(original)}')
+    write_music_wav(out, pcm[start * 4:end * 4])
+    return sound_record(name, out, original, {
+        'loop': looping, 'loopStartSample': 0 if looping else None, 'loopEndSample': end - start if looping else None,
+        'songId': cut['songId'], 'songLabel': cut['songLabel'], 'part': cut['part'], 'recordingTitle': cut['title'],
+        'recordingStartSample': start, 'recordingEndSample': end, 'recordingPcmSha256': cut['pcmSha256'],
+        'transformation': f"MP3 recording decoded to stereo 44100 Hz; {cut['part']} samples {start}..{end}; level unchanged",
+    })
+
+
+def check_recorded_music(record):
+    pcm = recording_pcm(PROJECT / record['sourcePath'], record['sourceSha256'], record['recordingPcmSha256'])
+    start, end = record['recordingStartSample'], record['recordingEndSample']
+    assert wav_pcm(PROJECT / record['path']) == pcm[start * 4:end * 4], record['name']
+    assert record['loopEndSample'] == (record['sampleCount'] if record['part'] == 'loop' else None), record['name']
+
+
+# the mp3 recordings behind these sound records, or nothing for a zone whose music is all rom renders
+def recording_provenance(sounds):
+    recordings = {}
+    for sound in (sound for sound in sounds if 'recordingPcmSha256' in sound):
+        entry = recordings.setdefault(sound['sourcePath'], {
+            'path': sound['sourcePath'], 'title': sound['recordingTitle'], 'sha256': sound['sourceSha256'],
+            'bytes': (PROJECT / sound['sourcePath']).stat().st_size, 'decodedPcmSha256': sound['recordingPcmSha256'],
+            'origin': "MP3 from the project owner's music library; not a ROM render", 'pieces': []})
+        entry['pieces'].append({'name': sound['name'], 'startSample': sound['recordingStartSample'],
+                                'endSample': sound['recordingEndSample']})
+    return {'musicRecordings': list(recordings.values())} if recordings else {}
 
 
 # the rom music's provenance summary a catalog or PROVENANCE.json records
@@ -1041,27 +1094,41 @@ def read_catalog():
 # & owners lists the further files its passes live in (recorded only when given, so a one-file intake's record holds)
 def provenance(stage, transformations, owners=()):
     owner, catalog = ZONE / 'intake/intake.py', catalog_file()
-    doc = {'schemaVersion': 1, 'game': 'Sonic the Hedgehog 3 (Sega Genesis, 1994)', 'stage': stage, 'repository': 'https://github.com/sonicretro/skdisasm', 'commit': COMMIT, 'copyright': 'Original game artwork and audio: SEGA / Sonic Team / Sega Technical Institute.', 'disassemblyAttribution': 'Sonic Retro skdisasm contributors; source repository README retained.', 'transformations': transformations, 'sources': list(SOURCES.values()), 'audio': {'sfx': sfx_provenance([*CATALOG['sounds'], *CATALOG['act2']['sounds']]), 'music': json.loads((REF / 'music-downloads.json').read_text()), 'musicRom': rom_music_provenance(), 'note': 'VGM GD3 per-track composer fields are preserved as source metadata and are not asserted as verified authorship.'}, 'catalog': {'path': rel(catalog), 'sha256': sha(catalog.read_bytes())}, 'sourceOwner': {'path': rel(owner), 'sha256': sha(owner.read_bytes())}, **({'sourceOwnerModules': owner_records(owners)} if owners else {}), 'outputCount': output_count(CATALOG), 'act2OutputCount': output_count(CATALOG['act2']), 'toolVersions': tool_versions()}
+    maps = map_catalogs()
+    if any(record.get('kind') == 'super-tails-bird' for record in CATALOG['objects']):
+        transformations = [*transformations, 'Super Tails birds use the first two mapped flight frames and '
+                           'SonicAndTails palette line 0. Death Egg also stores their vertical reflections.']
+    sounds = [sound for group in maps for sound in group['sounds']]
+    counts = {f'act{act}OutputCount': output_count(group) for act, group in enumerate(maps[1:], 2)}
+    doc = {'schemaVersion': 1, 'game': 'Sonic the Hedgehog 3 (Sega Genesis, 1994)', 'stage': stage, 'repository': 'https://github.com/sonicretro/skdisasm', 'commit': COMMIT, 'copyright': 'Original game artwork and audio: SEGA / Sonic Team / Sega Technical Institute.', 'disassemblyAttribution': 'Sonic Retro skdisasm contributors; source repository README retained.', 'transformations': transformations, 'sources': list(SOURCES.values()), 'audio': {'sfx': sfx_provenance(sounds), 'music': json.loads((REF / 'music-downloads.json').read_text()), 'musicRom': rom_music_provenance(), **recording_provenance(sounds), 'note': 'VGM GD3 per-track composer fields are preserved as source metadata and are not asserted as verified authorship.'}, 'catalog': {'path': rel(catalog), 'sha256': sha(catalog.read_bytes())}, 'sourceOwner': {'path': rel(owner), 'sha256': sha(owner.read_bytes())}, **({'sourceOwnerModules': owner_records(owners)} if owners else {}), 'outputCount': output_count(CATALOG), **counts, 'toolVersions': tool_versions()}
     (ZONE / 'PROVENANCE.json').write_text(json.dumps(doc, indent=2) + '\n')
 
 
+def _check_refresh_audio():
+    zones = json.loads((PROJECT / 'engine/maps.json').read_bytes())['zones']
+    if any(zone['id'] == ZONE.name and zone['issuer'] >= 6 for zone in zones):
+        audio = load_module(PROJECT / 'tools/media/prepare-engine-assets.py')
+        audio.check_sk_refresh(map_catalogs())
+
+
 # refresh metadata through its owner without regenerating preserved terrain pixels; a rom music track must hold its
-# music-rom.json piece; vgms maps a looped mp3 track's name to its VGM file under sonic3-vgm/, whose one-loop sample count
-# the track must hold
+# music-rom.json piece & a recorded one its mp3's cut; vgms maps a looped mp3 track's name to its VGM file under
+# sonic3-vgm/, whose one-loop sample count the track must hold
 def refresh_records(vgms):
     global CATALOG
     CATALOG = read_catalog()
+    _check_refresh_audio()
     prior = json.loads((ZONE / 'PROVENANCE.json').read_text())
     if prior['commit'] != COMMIT:
         raise ValueError(f'cannot refresh native sources recorded at {prior["commit"]}')
     for record in prior['sources']:
-        relative = PurePosixPath(record['path']).relative_to(rel(SOURCE)).as_posix()
+        relative = PurePosixPath(record['path']).relative_to(rel(SOURCE_PATH)).as_posix()
         source(relative)
         if record['sha256'] != SOURCES[relative]['sha256']:
             raise ValueError(f'{relative}: native bytes differ from the prior receipt')
         SOURCES[relative] = {**record, **SOURCES[relative]}
-    act2 = CATALOG['act2']
-    for record in [record for group in [CATALOG, act2] for section in ['terrain', 'background', 'objects'] for record in group[section]]:
+    maps = map_catalogs()
+    for record in [record for group in maps for section in ['terrain', 'background', 'objects'] for record in group[section]]:
         payload = (PROJECT / record['path']).read_bytes()
         assert sha(payload) == record['sha256'] and len(payload) == record['bytes'], record['name']
         # a composed record (angel island's) lists several source files in one field
@@ -1070,7 +1137,7 @@ def refresh_records(vgms):
             for relative in [value] if isinstance(value, str) else value or []:
                 if (SOURCE / relative).is_file():
                     source(relative)
-    for record in CATALOG['sounds'] + act2['sounds']:
+    for record in (record for group in maps for record in group['sounds']):
         payload, original = (PROJECT / record['path']).read_bytes(), (PROJECT / record['sourcePath']).read_bytes()
         assert sha(payload) == record['sha256'] and len(payload) == record['bytes'], record['name']
         assert sha(original) == record['sourceSha256'], record['name']
@@ -1084,6 +1151,8 @@ def refresh_records(vgms):
             assert record['sourceProvenance'] == rel(source_file.parent / 'music-rom.json'), record['name']
             assert record['sampleCount'] == piece['sampleCount'] and sha(wav_pcm(PROJECT / record['path'])) == piece['pcmSha256'], record['name']
             assert record['loopEndSample'] == (record['sampleCount'] if piece['part'] == 'loop' else None), record['name']
+        elif 'recordingPcmSha256' in record:
+            check_recorded_music(record)
         elif record['name'] in vgms:
             vgm = VGM / vgms[record['name']]
             header = vgm.read_bytes()
@@ -1097,9 +1166,32 @@ def refresh_records(vgms):
             assert payload == original, record['name']
 
 
+def _prepare_birds():
+    zones = json.loads((PROJECT / 'engine/maps.json').read_bytes())['zones']
+    zone = next((item for item in zones if item['id'] == ZONE.name), None)
+    if not zone or zone['issuer'] < 6 or not any(2 in row['modes'] for row in zone['maps']):
+        return
+    art_path = 'General/Sprites/Tails/Art/Super Tails birds.kosm'
+    mapping = 'General/Sprites/Tails/Map - Super Tails birds.asm'
+    art = decompress(art_path)
+    palette = genesis_rgb(source(SONIC_PALETTE)[:32])
+    frames, _ = mapping_frames(mapping)
+    objects = CATALOG['objects']
+    objects[:] = [record for record in objects if record.get('kind') != 'super-tails-bird']
+    for frame in range(4 if ZONE.name == 'death-egg' else 2):
+        width, height, pixels, pivot = render_mapping(art, frames[frame % 2])
+        if frame >= 2:
+            pixels = flip(pixels, width, height, False, True)
+            pivot = {**pivot, 'y': height - pivot['y']}
+        emit('objects', f'super-tails-bird-{frame}', width, height, pixels, palette, pivot,
+             kind='super-tails-bird', frame=frame, wet=False, sourceArt=art_path,
+             sourceMapping=mapping, sourcePalette=SONIC_PALETTE, sourceFrame=frame % 2)
+
+
 # a gzipped catalog is rewritten only when its json changes (mtime 0 keeps the bytes reproducible), so another zlib's
 # output never churns an unchanged catalog
 def save_catalog():
+    _prepare_birds()
     path, payload = catalog_file(), (json.dumps(CATALOG, indent=2) + '\n').encode()
     if path.suffix != '.gz':
         write_atomic(path, payload)
@@ -1112,7 +1204,7 @@ def save_catalog():
 # its period), every cell reached; & no unnamed file under a section the intake writes (a stale file fails)
 def validate_terrain():
     paths = {shot['path'] for shot in CATALOG.get('menuShots', [])}
-    for group in [CATALOG, CATALOG['act2']]:
+    for group in map_catalogs():
         paths.update(record['path'] for section in ['terrain', 'background', 'objects', 'sounds'] for record in group[section])
         records = {record['name']: record for record in group['terrain']}
         reached = collections.Counter()
@@ -1154,9 +1246,9 @@ def validate_terrain():
 # notes & owners the intake's further files, as provenance takes them
 def validate_catalog(audit=None, owners=()):
     path = ZONE / 'media-validation.json'
-    act2 = CATALOG['act2']
-    images = CATALOG['terrain'] + CATALOG['background'] + CATALOG['objects'] + act2['terrain'] + act2['background'] + act2['objects']
-    sounds = CATALOG['sounds'] + act2['sounds']
+    maps = map_catalogs()
+    images = [record for group in maps for section in ('terrain', 'background', 'objects') for record in group[section]]
+    sounds = [record for group in maps for record in group['sounds']]
     records = images + sounds
     names = {record['name'] for record in records}
     assert len(names) == len(records)
@@ -1172,7 +1264,8 @@ def validate_catalog(audit=None, owners=()):
     for record in sounds:
         with wave.open(str(PROJECT / record['path']), 'rb') as audio:
             assert (audio.getframerate(), audio.getnframes(), audio.getnchannels()) == (record['sampleRate'], record['sampleCount'], record['channels']), record['name']
-    groups = list(CATALOG['animations'].get('objects', {}).values()) + list(act2['animations'].get('objects', {}).values()) + [record['animation'] for record in images if 'animation' in record]
+    groups = [animation for group in maps for animation in group['animations'].get('objects', {}).values()]
+    groups.extend(record['animation'] for record in images if 'animation' in record)
     for group in groups:
         for field in ['frames', 'baseFrames', 'handFrames', 'projectileFrames']:
             assert all(name in names for name in group.get(field, [])), group
@@ -1184,11 +1277,13 @@ def validate_catalog(audit=None, owners=()):
             assert len(group['frames']) == len(group['durationsTicks']) and all(tick > 0 for tick in group['durationsTicks']), group
         if 'periodTicks' in group:
             assert sum(group['durationsTicks']) == group['periodTicks'], group
-    assert not CATALOG.get('objectIntakeGaps')
+    assert not any(group.get('objectIntakeGaps') for group in maps)
     validate_terrain()
-    receipt = dict(status='pass', assetCount=len(records), counts={section: len(CATALOG[section]) for section in ['terrain', 'background', 'objects', 'sounds']}, act2Counts={section: len(act2[section]) for section in ['terrain', 'background', 'objects', 'sounds']}, bytes=sum(record['bytes'] for record in records), decodedImageBytes=sum(record['width'] * record['height'] * 4 for record in images), requiredMappingGaps=CATALOG.get('objectIntakeGaps', []), hashesAndDimensionsVerified=True, animationReferencesAndTimingVerified=True, terrainContractVerified=True, catalogSha256=sha(catalog_file().read_bytes()))
+    counts = {f'act{act}Counts': {section: len(group[section]) for section in ('terrain', 'background', 'objects', 'sounds')}
+              for act, group in enumerate(maps[1:], 2)}
+    receipt = dict(status='pass', assetCount=len(records), counts={section: len(CATALOG[section]) for section in ['terrain', 'background', 'objects', 'sounds']}, **counts, bytes=sum(record['bytes'] for record in records), decodedImageBytes=sum(record['width'] * record['height'] * 4 for record in images), requiredMappingGaps=CATALOG.get('objectIntakeGaps', []), hashesAndDimensionsVerified=True, animationReferencesAndTimingVerified=True, terrainContractVerified=True, catalogSha256=sha(catalog_file().read_bytes()))
     if audit:
         receipt['fidelityAudit'] = audit
     # no timestamp: an unchanged intake rerun leaves the committed receipt byte-identical, and git dates each change
-    receipt['metadataRefresh'] = {'workflow': 'tools/media/prepare-assets.py --zone ' + ZONE.name + ': intake passes -> save_catalog -> provenance -> validate_catalog', 'catalogSha256': receipt['catalogSha256'], 'behaviorSourceSha256': CATALOG['animations'].get('behaviorSource', {}).get('sha256'), 'sourceOwnerSha256': sha((ZONE / 'intake/intake.py').read_bytes()), **({'sourceOwnerModules': owner_records(owners)} if owners else {}), 'nativeSourceCount': len(SOURCES), 'nativeSourceHashesVerified': all(sha((PROJECT / record['path']).read_bytes()) == record['sha256'] for record in SOURCES.values()), 'mediaFilesRechecked': len(records), 'note': 'Current asset headers, file hashes, animation references and positive timing tables verified. Source/adaptation descriptions refreshed; this receipt does not establish native gameplay or cycle-exact behavior.'}
+    receipt['metadataRefresh'] = {'workflow': 'tools/media/prepare-assets.py --zone ' + ZONE.name + ': intake passes -> save_catalog -> provenance -> validate_catalog', 'catalogSha256': receipt['catalogSha256'], 'behaviorSourceSha256': CATALOG['animations'].get('behaviorSource', {}).get('sha256'), 'sourceOwnerSha256': sha((ZONE / 'intake/intake.py').read_bytes()), **({'sourceOwnerModules': owner_records(owners)} if owners else {}), 'nativeSourceCount': len(SOURCES), 'nativeSourceHashesVerified': all(sha((SOURCE / name).read_bytes()) == record['sha256'] for name, record in SOURCES.items()), 'mediaFilesRechecked': len(records), 'note': 'Current asset headers, file hashes, animation references and positive timing tables verified. Source/adaptation descriptions refreshed; this receipt does not establish native gameplay or cycle-exact behavior.'}
     path.write_text(json.dumps(receipt, indent=2) + '\n')

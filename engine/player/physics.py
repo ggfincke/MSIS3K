@@ -6,6 +6,7 @@ from typing import TypedDict
 
 from engine.core.blocks import L, V, abs_, add, broadcast, call, clamp, cos, div, held, math, procedure, repeat, sin, when
 from engine.objects.rows import put
+from engine.player import super_forms
 
 GROUND_GRACE_TICKS = 6
 
@@ -208,12 +209,17 @@ def _hurt_arc():
 
 
 # down turns the bubble shield's existing stomp into its source bounce
-def _air_stomp():
+def _air_stomp(expansion, forms):
+    bubble = V.obj_shield.eq(7) & ~V.s3k_shield_used & V.obj_invincibility_ticks.eq(0)
+    if expansion:
+        # Sonic_ShieldMoves checks super state before all three elemental actions. keep the regular stomp
+        bubble = bubble & V.s3k_super_active.eq(0)
     return when(V.edge_down & ~V.hurt_active, [
         V.s3k_spring_down_pending.set(0),
-        when(V.obj_shield.eq(7) & ~V.s3k_shield_used & V.obj_invincibility_ticks.eq(0), [
+        when(bubble, [
             call('s3k_cancel_air_moves'), V.s3k_shield_used.set(1), V.s3k_shield_action.set(7),
-            V.s3k_shield_ticks.set(12),
+            # the dive animation ends after 6 + 19 ticks. the bounce stays armed until landing
+            V.s3k_shield_ticks.set(25 if forms else 12),
             V.air_action_taken.set(1), V.air_action_used.set(1), V.stomp_active.set(1), V.vx.set(0),
             V.ground_speed.set(0), V.vy.set(-8), V.rolling.set(1), broadcast('sfx_bubble_attack'),
         ], else_=[
@@ -275,10 +281,11 @@ def _jump_or_homing():
     ])
 
 
-def _homing():
+def _homing(reverse):
     homing_speed = 16 * V.s3k_homing_scale
+    dy = V.target_y - V.player_y
     return when(V.target_valid, [
-        V.homing_dx.set(V.target_x - V.player_x), V.homing_dy.set(V.target_y - V.player_y),
+        V.homing_dx.set(V.target_x - V.player_x), V.homing_dy.set(dy * V.s3k_gravity if reverse else dy),
         V.homing_distance.set(sqrt(sq(V.homing_dx) + sq(V.homing_dy))),
         when(V.homing_distance > 0.01, [
             V.vx.set(V.homing_dx / V.homing_distance * homing_speed),
@@ -288,7 +295,7 @@ def _homing():
 
 
 # an air dash, or its recovery, else the ordinary steering & gravity
-def _dash_or_steer():
+def _dash_or_steer(air_gravity):
     return when((V.air_dash_ticks > 0) | (V.dash_recovery_ticks > 0), [
         when(V.air_dash_ticks > 0, [V.facing.set(V.dash_direction)]),
         # retain the original thirty-hertz burst, uncurl, drag, and braking at sixty hertz; the dash halves underwater
@@ -305,7 +312,7 @@ def _dash_or_steer():
                 V.vx.change(V.input_axis * (0.09 * V.s3k_speed_mul) * V.environment_speed),
             ]),
         ]),
-        V.vy.change(V.s3k_air_gravity),
+        *(air_gravity or [V.vy.change(V.s3k_air_gravity)]),
     ])
 
 
@@ -346,6 +353,8 @@ class PhysicsOptions(TypedDict, total=False):
     # sampleInput & groundFriction: the zone's fragments
     sample_input: list
     ground_friction: list
+    air_gravity: list
+    before_jump: list
     # afterMotion: the live rider's fragment after collision and base pose selection
     after_motion: list
     releases: dict
@@ -354,6 +363,7 @@ class PhysicsOptions(TypedDict, total=False):
     stick_to_convex: dict
     # the character seams (engine/player/characters.py characters_live)
     characters: bool
+    zone_id: str
 
 
 class _PhysicsBuilder:
@@ -367,12 +377,23 @@ class _PhysicsBuilder:
         self.hurt_guard, self.sample_input = options.get('hurt_guard'), options.get('sample_input')
         self.ground_friction, self.water_run = options.get('ground_friction'), options.get('water_run', False)
         self.after_motion = options.get('after_motion')
+        self.air_gravity = options.get('air_gravity')
+        self.before_jump = options.get('before_jump')
         self.forced_roll, self.stick = options.get('forced_roll'), options.get('stick_to_convex')
         self.releases = {} if options.get('releases') is None else options['releases']
         self.chars = options.get('characters', False)
+        zone_id = options.get('zone_id')
+        self.expansion = super_forms.enabled(zone_id)
+        self.forms = self.expansion and zone_id != 'doomsday'
+        self.reverse = super_forms.inverted_zone(zone_id)
         self.declarations = [{'id': id, 'kind': 'variable', 'name': id, 'initialValue': value}
                              for id, value in _PLAYER_STATE.items()]
+        if self.expansion:
+            self.declarations.extend(super_forms.declarations(zone_id))
         self.procedures = []
+
+    def vertical(self, speed):
+        return speed * V.s3k_gravity if self.reverse else speed
 
     def proc(self, id, body, *, label=None, comment=None):
         self.procedures.append(procedure(id, body, label=label, comment=comment))
@@ -518,6 +539,8 @@ class _PhysicsBuilder:
         if self.chars:
             machinery = when(V.s3k_p2_pass.eq(0), [machinery])
         self.proc('s3k_kill_clear', [
+            when(V.s3k_p2_pass.eq(0), super_forms.clear()) if self.expansion else [],
+            [V.s3k_shoes_masked.set(0), V.s3k_super_phase.set(0)] if self.forms else [],
             call('s3k_cancel_air_moves'), V.obj_invincibility_ticks.set(0), V.obj_boss_controlled.set(0),
             V.move_lock.set(0),
             V.s3k_spring_boost_block.set(0), V.s3k_drop_release_ticks.set(0), V.s3k_shield_used.set(0),
@@ -532,24 +555,35 @@ class _PhysicsBuilder:
             V.s3k_water_running.set(0), self.char_clear(),
         ])
 
+    def _fell_out(self):
+        if not self.reverse:
+            return V.player_y < V.kill_y
+        # Player_Boundary_CheckBottom switches to Camera_min_Y_pos in reverse gravity, $70 over the top center bound
+        above = ~(V.player_y < V.s3k_cam_max_y + 0x70) & (V.kill_y > -1e9)
+        return (V.s3k_gravity.eq(1) & (V.player_y < V.kill_y)) | ((V.s3k_gravity < 0) & above)
+
     def _respawn(self):
         # the kill entry (s3 Kill_Character); every hazard, crush & the kill line call it, a second kill a tick is a no-op.
         # it keeps the last loss position & the scan's object label, drops what a kill clears & launches sonic w/ the death
         # pose from the view's bottom edge at most (Player_Boundary_CheckBottom's Camera_max_Y_pos + $E0; kill_y is lower)
         # * deaths still counts the kill (the deaths_before gates & the audio death watch); s3k_respawns counts the respawn
+        edge = V.camera_y - self.vertical(181)
+        beyond = self.vertical(V.player_y - edge) < 0 if self.reverse else V.player_y < edge
         kill = when(V.s3k_dead.eq(0), [
             V.s3k_death_x.set(V.player_x), V.s3k_death_y.set(V.player_y), V.s3k_death_plane.set(V.s3k_collision_plane),
             V.s3k_death_cause.set('damage'), V.s3k_death_object.set(V.obj_current_kind),
-            when(V.player_y < V.kill_y, [
+            when(self._fell_out(), [
                 V.s3k_death_cause.set('fall'), V.s3k_death_object.set(''),
-                when(V.player_y < V.camera_y - 181, [V.player_y.set(V.camera_y - 181)]),
+                when(beyond, [V.player_y.set(edge)]),
             ]),
             V.deaths.change(1), call('s3k_kill_clear'),
-            V.s3k_dead.set(1), V.vy.set(7), V.s3k_player_priority.set(1), V.player_pose.set('death'),
+            V.s3k_dead.set(1), V.vy.set(self.vertical(7)), V.s3k_player_priority.set(1), V.player_pose.set('death'),
         ])
         # a characters build's cpu sidekick (the swap's second pass) dies w/o the run's death, lives, camera or music:
         # his record clears & he flies back in (Tails_CPU_routine 2, engine/player/sidekick.py)
         sidekick_kill = [call('s3k_kill_clear'), V.s3k_sidekick.set(2), V.s3k_cpu_routine.set(2)]
+        if self.expansion:
+            sidekick_kill.append(V.s3k_cpu_flight_timer.set(0))
         self.proc('physics_respawn', [when(V.s3k_p2_pass, sidekick_kill, else_=[kill]) if self.chars else kill])
 
     def _dead_tick(self):
@@ -557,10 +591,15 @@ class _PhysicsBuilder:
         # then MoveSprite_TestGravity moves & adds $38; passing it starts loc_12432's 60-tick hold & takes the life, the
         # hold waits out s3k_over's panel before s3k_dead_respawn (engine/game.py); the splash (its own object) animates on
         death_drop = 32
+        past_view = V.player_y < V.camera_y - (180 + death_drop)
+        if self.reverse:
+            # loc_123DE includes the line 16px above the view. loc_12408 waits until below the normal line
+            above_view = ~(V.player_y < V.camera_y + (180 + 16))
+            past_view = ((V.s3k_gravity < 0) & above_view) | ((V.s3k_gravity > 0) & past_view)
         self.proc('s3k_dead_tick', [
             V.player_pose.set('death'), when(V.water_splash_ticks > 0, [V.water_splash_ticks.change(-1)]),
             when(V.s3k_dead.eq(1), [
-                when(V.player_y < V.camera_y - (180 + death_drop), [
+                when(past_view, [
                     V.s3k_dead.set(2), V.s3k_dead_ticks.set(60), V.lives.change(-1),
                     # loc_12432 clears Time_over_flag when the last life goes, so a time over then reads as GAME OVER
                     when(V.lives < 1, [
@@ -569,7 +608,7 @@ class _PhysicsBuilder:
                         when(V.s3k_time_over, [V.s3k_over.set(2), call('s3k_over_start')]),
                     ]),
                 ]),
-                V.player_y.change(V.vy), V.vy.change(-56 / 256),
+                V.player_y.change(V.vy), V.vy.change(self.vertical(-56 / 256)),
             ], else_=[
                 when(V.s3k_over.eq(0), [
                     V.s3k_dead_ticks.change(-1), when(V.s3k_dead_ticks < 1, [call('s3k_dead_respawn')]),
@@ -579,7 +618,8 @@ class _PhysicsBuilder:
         ])
 
     # s3 HurtCharacter knocks away from the hazard's x (a tie goes right) at 2/4 dry or 1/2 wet; sonic faces the hazard
-    # a hit ends any carrier's ride & the zone's holds (releases['hurt']) so the arc owns the motion
+    # a hit ends any carrier's ride & the zone's holds (releases['hurt']) so the arc owns the motion. releases['grip']
+    # runs while obj_tunnel still names the ridden row
     def _hurt_start(self):
         return [
             V.grounded.set(0), V.spin_charge.set(0), V.rolling.set(0), V.air_action_used.set(1),
@@ -587,9 +627,9 @@ class _PhysicsBuilder:
             call('s3k_cancel_air_moves'), V.obj_boss_controlled.set(0),
             V.hurt_active.set(1), V.s3k_hurt_ticks.set(0), V.s3k_jumping.set(0),
             V.s3k_hurt_facing.set(-1), when(V.player_x < V.damage_source_x, [V.s3k_hurt_facing.set(1)]),
-            V.vx.set(V.s3k_hurt_facing * -2), V.vy.set(4),
-            when(V.in_water, [V.vx.set(V.s3k_hurt_facing * -1), V.vy.set(2)]),
-            V.facing.set(V.s3k_hurt_facing), V.obj_tunnel.set(0), V.obj_controlled.set(0),
+            V.vx.set(V.s3k_hurt_facing * -2), V.vy.set(self.vertical(4)),
+            when(V.in_water, [V.vx.set(V.s3k_hurt_facing * -1), V.vy.set(self.vertical(2))]),
+            V.facing.set(V.s3k_hurt_facing), self.releases.get('grip', []), V.obj_tunnel.set(0), V.obj_controlled.set(0),
             self.releases.get('hurt', []), self.char_clear(),
         ]
 
@@ -620,10 +660,12 @@ class _PhysicsBuilder:
                 V.invulnerable_ticks.set(120), *knockback,
             ], else_=[hit])
         # a dead sonic takes no hit: a hazard later in the kill tick's contact loop must not knock the death launch away
+        vulnerable = V.invulnerable_ticks.eq(0) & V.obj_invincibility_ticks.eq(0) & V.s3k_dead.eq(0)
+        if self.expansion:
+            # another row can still touch the player on the frame a giant ring took control
+            vulnerable = vulnerable & V.s3k_super_active.eq(0) & V.s3k_ring_hold.eq(0)
         self.proc('physics_damage', [
-            when(V.invulnerable_ticks.eq(0) & V.obj_invincibility_ticks.eq(0) & V.s3k_dead.eq(0), [
-                V.s3k_water_running.set(0), hit,
-            ]),
+            when(vulnerable, [V.s3k_water_running.set(0), hit]),
         ])
 
     def _launch(self):
@@ -658,16 +700,17 @@ class _PhysicsBuilder:
                 when(V.homing_active | (V.hit_request > 0), [V.vx.set(0), V.ground_speed.set(0)]),
                 V.homing_active.set(0), V.target_valid.set(0), V.air_action_used.set(0), V.air_boost_used.set(0),
                 V.air_dash_ticks.set(0), V.dash_recovery_ticks.set(0), V.air_boost_ticks.set(0),
-                V.stomp_active.set(0), V.grounded.set(0), V.vy.set(V.s3k_rebound_speed), V.jump_cut_possible.set(0),
+                V.stomp_active.set(0), V.grounded.set(0), V.vy.set(self.vertical(V.s3k_rebound_speed)), V.jump_cut_possible.set(0),
                 V.boost.change(20), clamp('boost', 0, 100), V.rolling.set(1), V.player_pose.set('jump'),
                 V.spin_charge.set(0), V.coyote_ticks.set(0), V.jump_buffer.set(0),
             ]),
         ])
 
-    # the rebound ends sonic's jump (no cut re-arms at a surface exit); nothing in Touch_Enemy writes jumping, which
-    # a characters build's tails or knuckles as player 1 keeps, so tails can still start flight (Tails_Test_For_Flight)
+    # touch_enemynormal preserves an airborne jump. sonic can still transform once the rebound slows
     def _rebound_unjump(self):
         ended = V.s3k_jumping.set(0)
+        if self.forms:
+            return when(V.s3k_p2_pass.eq(1) | (V.s3k_char.eq(0) & V.grounded), [ended])
         return when(V.s3k_char.eq(0) | V.s3k_p2_pass.eq(1), [ended]) if self.chars else ended
 
     def _jump(self):
@@ -679,11 +722,13 @@ class _PhysicsBuilder:
         dry, wet = (V.s3k_char_jump_dry, V.s3k_char_jump_wet) if self.chars else (6.875, 4.5)
         self.proc('physics_jump', [
             V.s3k_water_running.set(0), V.s3k_jumping.set(1), V.s3k_jump_impulse.set(dry),
+            when(V.s3k_super_active & V.s3k_char.eq(0), [V.s3k_jump_impulse.set(8)]) if self.forms else [],
             when(V.in_water, [V.s3k_jump_impulse.set(wet)]),
             V.vx.set(cos(angle) * V.ground_speed - sin(angle) * V.s3k_jump_impulse),
             V.vy.set(sin(angle) * V.ground_speed + cos(angle) * V.s3k_jump_impulse),
             V.s3k_jump_nudge_x.set(sin(angle) * -0.6), V.player_x.change(V.s3k_jump_nudge_x),
-            V.player_y.change(cos(angle) * 0.6),
+            V.player_y.change(self.vertical(cos(angle) * 0.6)),
+            self.before_jump,
             V.grounded.set(0), V.jump_buffer.set(0), V.coyote_ticks.set(0),
             V.rolling.set(1), V.spin_charge.set(0), V.air_action_used.set(0), V.air_boost_used.set(0),
             V.jump_cut_possible.set(1), V.homing_active.set(0), V.stomp_active.set(0), V.player_pose.set('jump'),
@@ -707,6 +752,10 @@ class _PhysicsBuilder:
         rolling = self._rolling()
         running = _running()
         slope_repel = _slope_repel()
+        # a fresh press that didn't rev already cleared the duck check before braking slowed the player
+        ducking = held('down') & (abs_(V.ground_speed) < 1)
+        if self.forms:
+            ducking = ducking & ~V.edge_z
         self.proc('physics_ground_input', [
             # s3 water running is airborne & bleeds only $C a frame w/o input, so the friction step is variable (the
             # zone's ground_friction fragment follows); Sonic_Move's & Sonic_RollSpeed's friction read Acceleration,
@@ -764,7 +813,7 @@ class _PhysicsBuilder:
                 # Sonic_MdRoll skips Sonic_Jump while the flag is set: the press is spent, & rolling off a ledge leaves
                 # no coyote jump
                 when(self.forced(), [V.jump_buffer.set(0), V.coyote_ticks.set(0)]) if self.forced_roll else [],
-                when((V.jump_buffer > 0) & ~(held('down') & (abs_(V.ground_speed) < 1)), [call('physics_jump')]),
+                when((V.jump_buffer > 0) & ~ducking, [call('physics_jump')]),
             ]),
             V.input_axis.set(V.s3k_raw_input_axis),
         ])
@@ -831,6 +880,23 @@ class _PhysicsBuilder:
 
     def _air_input(self):
         self._air_rules()
+        motion = [
+            # a wet launch keeps its slower attack speed through the surface; entering water can only reduce it
+            when(V.homing_active, [
+                when(~V.s3k_homing_was_active, [
+                    V.s3k_homing_scale.set(1), when(V.in_water, [V.s3k_homing_scale.set(0.5)]),
+                ]),
+                when(V.in_water, [V.s3k_homing_scale.set(0.5)]),
+            ]),
+            when(V.homing_active, [_homing(self.reverse)], else_=[
+                _dash_or_steer(self.air_gravity), call('shorten_jump_on_release'),
+            ]),
+            call('apply_jump_apex_drag'), call('limit_air_speed'),
+            # a stomp or air boost ends the jump, so a later surface exit must not re-arm its cut
+            when(V.air_action_taken, [V.s3k_jumping.set(0)]), call('s3k_drop_tick'),
+        ]
+        comment = ('Gravity comes before the jump cut and apex drag. Sonic 3 (Sonic_MdAir) '
+                   'moves the player after both, then adds gravity.')
         self.proc('physics_air_input', [
             when(~V.s3k_boost_direction.eq(0), [V.input_axis.set(V.s3k_boost_direction)]),
             when(V.hurt_active, _hurt_arc(), else_=[
@@ -839,31 +905,21 @@ class _PhysicsBuilder:
                 call('choose_gravity_and_jump_height'),
                 V.air_action_taken.set(0),
                 self._air_moves(),
-                # a wet launch keeps its slower attack speed through the surface; entering water can only reduce it
-                when(V.homing_active, [
-                    when(~V.s3k_homing_was_active, [
-                        V.s3k_homing_scale.set(1), when(V.in_water, [V.s3k_homing_scale.set(0.5)]),
-                    ]),
-                    when(V.in_water, [V.s3k_homing_scale.set(0.5)]),
-                ]),
-                when(V.homing_active, [_homing()], else_=[_dash_or_steer(), call('shorten_jump_on_release')]),
-                call('apply_jump_apex_drag'), call('limit_air_speed'),
-                # a stomp or air boost ends the jump, so a later surface exit must not re-arm its cut
-                when(V.air_action_taken, [V.s3k_jumping.set(0)]), call('s3k_drop_tick'),
+                *motion,
             ]),
             V.input_axis.set(V.s3k_raw_input_axis),
         ], label='update airborne movement',
-           comment='Gravity comes before the jump cut and apex drag. Sonic 3 (Sonic_MdAir) '
-                   'moves the player after both, then adds gravity.')
+           comment=comment)
 
     # sonic's air moves (a stomp, an air boost, up+z's shield move, then z); a characters build runs them for sonic only,
     # w/ the tails assist's up+z call ahead of the shield's, and the other characters' own air start in their place
     def _air_moves(self):
+        stomp = _air_stomp(self.expansion, self.forms)
         if not self.chars:
             # shield moves use up+z ahead of the jump/homing branch
-            return [_air_stomp(), _air_boost_start(), call('s3k_shield_air_input'), _jump_or_homing()]
+            return [stomp, _air_boost_start(), call('s3k_shield_air_input'), _jump_or_homing()]
         return [when(V.s3k_char.eq(0), [
-            _air_stomp(), _air_boost_start(), call('s3k_assist_input'), call('s3k_shield_air_input'), _jump_or_homing(),
+            stomp, _air_boost_start(), call('s3k_assist_input'), call('s3k_shield_air_input'), _jump_or_homing(),
         ], else_=[call('s3k_char_air_start')])]
 
     # a characters build's character clear (engine/player/characters.py s3k_char_clear) at a hit, launch, kill or reset
@@ -883,10 +939,27 @@ class _PhysicsBuilder:
         # speed shoes (Monitor_Give_SpeedShoes) double the run cap, both accelerations & the frictions & lift the air cap
         # 8 -> 13 (still under the boost's 14) for 1200 ticks, in & out of water; Deceleration stays $80 & rolling has no
         # cap, and expiry falls back to the current environment's speeds (Sonic_InWater drops them on a crossing instead)
+        substeps = [
+            V.step_count.set(math('ceiling', _speed() / 4)),
+            when(V.step_count < 1, [V.step_count.set(1)]),
+            V.step_index.set(0), repeat(V.step_count, [V.step_index.change(1), call('physics_substep')]),
+        ]
+
+        def shoes():
+            return super_forms.shoes_active() if self.forms else (V.s3k_shoes_ticks > 0)
+
         self.proc('physics_tick', [when(V.mode.eq('play'), [
+            super_forms.sync_gravity() if self.reverse else [],
+            when(V.s3k_p2_pass.eq(0), super_forms.pre_motion()) if self.forms else [],
+            when(V.s3k_shoes_ticks.eq(0), [V.s3k_shoes_masked.set(0)]) if self.forms else [],
             # the sum turns the shoes test into the 1 or 2 the speeds scale by
-            V.s3k_speed_mul.set(add(1, V.s3k_shoes_ticks > 0)), V.s3k_air_cap.set(8),
-            when(V.s3k_shoes_ticks > 0, [V.s3k_air_cap.set(13)]),
+            V.s3k_speed_mul.set(add(1, shoes())), V.s3k_air_cap.set(8),
+            when(shoes(), [V.s3k_air_cap.set(13)]),
+            super_forms.motion() if self.forms else [],
+            # Animate_Sprite restarts idle only on natural expiry. stage_ticks advances after both players
+            when(V.obj_shield.eq(7) & V.s3k_shield_ticks.eq(1), [
+                V.s3k_bubble_idle_start.set(V.stage_ticks + 1),
+            ]) if self.forms else [],
             [when(V[id] > 0, [V[id].change(-1)]) for id in ('s3k_drop_release_ticks', 's3k_shield_ticks',
                                                               's3k_shoes_ticks')],
             when(V.s3k_shield_ticks.eq(0) & ~V.s3k_shield_action.eq(7), [V.s3k_shield_action.set(0)]),
@@ -907,13 +980,15 @@ class _PhysicsBuilder:
             when(V.coyote_ticks > 0, [V.coyote_ticks.change(-1)]),
             when(V.edge_z, [V.jump_buffer.set(6)]),
             call('physics_begin_skid'),
+            # only input and character moves use local up. paths, objects and swept positions stay in world space
+            V.vy.set(self.vertical(V.vy)) if self.reverse else [],
             self._input_step(),
+            V.vy.set(self.vertical(V.vy)) if self.reverse else [],
             call('s3k_water_run_tick') if self.water_run else [],
             V.s3k_push_side.set(0),
-            V.step_count.set(math('ceiling', _speed() / 4)),
-            when(V.step_count < 1, [V.step_count.set(1)]),
-            V.step_index.set(0), repeat(V.step_count, [V.step_index.change(1), call('physics_substep')]),
+            *substeps,
             self.char_seam('s3k_char_after_steps'),
+            when(V.s3k_char.eq(1), [V.tails_vy.set(self.vertical(V.vy))]) if self.reverse else [],
             call('physics_finish_skid'),
             when(_speed() > V.peak_speed, [V.peak_speed.set(_speed())]),
             when(V.grounded & (abs_(V.surface_angle) > V.ground_angle_abs_peak), [
@@ -928,8 +1003,9 @@ class _PhysicsBuilder:
                 when(V.hurt_active, [V.player_pose.set('hurt')]),
             ]),
             when(V.player_pose.eq('push'), [V.s3k_push_ticks.change(1)], else_=[V.s3k_push_ticks.set(0)]),
-            when(V.player_y < V.kill_y, [call('physics_respawn')]),
+            when(self._fell_out(), [call('physics_respawn')]),
             call('physics_record_input'),
+            when(V.s3k_p2_pass.eq(0), super_forms.post_motion()) if self.forms else [],
         ])])
 
 

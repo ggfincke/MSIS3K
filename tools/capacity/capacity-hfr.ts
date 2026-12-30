@@ -2,16 +2,16 @@
 // playwright hfr benchmark runner: bounded archive validation, cold/warm transfer accounting, isolated per-rate normal scheduling & guarded cleanup
 
 import {launchServer} from '../verify/browser.ts'
-import {isDeepStrictEqual} from 'node:util'
-import {PACER_MIN_HZ, PACER_MAX_HZ, SYNTHETIC_MAX_HZ, withinRateTolerance, RATE_TOLERANCE} from './capacity-rates.ts'
+import {isDeepStrictEqual, promisify} from 'node:util'
+import {PACER_MIN_HZ, PACER_MAX_HZ, SYNTHETIC_MAX_HZ, hardwareRenderer, physicalEvidenceValid, withinRateTolerance, RATE_TOLERANCE} from './capacity-rates.ts'
 import {createServer} from 'node:http'
 import type {Socket} from 'node:net'
-import {readdir} from 'node:fs/promises'
+import {readdir, readFile, realpath} from 'node:fs/promises'
 import {readBoundedFile} from './capacity-inputs.ts'
 import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
-import {execFileSync} from 'node:child_process'
-import {dirname, join, resolve} from 'node:path'
+import {execFile, execFileSync} from 'node:child_process'
+import {basename, dirname, join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {createHash} from 'node:crypto'
 import {media, toolkit} from '../core/toolkit.mjs'
@@ -27,6 +27,7 @@ import type {
   HfrSceneConfig,
   LoadPhaseReport,
   ProcessMemoryByType,
+  PhysicalMonitor,
   ProcessMemorySnapshot,
   RateRunReport,
   RenderBackend,
@@ -49,7 +50,7 @@ export interface HfrRunOptions {
   swiftshader: boolean
   allowSyntheticFallback: boolean
   enableGpuProbe: boolean
-  scene: HfrSceneConfig
+  scene: Omit<HfrSceneConfig, 'zoneIndex'> & {zoneIndex?: number}
   browserChannel?: string
 }
 
@@ -80,7 +81,6 @@ interface RateSchedulePlan {
 const require = createRequire(join(toolkit, 'package.json'))
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const MAC = process.platform === 'darwin'
-const SOFTWARE_GL = /swiftshader|llvmpipe|softpipe/i
 const SHA256_RE = /^[0-9a-f]{64}$/
 const LAUNCH_TIMEOUT_MS = 60_000
 const CONTEXT_TIMEOUT_MS = 30_000
@@ -331,7 +331,7 @@ function formatRateDiagnostics(
   return (
     `rate ${plan.targetHz} Hz done [${plan.displayMode}/${plan.schedulingMode}]: ` +
     `eff=${rateMetrics.effectiveHz}Hz (${effStatus}) ach=${rateMetrics.achievedFps}fps (${achStatus}) ` +
-    `matched=${rateMetrics.rateMatched} frames=${rateMetrics.frames}/${rateMetrics.durationMs}ms ` +
+    `matched=${rateMetrics.rateMatched} steps=${rateMetrics.frames} renders=${rateMetrics.progress.renders}/${rateMetrics.durationMs}ms ` +
     `frame=${fi.p50Ms}/${fi.p95Ms}/${fi.p99Ms}/${fi.maxMs}ms ` +
     `step=${sd.p50Ms}/${sd.p95Ms}/${sd.maxMs}ms ` +
     `over=${rateMetrics.overBudgetSteps}(eff=${pd?.overEffectiveBudgetSteps ?? '-'}) ` +
@@ -749,7 +749,7 @@ async function boundedPhase<T>(
     intervalMs > 0
       ? setInterval(() => {
           const elapsed = Date.now() - start
-          let extra: string | void
+          let extra: string | void = undefined
           try {
             extra = options.onProgress?.(elapsed)
           } catch {}
@@ -1087,7 +1087,7 @@ async function runLoadPhase(params: {
   packagedRuntime: boolean
   sampleGpu: () => Promise<GpuSample | null>
   onBrowserWedged?: () => void
-}): Promise<{phase: LoadPhaseReport; handle: HarnessPageHandle; glRenderer: string | null}> {
+}): Promise<{phase: LoadPhaseReport; handle: HarnessPageHandle; glRenderer: string | null; firstSkZone: number}> {
   const phaseTag = params.kind + '#' + params.runIndex
   progress(params.kind + ' load ' + params.runIndex)
   const handle = await openHarnessPage(params.context, params.origin)
@@ -1248,7 +1248,7 @@ async function runLoadPhase(params: {
       gpuAfter,
       ...(loaded.deserializeDiagnostics ? {deserializeDiagnostics: loaded.deserializeDiagnostics} : {}),
     }
-    return {phase, handle, glRenderer: loaded.glRenderer}
+    return {phase, handle, glRenderer: loaded.glRenderer, firstSkZone: loaded.firstSkZone}
   } catch (error) {
     try {
       handle.setProgressListener(null)
@@ -1399,6 +1399,7 @@ function validateRunOptions(options: HfrRunOptions): {expectedSha256: string; lo
 }
 
 function deriveOverallDisplayMode(rates: RateRunReport[]): DisplayEnvironment['mode'] {
+  if (!rates.length) return 'incomplete'
   const hasPhysical = rates.some(rate => rate.displayMode === 'physical-display')
   const hasSynthetic = rates.some(rate => rate.displayMode === 'synthetic')
   if (hasPhysical && hasSynthetic) return 'mixed'
@@ -1446,7 +1447,14 @@ function collectBenchmarkCaveats(params: {
     if (plan.note) caveats.push(plan.note)
   }
   for (const rate of params.rates) {
-    if (rate.schedulingMode === 'synthetic-interval' && rate.targetHz > SYNTHETIC_MAX_HZ) {
+    if (rate.handoffs?.length || rate.tickResets) {
+      for (const change of rate.handoffs ?? []) {
+        caveats.push(`${rate.targetHz} Hz handoff ${change.fromZone}/${change.fromMap} to ${change.zone}/${change.map ?? '?'}: ${change.status}, ${change.elapsedMs?.toFixed(1)} ms observed.`)
+      }
+      caveats.push(`${rate.targetHz} Hz crossed ${rate.handoffs?.length ?? 0} map handoffs and ${rate.tickResets ?? 0} clock resets. Excluded from sustained timing.`)
+    } else if (!rate.progress?.passed) {
+      caveats.push(`${rate.targetHz} Hz did not sustain rendered 60 Hz simulation. Excluded from sustained timing.`)
+    } else if (rate.schedulingMode === 'synthetic-interval' && rate.targetHz > SYNTHETIC_MAX_HZ) {
       caveats.push(
         `${rate.targetHz} Hz exceeds TurboWarp FrameLoop's ${SYNTHETIC_MAX_HZ} Hz cap; effective scheduler rate was ${rate.effectiveHz} Hz (achieved ${rate.achievedFps} fps)`,
       )
@@ -1469,6 +1477,14 @@ function collectBenchmarkCaveats(params: {
     caveats.push('browser requestAnimationFrame timings measure compositor callback cadence, not unique physical panel scanouts')
   }
   return [...new Set(caveats)]
+}
+
+// the snapshot returns zero only when no selectable &k map was found. enterScene verifies the held identity
+export function sceneZoneIndex(firstSkZone: number, requested?: number): number {
+  if (!Number.isSafeInteger(firstSkZone) || firstSkZone < 0) throw Error('Invalid archive zone selection')
+  const index = requested === undefined ? (firstSkZone === 0 ? 1 : firstSkZone) : requested
+  if (!Number.isSafeInteger(index) || index < 1) throw Error('Invalid requested zone index: ' + index)
+  return index
 }
 
 // run the full browser hfr benchmark (bounded archive check, cold/warm transfer loads, isolated per-rate normal scheduling, heap/rss/gpu)
@@ -1504,7 +1520,7 @@ export async function runHfrBenchmark(options: HfrRunOptions): Promise<HfrReport
           headless,
           channel,
           // chromium otherwise reports the same bucket for every in-page heap sample
-          args: [...GL_FLAGS[backend], '--enable-precise-memory-info', '--js-flags=--expose-gc', '--disk-cache-size=2147483647'],
+          args: [...GL_FLAGS[backend], ...(!headless && !MAC && options.display !== 'synthetic' ? ['--ozone-platform=wayland'] : []), '--enable-precise-memory-info', '--js-flags=--expose-gc', '--disk-cache-size=2147483647'],
         }),
       (lateServer: any) => killBenchmarkBrowser(lateServer),
       'browser launch',
@@ -1623,22 +1639,19 @@ export async function runHfrBenchmark(options: HfrRunOptions): Promise<HfrReport
       warmLoads.push(active.phase)
     }
 
-    let glRenderer: string | null = active.glRenderer ?? probed.glRenderer
-    if (!glRenderer) {
-      glRenderer = await boundedPhase(
-        active.handle.page.evaluate(() => (window as any).capacityHarness.probeGlRenderer()),
-        'WebGL renderer probe',
-        PROBE_TIMEOUT_MS,
-        {progressIntervalMs: 0, abort: active.handle.crashed},
-      )
-    }
-
+    const glRenderer = active.glRenderer
+    const hardwareGpu = hardwareRenderer(glRenderer)
+    const displayEnv = process.env.WAYLAND_DISPLAY || process.env.DISPLAY || (MAC && !headless ? 'macos-windowserver' : null)
     const memDiag = () => formatProcessMemoryDiag(snapshotProcessMemory(liveBrowserPid))
+    const scene = {...options.scene, zoneIndex: sceneZoneIndex(active.firstSkZone, options.scene.zoneIndex)}
     const rates: RateRunReport[] = []
-    for (const plan of ratePlans) {
+    const physicalFailures: NonNullable<HfrReport['physicalFailures']> = []
+    let vmIdle = false
+    const runTrial = async (plan: RateSchedulePlan) => {
+      vmIdle = false
       progress('resetting and entering ' + options.scene.scene + ' for ' + plan.targetHz + ' Hz')
       const request = {
-        ...options.scene,
+        ...scene,
         targetHz: plan.targetHz,
         effectiveHz: plan.effectiveHz,
         schedulingMode: plan.schedulingMode,
@@ -1671,19 +1684,32 @@ export async function runHfrBenchmark(options: HfrRunOptions): Promise<HfrReport
       }
       progress(plan.schedulingMode + ' ' + plan.targetHz + ' Hz (effective ' + plan.effectiveHz + ' Hz)')
       const rateTimeoutMs = options.sampleMs + RATE_GRACE_MS
-      const measured = await boundedPhase<any>(
+      const sampleRate = () => boundedPhase<any>(
         active.handle.page.evaluate((req: any) => (window as any).capacityHarness.measureRate(req), request),
         plan.schedulingMode + ' ' + plan.targetHz + ' Hz',
         rateTimeoutMs,
         {abort: active.handle.crashed, onProgress: memDiag, formatTimeout: memDiag},
       )
+      // monitor checks leave the vm stopped. a timeout during setup or sampling can leave it running
+      vmIdle = true
+      const measured = plan.displayMode === 'synthetic' ? await sampleRate() : await measurePhysical({
+        pid: liveBrowserPid, handle: active.handle, glRenderer,
+        async measure() {
+          vmIdle = false
+          const result = await sampleRate()
+          vmIdle = true
+          return result
+        },
+        initialHz: probed.measuredDisplayHz, swiftshader: options.swiftshader,
+      })
       if (active.handle.errors.length > 0) {
         throw new Error('Page error during ' + plan.targetHz + ' Hz run: ' + active.handle.errors[0])
       }
-      const {pacingDiagnostics, ...rateMetrics} = measured
+      const {pacingDiagnostics, glRenderer: measuredRenderer, hidden, ...rateMetrics} = measured
       const heap = await readJsHeap(active.handle.cdp, false, active.handle.crashed)
       const processMemory = snapshotProcessMemory(liveBrowserPid)
       const gpu = await gpuProbe.sample()
+      if (active.handle.errors.length) throw Error('Page error during diagnostics: ' + active.handle.errors[0])
       progress(formatRateDiagnostics(plan, rateMetrics, pacingDiagnostics, processMemory, gpu, heap))
       rates.push({
         ...rateMetrics,
@@ -1696,10 +1722,29 @@ export async function runHfrBenchmark(options: HfrRunOptions): Promise<HfrReport
       })
     }
 
-    const hardwareGpu = Boolean(glRenderer) && !SOFTWARE_GL.test(glRenderer ?? '')
-    const displayEnv = process.env.WAYLAND_DISPLAY || process.env.DISPLAY || (MAC && !headless ? 'macos-windowserver' : null)
+    // finish independent synthetic measurements before a physical trial can take down the shared page
+    for (const plan of ratePlans) if (plan.displayMode === 'synthetic') await runTrial(plan)
+    let stopped = false
+    for (const plan of ratePlans) {
+      if (plan.displayMode === 'synthetic') continue
+      if (stopped) {
+        physicalFailures.push({targetHz: plan.targetHz, reason: 'Skipped after a previous physical trial left the page unavailable'})
+        continue
+      }
+      try {
+        await runTrial(plan)
+      } catch (error) {
+        failed = true
+        const reason = errorMessage(error)
+        physicalFailures.push({targetHz: plan.targetHz, reason})
+        progress(plan.targetHz + ' Hz ' + reason)
+        stopped = !vmIdle || active.handle.isCrashed() || active.handle.errors.length > 0
+      }
+    }
+    rates.sort((a, b) => options.rates.indexOf(a.targetHz) - options.rates.indexOf(b.targetHz))
+
     const overallDisplayMode = deriveOverallDisplayMode(rates)
-    const displayNotes: string[] = []
+    const displayNotes = physicalFailures.map(({targetHz, reason}) => targetHz + ' Hz ' + reason)
     if (headless) displayNotes.push('headless chromium uses synthetic timer/compositor scheduling, not physical monitor vsync')
     if (!options.swiftshader && !hardwareGpu) {
       displayNotes.push('requested ' + backend + ' backend fell back to software renderer: ' + (glRenderer ?? 'unknown'))
@@ -1736,7 +1781,7 @@ export async function runHfrBenchmark(options: HfrRunOptions): Promise<HfrReport
       archivePath,
       sha256: validated.sha256,
       settings: validated.settings,
-      scene: options.scene,
+      scene,
       display,
       footprintMethod: FOOTPRINT_METHOD,
       gpuProbe: gpuProbe.meta,
@@ -1745,6 +1790,7 @@ export async function runHfrBenchmark(options: HfrRunOptions): Promise<HfrReport
       warmLoads,
       warmLoadMedianMs: median(warmLoads.map(run => run.loadMs)),
       rates,
+      ...(physicalFailures.length ? {physicalFailures} : {}),
       caveats,
     }
   } catch (error) {
@@ -1762,5 +1808,101 @@ export async function runHfrBenchmark(options: HfrRunOptions): Promise<HfrReport
       primaryFailed: failed,
       browserWedged,
     })
+  }
+}
+
+const execute = promisify(execFile)
+export async function hyprland(query: string): Promise<any> {
+  const {stdout} = await execute('hyprctl', [query, '-j'], {timeout: 3000})
+  return JSON.parse(stdout)
+}
+
+// a compositor output by itself could be nested or virtual. match the focused window to an enabled pci connector
+async function physicalMonitor(pid: number): Promise<PhysicalMonitor> {
+  const [active, monitors] = await Promise.all([hyprland('activewindow'), hyprland('monitors')])
+  const output = monitors.find((item: any) => item.id === active.monitor && item.focused === true)
+  if (active.pid !== pid || !active.mapped || active.hidden !== false || !active.address || !output ||
+      !/^(DP|HDMI-A|eDP|DVI-[DI]|LVDS)-\d+(-\d+)*$/.test(output.name) ||
+      /headless|virtual|dummy|nested|xvfb|wayland|x11/i.test([output.description, output.make, output.model].join(' '))) {
+    throw Error('No focused physical output for the benchmark window')
+  }
+  const root = '/sys/class/drm'
+  const matches = (await readdir(root)).filter(name => /^card\d+-/.test(name) && name.endsWith('-' + output.name))
+  if (matches.length !== 1) throw Error('Missing or ambiguous DRM connector for ' + output.name)
+  const connector = matches[0], path = join(root, connector)
+  const gpu = join(root, connector.split('-')[0], 'device')
+  const [device, driver, status, enabled, edid] = await Promise.all([
+    realpath(gpu), realpath(join(gpu, 'driver')), readFile(join(path, 'status'), 'utf8'),
+    readFile(join(path, 'enabled'), 'utf8'), readFile(join(path, 'edid')),
+  ])
+  if (!device.startsWith('/sys/devices/pci') || status.trim() !== 'connected' || enabled.trim() !== 'enabled' ||
+      edid.length < 128 || edid.subarray(0, 8).toString('hex') !== '00ffffffffffff00' ||
+      edid.subarray(0, 128).reduce((sum, value) => sum + value, 0) % 256 !== 0) {
+    throw Error('No active physical DRM panel identification for ' + output.name)
+  }
+  return {pid, window: active.address, monitor: output.id, name: output.name, connector, driver: basename(driver),
+    edidSha256: createHash('sha256').update(edid).digest('hex'), width: output.width, height: output.height,
+    refreshRate: output.refreshRate}
+}
+
+// playwright can emulate document focus. independently check compositor ownership through the control & trial
+export async function monitorWindow<T>(pid: number, measure: (monitor: PhysicalMonitor) => Promise<T>) {
+  const monitor = await physicalMonitor(pid)
+  let checks = 1, failed = false, current: Promise<void> | undefined
+  const check = async () => {
+    try {
+      if (!isDeepStrictEqual(await physicalMonitor(pid), monitor)) failed = true
+      checks++
+    } catch { failed = true }
+  }
+  const timer = setInterval(() => {
+    if (!current) current = check().finally(() => { current = undefined })
+  }, 1000)
+  let value: T
+  try {
+    value = await measure(monitor)
+  } finally {
+    clearInterval(timer)
+    await current
+  }
+  await check()
+  if (failed) throw Error('Physical monitor, refresh or focused browser window changed during measurement')
+  return {monitor, checks, value}
+}
+
+// the initial scheduling probe may have been in a different window. repeat with the loaded vm stopped
+async function measurePhysical(params: {
+  pid: number
+  handle: HarnessPageHandle
+  measure: () => Promise<any>
+  glRenderer: string | null
+  initialHz: number
+  swiftshader: boolean
+}) {
+  const {pid, handle, measure, glRenderer, initialHz, swiftshader} = params
+  try {
+    if (swiftshader || !hardwareRenderer(glRenderer)) throw Error('No identifiable hardware renderer on the game canvas')
+    const {monitor, checks, value} = await monitorWindow(pid, async display => {
+      const control = await boundedPhase<any>(
+        handle.page.evaluate(() => (window as any).capacityHarness.probeDisplay(3000)),
+        'stopped VM display control', PROBE_TIMEOUT_MS, {progressIntervalMs: 0, abort: handle.crashed},
+      )
+      const stamps: number[] = control.timestamps
+      const missed = stamps.slice(1).reduce((sum, time, i) =>
+        sum + Math.max(0, Math.round((time - stamps[i]) * display.refreshRate / 1000) - 1), 0)
+      const controlMissedPercent = 100 * missed / (stamps.length - 1 + missed)
+      if (!control.visible || !withinRateTolerance(initialHz, display.refreshRate) ||
+          !withinRateTolerance(control.measuredDisplayHz, display.refreshRate) || controlMissedPercent > 0.5) {
+        throw Error('Control missed refresh or lost visibility on ' + display.name)
+      }
+      return {control, controlMissedPercent, trial: await measure()}
+    })
+    const {trial, control, controlMissedPercent} = value
+    const physical = {monitor, focusChecks: checks, renderer: trial.glRenderer, visible: trial.hidden === false,
+      controlHz: control.measuredDisplayHz, controlMs: control.displayProbeSpanMs, controlMissedPercent}
+    if (trial.glRenderer !== glRenderer || !physicalEvidenceValid(physical)) throw Error('Renderer or display evidence unavailable')
+    return {...trial, physical}
+  } catch (error) {
+    throw Error('Incomplete physical trial: ' + errorMessage(error))
   }
 }

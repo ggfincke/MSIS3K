@@ -14,12 +14,41 @@ export interface CostumeSource {
   rotationCenterX:number
   rotationCenterY:number
 }
-interface Skin {skinId:number, size:[number,number]}
+interface Skin {
+  skinId:number
+  size:[number,number]
+  // how many costumes show it
+  uses:number
+}
 
 const pathOf=({md5ext,assetId,dataFormat}:CostumeSource)=>md5ext??assetId+'.'+dataFormat
+const keyOf=(source:CostumeSource)=>
+  [pathOf(source),source.rotationCenterX,source.rotationCenterY,source.bitmapResolution].join()
+
+// a browser w/o image bitmaps decodes through an image element, as the vm does there
+async function readImage(file:Uint8Array<ArrayBuffer>):Promise<ImageBitmap|HTMLImageElement> {
+  const blob=new Blob([file],{type:'image/png'})
+  if(typeof createImageBitmap==='function') return createImageBitmap(blob)
+  const image=new Image(), url=URL.createObjectURL(blob)
+  image.src=url
+  try {await image.decode()}
+  finally {URL.revokeObjectURL(url)}
+  return image
+}
+function doubleImage(image:ImageBitmap|HTMLImageElement):ImageBitmap|HTMLCanvasElement {
+  const width=image.width*2, height=image.height*2, offscreen=typeof OffscreenCanvas==='function'
+  // the renderer copies a canvas that may be reused, which would round its partly clear pixels again
+  const canvas=offscreen ? new OffscreenCanvas(width,height) :
+    Object.assign(document.createElement('canvas'),{width,height,reusable:false})
+  const context=canvas.getContext('2d') as CanvasRenderingContext2D
+  context.imageSmoothingEnabled=false
+  context.drawImage(image,0,0,width,height)
+  return canvas instanceof HTMLCanvasElement ? canvas : canvas.transferToImageBitmap()
+}
+const close=(image:object)=>{if('close' in image) (image as ImageBitmap).close()}
 
 export function createArtStore(renderer:any,archive:Archive,inflate:Inflate) {
-  const skins=new Map<string,Skin>(), canvases=new Map<string,ImageData>()
+  const skins=new Map<string,Skin|Promise<Skin>>(), canvases=new Map<string,ImageData>()
 
   // the browser frees ImageData late, so 120,000 of them would hold 600 MB. the renderer copies each one at once
   function canvas(width:number,height:number) {
@@ -43,20 +72,21 @@ export function createArtStore(renderer:any,archive:Archive,inflate:Inflate) {
   function bitmapSkin(image:any,source:CostumeSource):Skin {
     const [x,y]=centerOf(source), skinId=renderer.createBitmapSkin(image,2,[x/2,y/2])
     dropCopy(skinId)
-    return {skinId,size:[image.width,image.height]}
+    return {skinId,size:[image.width,image.height],uses:0}
   }
   function vectorSkin(file:Uint8Array,source:CostumeSource):Skin {
     const skinId=renderer.createSVGSkin(new TextDecoder().decode(file),centerOf(source))
-    return {skinId,size:renderer.getSkinSize(skinId)}
+    return {skinId,size:renderer.getSkinSize(skinId),uses:0}
   }
   // the browser's decoder, the same way the vm calls it
   async function browserSkin(file:Uint8Array<ArrayBuffer>,source:CostumeSource):Promise<Skin> {
-    const image=await createImageBitmap(new Blob([file],{type:'image/png'}))
-    if(source.bitmapResolution!==1) return bitmapSkin(image,source)
-    const doubled=new OffscreenCanvas(image.width*2,image.height*2), context=doubled.getContext('2d')!
-    context.imageSmoothingEnabled=false
-    context.drawImage(image,0,0,doubled.width,doubled.height)
-    return bitmapSkin(doubled.transferToImageBitmap(),source)
+    const image=await readImage(file)
+    try {
+      if(source.bitmapResolution!==1) return bitmapSkin(image,source)
+      const doubled=doubleImage(image)
+      try {return bitmapSkin(doubled,source)}
+      finally {close(doubled)}
+    } finally {close(image)}
   }
   function build(source:CostumeSource):Skin|Promise<Skin> {
     const path=pathOf(source), file=archive.read(path)
@@ -78,14 +108,29 @@ export function createArtStore(renderer:any,archive:Archive,inflate:Inflate) {
   }
   // only an image the browser has to decode makes this wait
   function fill(record:any,source:CostumeSource):void|Promise<void> {
-    const key=[pathOf(source),source.rotationCenterX,source.rotationCenterY,source.bitmapResolution].join()
+    const key=keyOf(source)
     const put=(skin:Skin)=>{
       skins.set(key,skin)
+      skin.uses++
       record.skinId=skin.skinId
       record.size=[...skin.size]
     }
     const skin=skins.get(key)??build(source)
-    return skin instanceof Promise ? skin.then(put) : put(skin)
+    if(!(skin instanceof Promise)) return put(skin)
+    skins.set(key,skin)
+    return skin.then(put,error=>{
+      if(skins.get(key)===skin) skins.delete(key)
+      throw error
+    })
   }
-  return {blank,fill}
+  // give back one fill's image. the renderer frees it once no costume shows it
+  function drop(record:any,source:CostumeSource) {
+    const key=keyOf(source), skin=skins.get(key) as Skin
+    record.skinId=blankId
+    record.size=[1,1]
+    if(--skin.uses) return
+    skins.delete(key)
+    renderer.destroySkin(skin.skinId)
+  }
+  return {blankId,blank,fill,drop}
 }

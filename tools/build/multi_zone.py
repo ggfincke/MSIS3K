@@ -21,6 +21,7 @@ from engine.core.audio_targets import EFFECTS_TARGET, MUSIC_TARGET
 from engine.core.blocks import L, V, block, call, chunked, list_, procedure, receive, repeat, stop, sub, when
 from engine.core.campaign import HELD_COSTUME_TARGETS, MULTI_MESSAGES, MULTI_SCALARS, ZONE_CARRIED
 from engine.core.js_compat import js_dumps, js_string, ordered_unique
+from engine.core.maps import zone_maps
 from scratch_agent.composition import (CompositionError, ModuleRef, ModuleStore, Namespace, blocks_with,
                                        called_procedures, check_unique, field_declarations, interleave, resolve_refs,
                                        rewrite_references, sha256_text, union_declarations, union_records)
@@ -253,6 +254,7 @@ class MergeZone(TypedDict):
 # one of merge_zones' parts, the zones in the project's order, as load_parts rebuilds it from merge-input.json
 class MergePart(TypedDict):
     zone: MergeZone
+    mapIds: NotRequired[list[int]]
     # {json: {targets}}: the built baseline's project json targets
     baseline: dict[str, dict[str, list[dict]]]
     # assembled & laid out, the stage first
@@ -336,6 +338,17 @@ def _other_scripts(definition):
     return js_dumps([s for s in definition['scripts'] if not _is_receive(s)])
 
 
+# the same wrapper can call a different map-specific helper. copy its callers too, up to the keyed receiver.
+def _own_procedures(base, definition):
+    original = {entry['id']: entry for entry in base['procedures']}
+    own = {p['id'] for p in definition['procedures'] if js_dumps(p) != js_dumps(original.get(p['id']))}
+    if own:
+        dependencies = {p['id']: called_procedures(p) for p in definition['procedures'] if p['id'] not in own}
+        while changed := {id for id, calls in dependencies.items() if id not in own and calls & own}:
+            own.update(changed)
+    return own
+
+
 # a declaration's stored value as json text, None when it has none (js undefined)
 def _value_text(d):
     key = 'initialItems' if d['kind'] == 'list' else 'initialValue'
@@ -345,6 +358,22 @@ def _value_text(d):
 # the stage names of declarations but broadcasts, each once in order
 def _stage_names(declarations):
     return dict.fromkeys(d['name'] for d in declarations if d['kind'] != 'broadcast')
+
+
+def _standalone_names(part, declarations):
+    # the campaign picker exists even on a zone whose individual archive needs no picker
+    zone = part['zone'].get('source', part['zone']['id'])
+    omitted = set(MULTI_SCALARS)
+    if 'mapIds' not in part:
+        return _stage_names(d for d in declarations if d['id'] not in omitted)
+    held = part['mapIds']
+    if zone == 'doomsday':
+        omitted.discard('s3k_ddz_entry')
+    if len(held) < 2:
+        omitted.update(('s3k_act_request', 's3k_act_clones'))
+    if sum(entry['selectable'] and entry['act'] in held for entry in zone_maps(zone)) < 2:
+        omitted.add('act_row')
+    return _stage_names(d for d in declarations if d['id'] not in omitted)
 
 
 # merge_zones' steps over the parts, run in order by merge: each reads the keyed zones & what earlier steps chose, and
@@ -516,19 +545,22 @@ class _ZoneMerge:
         return js_dumps([shown, sounds, current, t.get('visible'), t.get('size'), t.get('direction'),
                          t.get('rotationStyle'), t.get('x'), t.get('y')])
 
-    # whether zone k's code of name agrees w/ the first zone's: locals, scripts but receivers, & no shared procedure
-    # calling one the zone changed
+    # only message receivers can select a zone's version of a procedure. a clone or flag hat has no such key.
     def code(self, k, name):
         base, d = self.by_name[0][name], self.by_name[k][name]
-        base_procedures = {}
-        for q in base['procedures']:
-            base_procedures.setdefault(q['id'], q)
-        own = {p['id'] for p in d['procedures'] if js_dumps(p) != js_dumps(base_procedures.get(p['id']))}
-        local_text = {x['id']: js_dumps(x) for x in base.get('declarations') or []}
-        locals_agree = all(x['id'] not in local_text or local_text[x['id']] == js_dumps(x)
+        own = _own_procedures(base, d)
+
+        def local_text(declaration):
+            # list_fills restores the numbered pose tables at each game_init
+            if name in self.unions and declaration['kind'] == 'list':
+                return js_dumps({**declaration, 'initialItems': []})
+            return js_dumps(declaration)
+
+        original = {x['id']: local_text(x) for x in base.get('declarations') or []}
+        locals_agree = all(x['id'] not in original or original[x['id']] == local_text(x)
                            for x in d.get('declarations') or [])
         return (locals_agree and _other_scripts(base) == _other_scripts(d)
-                and not any(p['id'] not in own and any(id in own for id in called_procedures(p)) for p in d['procedures']))
+                and not any(called_procedures(s) & own for s in d['scripts'] if not _is_receive(s)))
 
     # the layer order: each zone's sprites keep their order around the shared ones, which every zone must order alike;
     # a slot is (k, name) for zone k's own sprite or (None, name) for a shared one
@@ -642,19 +674,17 @@ class _ZoneMerge:
     # added to base w/ the zone's prefix (id & label)
     def zone_receivers(self, base, j, name):
         zone_def, calls, prefix, added = _copy(self.by_name[j][name]), {}, self.parts[j]['zone']['prefix'], []
-        base_procedures, base_scripts = {}, {}
-        for p in base['procedures']:
-            base_procedures.setdefault(p['id'], p)
+        own = _own_procedures(self.by_name[0][name], zone_def)
+        base_scripts = {}
         for s in base['scripts']:
             base_scripts.setdefault(s['id'], s)
         for p in zone_def['procedures']:
-            if js_dumps(p) == js_dumps(base_procedures.get(p['id'])):
+            if p['id'] not in own:
                 continue
             id = self.prefixed(j, p['id'])
             calls[p['id']] = id
             copy = {**p, 'id': id, 'file': {**p['file'], 'signature': _zone_signature(p['file']['signature'], prefix)}}
             base['procedures'].append(copy)
-            base_procedures.setdefault(id, copy)
         for s in zone_def['scripts']:
             if not _is_receive(s):
                 if js_dumps(s) != js_dumps(base_scripts.get(s['id'])):
@@ -780,12 +810,13 @@ class _ZoneMerge:
         compare = {}
         for k in range(self.count):
             declared, renamed = self.declared[k], self.renamed[k]
-            own_names = _stage_names([d for d in self.keyed[k][0]['declarations'] if d['id'] not in MULTI_SCALARS])
+            own_names = _standalone_names(self.parts[k], self.keyed[k][0]['declarations'])
             own_sprites = set(renamed.values())
             dropped = [name for name in all_names if name not in own_names]
             targets_map = {source: final for source, final in renamed.items() if source != final}
             fill = {'variables': [], 'lists': []} if k == 0 else {
-                'variables': [d['name'] for d in self.differing if d['kind'] == 'variable' and d['id'] in declared],
+                'variables': [d['name'] for d in self.differing if d['kind'] == 'variable'
+                              and d['id'] in declared and d['name'] in own_names],
                 'lists': [d['name'] for d in self.refilled if d['id'] in declared],
             }
             compare[self.zone_ids[k]] = {
@@ -844,6 +875,7 @@ def _place_entries(zone, definitions, layout):
 def load_part(store: ModuleStore, part: MergeInputPart) -> MergePart:
     zone = part['zone']['id']
     composition = store.read(part['composition'], keep=False)
+    map_ids = composition['mapIds']
     plan = composition['assembly']
     definitions = resolve_refs(plan['definitions'], composition)
     del composition
@@ -854,7 +886,8 @@ def load_part(store: ModuleStore, part: MergeInputPart) -> MergePart:
     for d, sha in zip(definitions, part['definitions']):
         if sha256_text(js_dumps(d)) != sha:
             raise CompositionError(f'{zone} {d["name"]} as its composition assembles it differs from the build\'s')
-    return {'zone': part['zone'], 'baseline': {'json': {'targets': [store.read(t) for t in part['targets']]}},
+    return {'zone': part['zone'], 'mapIds': map_ids,
+            'baseline': {'json': {'targets': [store.read(t) for t in part['targets']]}},
             'definitions': definitions, 'simulation': part['simulation'], 'compactTargets': part['compactTargets']}
 
 

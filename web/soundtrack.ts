@@ -6,6 +6,7 @@ export interface SoundtrackTrack {
   data: Blob
   // seconds
   loopStart: number
+  loopEnd?: number
   title: string
 }
 
@@ -86,12 +87,34 @@ async function readMetadata (blob: Blob): Promise<Record<string, unknown>> {
   return metadata
 }
 
-// samples arrive as decimal or 0x strings, or as plain numbers; an absent or empty value loops from the top
+// preserve explicit zero so a loop end can distinguish it from an omitted boundary
+function parseLoopSamples (value: unknown): number | undefined {
+  const raw = typeof value === 'string' ? value.trim() : value
+  if (raw === undefined || raw === null || raw === '') return undefined
+  return typeof raw === 'number' || (typeof raw === 'string' && /^(?:\d+|0x[\da-f]+)$/i.test(raw)) ? Number(raw) : NaN
+}
+
 function parseLoopStart (value: unknown, id: string): number {
-  if (value === undefined || value === '') return 0
-  const samples = typeof value === 'number' || (typeof value === 'string' && /^(?:\d+|0x[\da-f]+)$/i.test(value)) ? Number(value) : NaN
+  const samples = parseLoopSamples(value) ?? 0
   if (!Number.isSafeInteger(samples) || samples < 0) throw new Error('Invalid loop start for track '+id)
   return samples
+}
+
+// keep the track playable through the end of the file if its loop end is invalid
+function parseLoopEnd (
+  value: unknown, startSamples: number, id: string, rate: number, warn: (message: string) => void,
+): number | undefined {
+  const samples = parseLoopSamples(value)
+  if (samples === undefined) return undefined
+  if (!Number.isSafeInteger(samples) || samples < 0) {
+    warn('Ignoring invalid loop end for track '+id)
+    return undefined
+  }
+  if (samples <= startSamples) {
+    warn('Ignoring loop end at or before loop start for track '+id)
+    return undefined
+  }
+  return samples / rate
 }
 
 // LoopStart counts samples at the file's own rate, which only its vorbis identification header states
@@ -111,7 +134,10 @@ async function readSampleRate (data: Blob, id: string): Promise<number> {
  *
  * Tracks stay lazy slices of `file`. Metadata entries without a packed file are skipped; a damaged package throws.
  */
-export async function openSoundtrack (file: Blob): Promise<Map<string, SoundtrackTrack>> {
+export async function openSoundtrack (
+  file: Blob,
+  warn: (message: string) => void = message => console.warn(message),
+): Promise<Map<string, SoundtrackTrack>> {
   const files = await readIndex(file)
   const slice = ({offset, length}: PackedFile, type: string): Blob => file.slice(offset, offset + length, type)
   const metadataFile = files.get(METADATA_PATH)
@@ -119,15 +145,25 @@ export async function openSoundtrack (file: Blob): Promise<Map<string, Soundtrac
   const metadata = await readMetadata(slice(metadataFile, 'application/json'))
 
   const tracks = new Map<string, SoundtrackTrack>()
+  let firstError: unknown
   for (const [id, entry] of Object.entries(metadata)) {
     if (!isRecord(entry) || typeof entry.File !== 'string') continue
     const packed = files.get(normalizePath(AUDIO_FOLDER+entry.File))
     if (!packed) continue
     const data = slice(packed, 'audio/ogg')
-    const loopStart = parseLoopStart(entry.LoopStart, id) / await readSampleRate(data, id)
-    const title = typeof entry.Name === 'string' && entry.Name ? entry.Name : id
-    tracks.set(id.toLowerCase(), {data, loopStart, title})
+    const key = id.toLowerCase()
+    try {
+      const rate = await readSampleRate(data, id)
+      const startSamples = parseLoopStart(entry.LoopStart, id)
+      const loopStart = startSamples / rate
+      const loopEnd = parseLoopEnd(entry.LoopEnd, startSamples, id, rate, warn)
+      const title = typeof entry.Name === 'string' && entry.Name ? entry.Name : id
+      tracks.set(key, loopEnd === undefined ? {data, loopStart, title} : {data, loopStart, loopEnd, title})
+    } catch (error) {
+      // a damaged replacement leaves this cue on the built-in recording
+      firstError ??= error
+    }
   }
-  if (!tracks.size) throw new Error('Audio package has no playable tracks')
+  if (!tracks.size) throw firstError ?? new Error('Audio package has no playable tracks')
   return tracks
 }

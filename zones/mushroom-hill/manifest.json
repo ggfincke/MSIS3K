@@ -1,0 +1,20 @@
+{
+  "id": "mushroom-hill",
+  "name": "Mushroom Hill Zone",
+  "prefix": "mhz",
+  "label": "Mushroom Hill",
+  "source": "Sonic 3 & Knuckles lock-on",
+  "acts": {
+    "1": {"widthChunks": 140, "heightChunks": 23, "start": [216, -1280], "knucklesStart": [128, -1664], "water": null},
+    "2": {"widthChunks": 144, "heightChunks": 21, "start": [336, -1964], "water": null}
+  },
+  "actShift": {"x": -16896, "y": 0},
+  "archives": [
+    {"profile": "turbowarp", "acts": [1, 2], "tier": "max"},
+    {"profile": "turbowarpHfr", "acts": [1, 2], "tier": "max"}
+  ],
+  "simulation": {"id": "mhz_simulation", "name": "Mushroom Hill Simulation"},
+  "backdrop": "Mushroom Hill backdrop",
+  "catalogs": ["media-catalog.json.gz", "polish-assets.json", "../../assets/player-catalog.json", "../../assets/characters-catalog.json"],
+  "decoded": "reference/mushroom-hill/decoded"
+}

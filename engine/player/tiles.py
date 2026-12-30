@@ -4,8 +4,10 @@
 import struct
 from pathlib import Path
 
-from engine.core.acts import act_dir, for_act
-from engine.core.blocks import L, V, abs_, call, floor, procedure, repeat, when
+from scratch_agent.procedures import define, number_param
+
+from engine.core.acts import act_dir, dispatch_act
+from engine.core.blocks import HISTORICAL, L, V, abs_, call, floor, procedure, repeat, when
 from engine.core.js_compat import js_loads
 
 
@@ -15,6 +17,15 @@ def _between(n, lo, hi):
 
 def _wrap(n):
     return (n + 180) % 360 - 180
+
+
+# overlap recovery reaches past the far side of the body: twice the radius plus a four-pixel step
+def deep_band():
+    return 0 - (V.collision_radius * 2 + 4)
+
+
+def layer_active(second):
+    return V.s3k_act.eq(second['act']) & second['active']
 
 
 # the decoded directories are relative to the repo root
@@ -86,9 +97,10 @@ def _solid_shape():
 # a ray's probe at s3k_probe_x/y that skips the lookup while it stays in the last s3k_tile_point call's non-solid cell;
 # empty names the caller's 0/1 flag (0 before its first probe; nothing else may probe between two of its calls)
 # * the flag test holds the cell test, since vanilla scratch-vm would evaluate both sides of an and
-def ray_probe(empty):
+def ray_probe(empty, *, layer=None):
     flag = V[empty]
-    same_cell = floor(V.s3k_probe_x / 16).eq(V.s3k_tile_x) & floor((0 - V.s3k_probe_y) / 16).eq(V.s3k_tile_y)
+    x, y = _local_point(layer or {})
+    same_cell = floor(x / 16).eq(V.s3k_tile_x) & floor((0 - y) / 16).eq(V.s3k_tile_y)
 
     def lookup():
         return [call('s3k_tile_point'), flag.set(1), when(_solid_shape(), [flag.set(0)])]
@@ -96,11 +108,103 @@ def ray_probe(empty):
     return when(flag.eq(1), [when(same_cell, [V.s3k_tile_queries.change(1)], else_=lookup())], else_=lookup())
 
 
+def _local_point(layer):
+    x = V.s3k_probe_x - layer['offsetX'] if 'offsetX' in layer else V.s3k_probe_x
+    y = V.s3k_probe_y - layer['offsetY'] if 'offsetY' in layer else V.s3k_probe_y
+    return x, y
+
+
+def _player_sensor():
+    direction = V.s3k_sensor_direction
+    reflect = direction.set((2 - direction) % 4)
+    return procedure('s3k_player_sensor', [
+        when(V.s3k_gravity < 0, [reflect]), call('s3k_sensor'),
+        when(V.s3k_gravity < 0, [
+            reflect, when(V.s3k_sensor_found, [V.s3k_sensor_angle.set(_wrap(180 - V.s3k_sensor_angle))]),
+        ]),
+    ], label='feel for terrain under gravity',
+        comment='Only the player reads directions and angles relative to gravity. Ray steps stay in world coordinates.')
+
+
+def _map_tables(acts, collision):
+    lists = {}
+    for act in acts:
+        data = collision[f'act{act}']
+        lists.update({f'act{act}_layout': data['layout'], f'act{act}_chunk_tiles': data['tiles'],
+                      f'act{act}_collision_indices': data['indices']})
+    shared = collision[f'act{acts[0]}']
+    lists.update({'s3k_heights': shared['heights'], 's3k_rotated_heights': shared['rotated'],
+                  's3k_angles': shared['angles']})
+    return [{'id': name, 'kind': 'list', 'name': name, 'initialItems': items} for name, items in lists.items()]
+
+
+def _layered_points(read, active):
+    # a point has no direction. combine only the masks of shapes filled at this pixel
+    solid, mask = V.s3k_probe_solid, V.s3k_probe_solidity
+    overlap = define('s3k_overlap_point', [
+        'check moving terrain over mask', number_param('occupied'), 'with foreground profile', number_param('profile'),
+    ], lambda occupied, profile: [
+        read.call(1),
+        when(solid, [
+            when((occupied > 0) & ~occupied.eq(mask), [mask.set(3)]),
+        ], else_=[when(profile, [read.call(0)])]),
+    ], builder=HISTORICAL,
+        comment='Objects filter by floor or side after this check. Keep the foreground slope if the moving layer misses.')
+    point = procedure('s3k_tile_point', [
+        read.call(0),
+        when(active, [when(~(solid & mask.eq(3)), [overlap.call(solid * mask, _solid_shape() * 1)])]),
+    ])
+    return [point, overlap, read]
+
+
+# resolve a buried foot or body probe on its own layer before comparing the two signed distances
+def _layered_contacts(scan, reset, direction):
+    inside, distance, angle = V.s3k_sensor_origin_inside, V.s3k_sensor_distance, V.s3k_sensor_angle
+    contact = define('s3k_contact_layer', [
+        'check contact on layer', number_param('moving'), 'from', number_param('minimum'),
+    ], lambda moving, minimum: [
+        *reset, scan.call(moving),
+        when(inside & ~V.s3k_sensor_found & (minimum > deep_band()), [
+            V.s3k_sensor_min.set(deep_band()), V.s3k_deep_recoveries.change(1), scan.call(moving),
+            V.s3k_sensor_min.set(minimum),
+        ]),
+    ], builder=HISTORICAL,
+        comment='A shallow hit on one layer can hide a buried player on the other. Widen only the missed layer.')
+    compare = define('s3k_compare_contacts', [
+        'check foreground against hull distance', number_param('depth'), 'angle', number_param('slope'),
+        'and overlap', number_param('buried'),
+    ], lambda depth, slope, buried: [
+        contact.call(0, V.s3k_sensor_min),
+        inside.set(inside | buried),
+        when((depth < 999) & ~(depth > distance), [
+            V.s3k_sensor_found.set(1), distance.set(depth), angle.set(slope),
+        ]),
+    ], builder=HISTORICAL,
+        comment='FindFloor and FindWall keep the hull angle on a tie. A distance of 999 means no surface.')
+    layered = procedure('s3k_layered_contact', [
+        *direction, contact.call(1, V.s3k_sensor_min), compare.call(distance, angle, inside * 1),
+    ], label='check contact with both layers')
+    return [layered, contact, compare]
+
+
 # callers set s3k_probe_x/y (a point) or s3k_sensor_* (a ray) & read results from the same scratch; each held act owns
 # its layout, chunk & index lists (s3k_act picks); wrap reads tile rows modulo s3k_wrap_px/16 (1e9/16 for a flat act)
-# * collision is {'act1': ..., 'act2': ...}, either one missing in a single-act build
-def create_tiles(acts, collision, *, wrap=False):
-    act1, act2, wraps = collision.get('act1'), collision.get('act2'), wrap
+# a moving plane provides world-space offsets. replacements run before the shape and solidity reads
+def create_tiles(acts, collision, *, wrap=False, reverse=False, layer=None):
+    layer = layer or {}
+    second = layer.get('secondLayer')
+    if second:
+        active = layer_active(second)
+        read = define('s3k_read_layer', ['read terrain layer', number_param('moving')], builder=HISTORICAL)
+        scan = define('s3k_scan_layer', ['scan terrain layer', number_param('moving')], builder=HISTORICAL,
+                      comment='Check each boundary against its own layer. Keep the shorter signed distance and its angle.')
+    wraps = wrap or 'wrapHeight' in layer
+    x, y = _local_point(layer)
+    # a replacement cell can move its origin off the foreground grid. use that same origin for profiles and rays
+    local_x, local_y = floor(x) % 16, floor(0 - y) % 16
+    if layer.get('shiftedCells'):
+        local_x = floor(x - V.s3k_tile_x * 16)
+        local_y = floor(0 - y - V.s3k_tile_y * 16)
     scratch = {
         's3k_probe_x': 0, 's3k_probe_y': 0, 's3k_probe_solid': 0, 's3k_probe_solidity': 0, 's3k_probe_angle': 0,
         's3k_probe_flat': 0, 's3k_probe_height': 0, 's3k_probe_rotated': 0, 's3k_tile_x': 0, 's3k_tile_y': 0,
@@ -114,16 +218,7 @@ def create_tiles(acts, collision, *, wrap=False):
     }
     declarations = [{'id': id, 'kind': 'variable', 'name': id, 'initialValue': initial_value}
                     for id, initial_value in scratch.items()]
-    # the height, rotated & angle tables are the same for both acts
-    shared = act2 if act1 is None else act1
-    lists = {
-        **({'act1_layout': act1['layout'], 'act1_chunk_tiles': act1['tiles'],
-            'act1_collision_indices': act1['indices']} if act1 is not None else {}),
-        **({'act2_layout': act2['layout'], 'act2_chunk_tiles': act2['tiles'],
-            'act2_collision_indices': act2['indices']} if act2 is not None else {}),
-        's3k_heights': shared['heights'], 's3k_rotated_heights': shared['rotated'], 's3k_angles': shared['angles'],
-    }
-    declarations += [{'id': id, 'kind': 'list', 'name': id, 'initialItems': items} for id, items in lists.items()]
+    declarations.extend(_map_tables(acts, collision))
 
     # the map row a lookup reads: the wrapped row, else the world row
     # * s3k_tile_y stays the world row, since s3k_sensor's boundaries need it
@@ -131,30 +226,42 @@ def create_tiles(acts, collision, *, wrap=False):
         return V.s3k_tile_row if wraps else V.s3k_tile_y
 
     # the chunk, tile word & collision shape of the current cell come from the live act's lists
-    def reads(prefix):
-        return [
+    def reads(act):
+        prefix = f'act{act}_'
+        foreground = [
             V.s3k_tile_chunk.set(L[prefix + 'layout'][floor(row() / 8) * V.s3k_width_chunks + floor(V.s3k_tile_x / 8) + 1]),
+            layer.get('replaceChunk', []),
             V.s3k_tile_word.set(L[prefix + 'chunk_tiles'][V.s3k_tile_chunk * 64 + (row() % 8 * 8 + V.s3k_tile_x % 8) + 1]),
+            layer.get('replaceWord', []),
+        ]
+        word = foreground
+        if second and act == second['act']:
+            word = when(read.param('moving'), second['read'], else_=foreground)
+        return [
+            word,
             V.s3k_tile_shape.set(L[prefix + 'collision_indices'][V.s3k_tile_word % 1024 + V.s3k_collision_plane * 768 + 1]),
         ]
 
     # one cell lookup returns signed vertical and rotated profiles after both authored flips
     in_bounds = (_between(V.s3k_tile_x, 0, V.s3k_width_px / 16 - 1)
                  & _between(row(), 0, V.s3k_height_px / 16 - 1))
-    tile_point = procedure('s3k_tile_point', [
+    if second:
+        # Find_Tile_BG has its own bounds. the moving layer can rise past the top of the foreground map
+        in_bounds = in_bounds | read.param('moving')
+    point_body = [
         V.s3k_tile_queries.change(1), V.s3k_probe_solid.set(0), V.s3k_probe_solidity.set(0), V.s3k_probe_height.set(0),
         V.s3k_probe_rotated.set(0), V.s3k_probe_angle.set(0), V.s3k_probe_flat.set(1),
-        V.s3k_tile_x.set(floor(V.s3k_probe_x / 16)), V.s3k_tile_y.set(floor((0 - V.s3k_probe_y) / 16)),
-        V.s3k_tile_row.set(V.s3k_tile_y % (V.s3k_wrap_px / 16)) if wraps else [],
+        V.s3k_tile_x.set(floor(x / 16)), V.s3k_tile_y.set(floor((0 - y) / 16)),
+        V.s3k_tile_row.set(V.s3k_tile_y % (layer.get('wrapHeight', V.s3k_wrap_px) / 16)) if wraps else [],
         when(in_bounds, [
-            for_act(acts, 1, reads('act1_'), reads('act2_')),
+            dispatch_act(acts, reads),
             V.s3k_probe_solidity.set(floor(V.s3k_tile_word / 4096) % 4),
             when(V.s3k_collision_plane.eq(1), [V.s3k_probe_solidity.set(floor(V.s3k_tile_word / 16384) % 4)]),
             when(_solid_shape(), [
                 V.s3k_tile_flip_x.set(floor(V.s3k_tile_word / 1024) % 2),
                 V.s3k_tile_flip_y.set(floor(V.s3k_tile_word / 2048) % 2),
-                V.s3k_tile_local_x.set(floor(V.s3k_probe_x) % 16),
-                V.s3k_tile_local_y.set(floor(0 - V.s3k_probe_y) % 16),
+                V.s3k_tile_local_x.set(local_x),
+                V.s3k_tile_local_y.set(local_y),
                 when(V.s3k_tile_flip_x, [V.s3k_tile_local_x.set(15 - V.s3k_tile_local_x)]),
                 when(V.s3k_tile_flip_y, [V.s3k_tile_local_y.set(15 - V.s3k_tile_local_y)]),
                 V.s3k_probe_height.set(L.s3k_heights[V.s3k_tile_shape * 16 + V.s3k_tile_local_x + 1]),
@@ -171,29 +278,37 @@ def create_tiles(acts, collision, *, wrap=False):
                 V.s3k_probe_angle.set(_wrap(V.s3k_probe_angle * (-360 / 256))),
             ]),
         ]),
-    ])
+    ]
+    if second:
+        procedures = _layered_points(read.set_body(point_body), active)
+        probe = read.call(scan.param('moving'))
+    else:
+        procedures = [procedure('s3k_tile_point', point_body)]
+        probe = call('s3k_tile_point')
 
     # a vertical ray (up or down) meets a cell's height profile, a horizontal one (right or left) its rotated profile
+    sensor_x = V.s3k_sensor_x - layer['offsetX'] if 'offsetX' in layer else V.s3k_sensor_x
+    sensor_y = V.s3k_sensor_y - layer['offsetY'] if 'offsetY' in layer else V.s3k_sensor_y
     vertical_hit = when((V.s3k_sensor_direction % 2).eq(0) & ~V.s3k_probe_height.eq(0), [
         when(V.s3k_sensor_direction.eq(0), [
             V.s3k_sensor_boundary.set(V.s3k_tile_y * -16),
             when(V.s3k_probe_height > 0, [V.s3k_sensor_boundary.change(V.s3k_probe_height - 16)]),
-            V.s3k_sensor_candidate.set(V.s3k_sensor_y - V.s3k_sensor_boundary),
+            V.s3k_sensor_candidate.set(sensor_y - V.s3k_sensor_boundary),
         ], else_=[
             V.s3k_sensor_boundary.set((V.s3k_tile_y + 1) * -16),
             when(V.s3k_probe_height < 0, [V.s3k_sensor_boundary.set(V.s3k_tile_y * -16 + V.s3k_probe_height)]),
-            V.s3k_sensor_candidate.set(V.s3k_sensor_boundary - V.s3k_sensor_y),
+            V.s3k_sensor_candidate.set(V.s3k_sensor_boundary - sensor_y),
         ]),
     ])
     horizontal_hit = when((V.s3k_sensor_direction % 2).eq(1) & ~V.s3k_probe_rotated.eq(0), [
         when(V.s3k_sensor_direction.eq(1), [
             V.s3k_sensor_boundary.set(V.s3k_tile_x * 16),
             when(V.s3k_probe_rotated > 0, [V.s3k_sensor_boundary.change(16 - V.s3k_probe_rotated)]),
-            V.s3k_sensor_candidate.set(V.s3k_sensor_boundary - V.s3k_sensor_x),
+            V.s3k_sensor_candidate.set(V.s3k_sensor_boundary - sensor_x),
         ], else_=[
             V.s3k_sensor_boundary.set((V.s3k_tile_x + 1) * 16),
             when(V.s3k_probe_rotated < 0, [V.s3k_sensor_boundary.set(V.s3k_tile_x * 16 - V.s3k_probe_rotated)]),
-            V.s3k_sensor_candidate.set(V.s3k_sensor_x - V.s3k_sensor_boundary),
+            V.s3k_sensor_candidate.set(sensor_x - V.s3k_sensor_boundary),
         ]),
     ])
     # a flat cell, or one whose angle is more than 80 degrees off the ray's surface, reads as the ray's own surface
@@ -203,19 +318,26 @@ def create_tiles(acts, collision, *, wrap=False):
 
     # ordinary rays use three cells; a plane swap or a buried ray origin widens to one deeper cell to recover overlap
     # the origin flag records whether the offset-0 cell is solid under the queried mask so callers can re-run deep
-    sensor = procedure('s3k_sensor', [
+    reset = [
         V.s3k_sensor_found.set(0), V.s3k_sensor_origin_inside.set(0), V.s3k_sensor_distance.set(999),
+    ]
+    direction = [
         V.s3k_sensor_dx.set(0), V.s3k_sensor_dy.set(-1),
         when(V.s3k_sensor_direction.eq(1), [V.s3k_sensor_dx.set(1), V.s3k_sensor_dy.set(0)]),
         when(V.s3k_sensor_direction.eq(2), [V.s3k_sensor_dy.set(1)]),
         when(V.s3k_sensor_direction.eq(3), [V.s3k_sensor_dx.set(-1), V.s3k_sensor_dy.set(0)]),
+    ]
+    inside = V.s3k_probe_solid & V.s3k_sensor_allowed
+    sweep = [
         V.s3k_sensor_offset.set(floor(V.s3k_sensor_min / 16) * 16),
         repeat(floor(V.s3k_sensor_max / 16) - floor(V.s3k_sensor_min / 16) + 2, [
             V.s3k_probe_x.set(V.s3k_sensor_x + V.s3k_sensor_dx * V.s3k_sensor_offset),
             V.s3k_probe_y.set(V.s3k_sensor_y + V.s3k_sensor_dy * V.s3k_sensor_offset),
-            call('s3k_tile_point'),
+            probe,
             V.s3k_sensor_allowed.set(floor(V.s3k_probe_solidity / V.s3k_sensor_mask) % 2),
-            when(V.s3k_sensor_offset.eq(0), [V.s3k_sensor_origin_inside.set(V.s3k_probe_solid & V.s3k_sensor_allowed)]),
+            when(V.s3k_sensor_offset.eq(0), [
+                V.s3k_sensor_origin_inside.set(V.s3k_sensor_origin_inside | inside if second else inside),
+            ]),
             when(V.s3k_sensor_allowed, [
                 V.s3k_sensor_candidate.set(999), V.s3k_sensor_candidate_angle.set(V.s3k_probe_angle),
                 vertical_hit,
@@ -227,7 +349,7 @@ def create_tiles(acts, collision, *, wrap=False):
                     V.s3k_sensor_check_y.set(V.s3k_sensor_y + V.s3k_sensor_dy * V.s3k_sensor_candidate),
                     V.s3k_probe_x.set(V.s3k_sensor_check_x - V.s3k_sensor_dx * 0.25),
                     V.s3k_probe_y.set(V.s3k_sensor_check_y - V.s3k_sensor_dy * 0.25),
-                    call('s3k_tile_point'),
+                    probe,
                     # a side-only neighbor cannot hide a floor, and a top-only neighbor cannot hide a wall
                     when(~masked_solid, [
                         V.s3k_sensor_found.set(1), V.s3k_sensor_distance.set(V.s3k_sensor_candidate),
@@ -237,5 +359,13 @@ def create_tiles(acts, collision, *, wrap=False):
             ]),
             V.s3k_sensor_offset.change(16),
         ]),
-    ])
-    return {'declarations': declarations, 'procedures': [tile_point, sensor]}
+    ]
+    if second:
+        # FindFloor and FindWall keep the moving layer on ties. scan it first with the strict distance test above
+        procedures.append(scan.set_body(sweep))
+        procedures.extend(_layered_contacts(scan, reset, direction))
+        sweep = [when(active, [scan.call(1)]), scan.call(0)]
+    procedures.append(procedure('s3k_sensor', [*reset, *direction, *sweep]))
+    if reverse:
+        procedures.append(_player_sensor())
+    return {'declarations': declarations, 'procedures': procedures}

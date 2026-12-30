@@ -64,3 +64,21 @@ test('a zone the game has moved on to can be retried but not left',()=>{
   assert.deepEqual(failed.effects,['retry'])
   assert.equal(failed.flow.page,'loading')
 })
+
+test('acts 13 and 14 wrap cleanly in act select and wait for zone 7 art',()=>{
+  const acts = play([{type:'select',index:1}]).flow
+  assert.equal(play([{type:'move',to:'up'}],acts).flow.index,12)
+  assert.equal(play([{type:'move',to:'up'},{type:'move',to:'right'}],acts).flow.index,13)
+  assert.equal(play([{type:'move',to:'up'},{type:'move',to:'down'}],acts).flow.index,0)
+
+  const waiting = play([...pickAct(13,3),loaded(1,2,3,4,5,6)])
+  assert.equal(waiting.flow.page,'loading')
+  assert.deepEqual(waiting.effects,[])
+  const ready = play([loaded(1,2,3,4,5,6,7)],waiting.flow)
+  assert.deepEqual(ready.effects,['start'])
+  assert.deepEqual(ready.flow.pick,{act:13,character:3})
+
+  const held = play([loaded(1,6),{type:'hold',act:13}]).flow
+  assert.equal(held.page,'loading')
+  assert.equal(held.act,13)
+})

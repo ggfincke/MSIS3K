@@ -175,7 +175,10 @@ export const fileOf = (tapeId: string): string => tapeId.replace('/', '-')
 export const packGzip = (value: unknown): Buffer => gzipSync(JSON.stringify(value))
 export const unpackGzip = async <T = unknown>(path: string): Promise<T> => JSON.parse(gunzipSync(await readFile(path)).toString('utf8'))
 const readJson = async <T = any>(path: string): Promise<T> => JSON.parse(await readFile(path, 'utf8'))
-const judgeOptions = (run: RunSpec): JudgeOptions => ({refresh: run.refresh, aLoader: run.a.loader, bLoader: run.b.loader})
+const judgeOptions = (run: RunSpec): JudgeOptions => ({
+  refresh: run.refresh, aLoader: run.a.loader, bLoader: run.b.loader,
+  aArchiveSha256: run.a.artifact.sha256, bArchiveSha256: run.b.artifact.sha256,
+})
 
 // verify decoded or live mismatch pixels match the exact runtime canvas size & trace canvas RGBA hash
 export function verifyMismatchPixels(
@@ -273,8 +276,14 @@ export function groupCheckpointId(
     policy,
     keyA,
     keyB,
-    tapes.map(tape => [tape.id, tape.sha256]),
+    tapes.map(tape => tape.controls ? [tape.id, tape.sha256, tape.controls.sha256] : [tape.id, tape.sha256]),
   ]))
+}
+
+function assertSideSpec(side: SideSpec): void {
+  if (!HEX64.test(side.artifact.sha256) || side.key.archive !== side.artifact.sha256) {
+    throw new Error('Refusing side ' + side.name + ' run spec: archive key disagrees with artifact digest')
+  }
 }
 
 // write temp sibling, fsync & rename so an interrupted run never leaves half-written json or traces
@@ -308,7 +317,7 @@ function compareSideKeys(expected: SideKey, actual: unknown): string[] {
 }
 
 function validateSingleSideSanity(trace: Trace, tape: TapeRecord, side: 'a' | 'b', key: SideKey): string[] {
-  const problems = validateTraceIntegrity(trace, tape, side, {refresh: key.refresh, loader: key.loader})
+  const problems = validateTraceIntegrity(trace, tape, side, {refresh: key.refresh, loader: key.loader, archiveSha256: key.archive})
   if (problems.length) return problems
   const prefix = 'side ' + side + ' '
   for (const [name, count] of Object.entries({
@@ -336,6 +345,9 @@ export async function revalidateSideCheckpoint(input: {
   allowSupersetTapes?: boolean
 }): Promise<ValidatedSide | null> {
   const {sideDir, side, expectedKey, tapes, expectedRuntime, requireComplete = false, allowSupersetTapes = false} = input
+  if (!HEX64.test(expectedKey.archive)) {
+    throw new Error('Refusing side ' + side + ' checkpoint in ' + sideDir + ': invalid expected archive digest')
+  }
   const manifestPath = join(sideDir, 'side.json')
   let saved: SideCheckpoint
   try {
@@ -452,6 +464,8 @@ export async function revalidateGroupCheckpoint(input: {
   expectedRuntime: RuntimeIdentity | null
 }): Promise<{runtime: RuntimeIdentity, costumes: number, inventory: string[], verdicts: Verdict[], sideA: ValidatedSide, sideB: ValidatedSide} | null> {
   const {groupDir, groupId, run, tapes, expectedRuntime} = input
+  assertSideSpec(run.a)
+  assertSideSpec(run.b)
   const receiptPath = join(groupDir, 'verified.json')
   let receipt: VerifiedReceipt
   try {
@@ -1093,6 +1107,8 @@ export async function executeSingleRun(
   reuseADir?: string,
 ): Promise<{exitCode: number, report: AggregateReport}> {
   if (run.withhold && reuseADir) throw new Error('--withhold requires a fresh run without --reuse-a')
+  assertSideSpec(run.a)
+  assertSideSpec(run.b)
   const log = driver.log ?? console.log
   let stateA: MutableSideState
   let runRuntime: RuntimeIdentity | null = null
@@ -1182,6 +1198,8 @@ export async function executeResumedRun(
   driver: ParityDriver,
 ): Promise<{exitCode: number, report: AggregateReport}> {
   if (run.withhold) throw new Error('--resume cannot be combined with --withhold')
+  assertSideSpec(run.a)
+  assertSideSpec(run.b)
   const log = driver.log ?? console.log
   const policy = run.policy ?? GROUP_PLAN_POLICY
   const planned = planTapeGroups(run.tapes, {

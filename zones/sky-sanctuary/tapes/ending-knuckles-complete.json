@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "description": "Unverified seeded diagnostic. Skip to the Sky Sanctuary rescue. Check the ending variant, held-button guard, credits and return to title.",
+  "ticks": 776,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 3}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 201, "set": {"ssz_phase": 8, "ssz_time": 119, "obj_boss_defeated": 1, "s3k_player_hold": 1, "s3k_ctrl_locked": 1, "s3k_emeralds": 127, "s3k_emerald_count": 7}},
+    {"key": "z", "from": 225, "to": 275},
+    {"key": "z", "from": 761, "to": 765}
+  ],
+  "expect": {
+    "60": {"mode": "play", "s3k_act": "2", "s3k_character": 3},
+    "211": {"mode": "ending", "s3k_ending_character": 3, "s3k_ending_complete": 1, "s3k_emeralds": 127, "s3k_code": "", "s3k_super_active": "0"},
+    "271": {"mode": "ending", "s3k_ending_ticks": 70},
+    "751": {"mode": "ending", "s3k_ending_ticks": 550, "s3k_ending_character": 3, "s3k_ending_complete": 1},
+    "776": {"mode": "title", "s3k_ending_ticks": "0", "s3k_code": ""}
+  }
+}

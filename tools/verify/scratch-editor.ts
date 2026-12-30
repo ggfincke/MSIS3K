@@ -9,9 +9,10 @@ import {ARCHIVE_LIMITS, RESOURCE_PROFILE} from '../core/limits.mjs'
 import {evaluation, ir, media} from '../core/toolkit.mjs'
 import {toolkit} from '../core/toolkit-root.mjs'
 import {scratchExtensionProblems} from '../core/turbowarp-extensions.mjs'
-import {exportVmSb3, hasScratchBlocks, openRuntimeSession, packageVersion, STOCK_LIBS} from './scratch-browser.ts'
+import {exportVmSb3, hasScratchBlocks, openRuntimeSession, packageVersion, STOCK_LIBS, type ExportedSb3Info} from './scratch-browser.ts'
+import {closeSkSession, inspectSkArchiveStructure, verifySkReopen} from './scratch-sk.ts'
 import {
-  COMPACT_ASSET_LIMIT, COMPACT_SAVE_LIMIT, HYDROCITY_ASSET_LIMIT, HYDROCITY_SAVE_LIMIT,
+  COMPACT_ASSET_LIMIT, COMPACT_SAVE_LIMIT, HYDROCITY_ASSET_LIMIT, HYDROCITY_SAVE_LIMIT, SK_SIMULATION_SPRITE,
   inspectArchiveStatic, resolveHydrocityInput, sha256, type CaseResult, type CaseRunContext, type CaseTarget,
   type CliOptions,
 } from './scratch-types.ts'
@@ -46,7 +47,7 @@ function projectGraphSnapshot(project: any) {
 
 async function runToolkitStaticGraphCheck(archivePath: string, target: CaseTarget) {
   const bytes = await readFile(archivePath)
-  const isCompact = target === 'compact'
+  const isCompact = target === 'compact' || target === 'sk'
   const profile = isCompact ? 'compact-media' : RESOURCE_PROFILE
   const limits = isCompact ? media.resourceProfileV1('compact-media').archiveDefaults : ARCHIVE_LIMITS
 
@@ -87,7 +88,9 @@ async function runToolkitStaticGraphCheck(archivePath: string, target: CaseTarge
 }
 
 // mount sprite in offline scratch-blocks + stock scratch-vm and verify block graph fidelity
-async function inspectInEditorBrowser(archivePath: string, sprite: string, gl: CliOptions['gl'], ctx?: CaseRunContext) {
+async function inspectInEditorBrowser(
+  archivePath: string, sprite: string, gl: CliOptions['gl'], ctx?: CaseRunContext, campaign = false,
+) {
   ctx?.throwIfAborted()
   const unpacked = await unpackGraph(archivePath, sprite)
   const session = await openRuntimeSession({mode: 'editor', archivePath, gl, ctx})
@@ -151,6 +154,17 @@ async function inspectInEditorBrowser(archivePath: string, sprite: string, gl: C
 
       const target = vm.runtime.targets.find((t: any) => t.getName() === spriteName)
       if (!target) throw new Error('Editor sprite missing: ' + spriteName)
+      // scratch-gui supplies the costume menu when it mounts looks blocks
+      const costumes = target.sprite.costumes.map((c: any) => [c.name, c.name])
+      S.Blocks.looks_costume = {
+        init() {
+          this.jsonInit({
+            message0: '%1',
+            args0: [{type: 'field_dropdown', name: 'COSTUME', options: costumes}],
+            extensions: ['colours_looks', 'output_string'],
+          })
+        },
+      }
       vm.setEditingTarget(vm.runtime.getTargetForStage().id)
       let xml = ''
       vm.once('workspaceUpdate', (ev: any) => { xml = ev.xml })
@@ -294,6 +308,11 @@ async function inspectInEditorBrowser(archivePath: string, sprite: string, gl: C
       mountHealthy,
     }
   } catch (error) {
+    if (campaign) {
+      await closeSkSession(session, ctx)
+      const message = error instanceof Error ? error.message : String(error)
+      throw Error([message, ...session.errors, ...session.unexpected].join('\n'), {cause: error})
+    }
     await session.close()
     throw error
   }
@@ -312,7 +331,7 @@ async function runEditorGraphCase(
   const started = Date.now()
   ctx?.throwIfAborted()
   const staticInfo = await inspectArchiveStatic(archivePath, {
-    saveLimit, assetLimit, strictAssetLt: target === 'compact',
+    saveLimit, assetLimit, strictAssetLt: target === 'compact' || target === 'sk',
   })
   ctx?.throwIfAborted()
   const toolkitCheck = await runToolkitStaticGraphCheck(archivePath, target)
@@ -344,7 +363,7 @@ async function runEditorGraphCase(
   const errors: string[] = []
 
   // phase 1: mount in scratch-blocks, move one top-level script via editor listener, save edited.sb3
-  const initial = await inspectInEditorBrowser(archivePath, preferredSprite, opts.gl, ctx)
+  const initial = await inspectInEditorBrowser(archivePath, preferredSprite, opts.gl, ctx, target === 'sk')
   let moveResult: any
   let changedProject: any
   let saveExport: any
@@ -388,25 +407,34 @@ async function runEditorGraphCase(
       && isDeepStrictEqual(moveResult.workspace, expectedPos)
       && isDeepStrictEqual(projectGraphSnapshot(expectedBase), projectGraphSnapshot(changedProject))
     saveExport = await exportVmSb3(initial.session, editedPath, 'window.vm', ctx)
-    errors.push(...initial.session.errors, ...initial.session.unexpected.map(u => 'initial unexpected: ' + u))
   } finally {
-    await initial.session.close()
+    if (target === 'sk') await closeSkSession(initial.session, ctx)
+    errors.push(...initial.session.errors, ...initial.session.unexpected.map(u => 'initial unexpected: ' + u))
+    if (target !== 'sk') await initial.session.close()
   }
 
   ctx?.throwIfAborted()
   // phase 2: reopen actual saved edited.sb3 in a brand-new clean editor browser session
-  const reopened = await inspectInEditorBrowser(editedPath, initial.unpacked.sprite, opts.gl, ctx)
+  let reopened
   let reopenedPosMatch = false
   let savedGraphMatch = false
   let reopenedGraphMatch = false
   try {
+    reopened = await inspectInEditorBrowser(editedPath, initial.unpacked.sprite, opts.gl, ctx, target === 'sk')
     const afterRow = reopened.mounted.topBlocks.find((r: any) => r.id === movedId)
     reopenedPosMatch = isDeepStrictEqual([afterRow?.x, afterRow?.y], expectedPos)
     savedGraphMatch = isDeepStrictEqual(projectGraphSnapshot(changedProject), projectGraphSnapshot(reopened.unpacked.project))
     reopenedGraphMatch = isDeepStrictEqual(projectGraphSnapshot(changedProject), projectGraphSnapshot(reopened.parsedVm))
-    errors.push(...reopened.session.errors, ...reopened.session.unexpected.map(u => 'reopened unexpected: ' + u))
+  } catch (error) {
+    if (target !== 'sk') throw error
+    ctx?.throwIfAborted()
+    errors.push('Edited project mount: ' + (error instanceof Error ? error.message : String(error)))
   } finally {
-    await reopened.session.close()
+    if (reopened) {
+      if (target === 'sk') await closeSkSession(reopened.session, ctx)
+      errors.push(...reopened.session.errors, ...reopened.session.unexpected.map(u => 'reopened unexpected: ' + u))
+      if (target !== 'sk') await reopened.session.close()
+    }
   }
 
   const checks: Record<string, boolean> = {
@@ -415,7 +443,7 @@ async function runEditorGraphCase(
     initialMountHealthy: initial.mountHealthy,
     onlyMovedScriptChanged: onlyMovedTarget,
     savedUnderLimit: saveExport.vmJsonBytes <= saveLimit && saveExport.jsonExactMatch,
-    reopenedMountHealthy: reopened.mountHealthy,
+    reopenedMountHealthy: reopened?.mountHealthy ?? false,
     savedGraphExact: savedGraphMatch,
     reopenedGraphExact: reopenedGraphMatch,
     reopenedPositionPreserved: reopenedPosMatch,
@@ -455,8 +483,8 @@ async function runEditorGraphCase(
       },
       edit: {id: movedId, before: moveResult.before, after: moveResult.after, expected: expectedPos},
       saveExport,
-      reopenedLoad: reopened.load,
-      reopenedGraph: {
+      reopenedLoad: reopened?.load ?? null,
+      reopenedGraph: !reopened ? null : {
         vmBlocks: reopened.mounted.vmBlocks,
         mounted: reopened.mounted.mounted,
         scripts: reopened.mounted.scripts,
@@ -484,4 +512,78 @@ export async function runHydrocityEditorGraph(opts: CliOptions, ctx?: CaseRunCon
     'hydrocity-editor-graph', 'hydrocity', archivePath, 'Hydrocity Simulation',
     HYDROCITY_SAVE_LIMIT, HYDROCITY_ASSET_LIMIT, opts, ctx,
   )
+}
+
+export async function runSkEditorGraph(opts: CliOptions, ctx?: CaseRunContext): Promise<CaseResult> {
+  const started = Date.now()
+  const archivePath = resolve(opts.compact!)
+  const structure = await inspectSkArchiveStructure(archivePath, opts)
+  const simSprite = structure.simulationSprite ?? SK_SIMULATION_SPRITE
+  const result = await runEditorGraphCase(
+    'sk-editor-graph', 'sk', archivePath, simSprite,
+    COMPACT_SAVE_LIMIT, COMPACT_ASSET_LIMIT, opts, ctx,
+  )
+  if (result.incomplete) {
+    return {
+      ...result,
+      durationMs: Date.now() - started,
+      checks: {...result.checks, archiveStructureValid: structure.passed},
+      evidence: {...result.evidence, structure},
+    }
+  }
+
+  const edited = await verifySkReopen(opts, structure, result.evidence.saveExport as ExportedSb3Info, ctx)
+  result.errors.push(...edited.errors)
+
+  // also mount the ported &k characters sprite in offline scratch-blocks to verify its block graph
+  let charactersGraph: Record<string, unknown> | null = null
+  let charactersMountHealthy = false
+  if (structure.hasCharactersSprite) {
+    ctx?.throwIfAborted()
+    let charSession
+    try {
+      charSession = await inspectInEditorBrowser(archivePath, 'characters', opts.gl, ctx, true)
+      charactersMountHealthy = charSession.mountHealthy
+      charactersGraph = {
+        sprite: charSession.unpacked.sprite,
+        vmBlocks: charSession.mounted.vmBlocks,
+        mounted: charSession.mounted.mounted,
+        scripts: charSession.mounted.scripts,
+        mountedScripts: charSession.mounted.mountedScripts,
+        missing: charSession.mounted.missing.length,
+        wrongEdges: charSession.mounted.wrongEdges.length,
+        wrongFields: charSession.mounted.wrongFields.length,
+        unrendered: charSession.mounted.unrendered.length,
+        removedOutsidePrototypes: charSession.removedOutsidePrototypes.length,
+      }
+    } catch (error) {
+      ctx?.throwIfAborted()
+      result.errors.push('Characters mount: ' + (error instanceof Error ? error.message : String(error)))
+    } finally {
+      if (charSession) {
+        await closeSkSession(charSession.session, ctx)
+        result.errors.push(
+          ...charSession.session.errors,
+          ...charSession.session.unexpected.map(u => 'characters unexpected: ' + u),
+        )
+      }
+    }
+  }
+
+  const checks: Record<string, boolean> = {
+    ...result.checks,
+    archiveStructureValid: structure.passed,
+    charactersMountHealthy,
+    editedGreenFlag: edited.passed,
+    cleanBrowser: result.errors.length === 0,
+  }
+  const passed = Object.values(checks).every(Boolean)
+  return {
+    ...result,
+    durationMs: Date.now() - started,
+    status: passed ? 'passed' : 'failed',
+    passed,
+    checks,
+    evidence: {...result.evidence, structure, charactersGraph, edited},
+  }
 }

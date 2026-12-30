@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "description": "Unverified seeded diagnostic. Enter the Death Egg arena from Act 2 and skip to the last results tick. Check the ending variant, held-button guard, credits and return to title.",
+  "ticks": 776,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2, "s3k_character": 0}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 151, "set": {"player_x": 14240, "player_y": -784, "previous_x": 14240, "previous_y": -784, "camera_x": 14240, "camera_y": -784, "camera_native_x": 14240, "camera_native_y": -800, "s3k_camera_follow_y": -784, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0, "dez_phase": 3, "s3k_cam_max_x": 14300, "s3k_cam_min_y": -1600, "s3k_emeralds": 63, "s3k_emerald_count": 6}},
+    {"tick": 201, "set": {"dez_phase": 6, "obj_boss_defeated": 1, "s3k_transition_state": 2, "s3k_transition_lock": 1, "s3k_transition_ticks": 450, "s3k_results_wait": 90, "s3k_results_time": 0, "s3k_results_ring": 0}},
+    {"key": "z", "from": 225, "to": 275},
+    {"key": "z", "from": 761, "to": 765}
+  ],
+  "expect": {
+    "145": {"mode": "play", "s3k_act": 2},
+    "170": {"s3k_act": "3", "s3k_character": 0},
+    "211": {"mode": "ending", "s3k_ending_character": 0, "s3k_ending_complete": 0, "s3k_emeralds": 63, "s3k_code": "", "s3k_super_active": "0"},
+    "271": {"mode": "ending", "s3k_ending_ticks": 70},
+    "751": {"mode": "ending", "s3k_ending_ticks": 550, "s3k_ending_character": 0, "s3k_ending_complete": 0},
+    "776": {"mode": "title", "s3k_ending_ticks": "0", "s3k_code": ""}
+  }
+}

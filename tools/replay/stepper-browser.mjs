@@ -145,15 +145,18 @@ export function createStepper (vm, settings) {
   if (hfr) {
     let tickValue = hfr.tick.value
     Object.defineProperty(hfr.tick, 'value', {configurable: true, enumerable: true, get: () => tickValue, set: value => {
-      const advanced = Number(value) === Number(tickValue) + 1
+      const prev = Number(tickValue), next = Number(value)
+      const advanced = next === prev + 1
+      const reset = prev > 0 && next === 0
       tickValue = value
+      if (reset && session) { session.frame = null; session.inFrame = 0 }
       if (advanced) session?.ticked()
     }})
   }
 
   // a run of ticks tape ticks whose tick t applies eventsAt(t) (tools/replay/tape.mjs normalizeTape's events, in order); refresh
   // & jitter set a display-rate archive's frame rate & jitter seed
-  function start (eventsAt, ticks, {refresh = VIEW.tickRate, jitter: jitterSeed = null} = {}) {
+  function start (eventsAt, ticks, {refresh = VIEW.tickRate, jitter: jitterSeed = null, physical = null, beforeNextTick = null} = {}) {
     steps = frames = readAt = seconds = resetAt = 0
     rate = refresh
     jitter = jitterSeed === null ? null : seeded(jitterSeed)
@@ -164,11 +167,19 @@ export function createStepper (vm, settings) {
     if (Array.isArray(keyboard?._keysPressed)) keyboard._keysPressed.length = 0
     session = {
       eventsAt, ticks, ran: 0, applied: 0, owed: false, frame: null, inFrame: 0,
+      // the optional second stream is indexed by VM step, including idle display frames
+      physicalStep: 0,
+      controls () {
+        if (physical) this.send(physical[++this.physicalStep], this.physicalStep)
+      },
       // a tick's events, once, before it runs
       apply (tick) {
         if (tick <= this.applied || tick > this.ticks) return
         this.applied = tick
-        for (const event of this.eventsAt(tick) ?? []) {
+        this.send(this.eventsAt(tick), tick)
+      },
+      send (events, tick) {
+        for (const event of events ?? []) {
           if (event.key) vm.postIOData('keyboard', {key: event.key, isDown: event.down})
           else if (event.pad) {
             Object.assign(pad, {connected: true, timestamp: tick})
@@ -191,9 +202,13 @@ export function createStepper (vm, settings) {
       // (ran counts tape ticks)
       ticked () {
         this.ran++
-        if (hfr.frame.value !== this.frame) { this.frame = hfr.frame.value; this.inFrame = 0 }
+        const frame = Number(hfr.frame.value)
+        if (frame !== this.frame) { this.frame = frame; this.inFrame = 0 }
         this.inFrame++
-        if (this.inFrame < Number(hfr.frameTicks.value)) this.apply(this.ran + 1)
+        if (this.inFrame < Number(hfr.frameTicks.value)) {
+          beforeNextTick?.(this.ran)
+          this.apply(this.ran + 1)
+        }
       },
     }
     vm.greenFlag()
@@ -205,12 +220,13 @@ export function createStepper (vm, settings) {
       s.apply(s.ran + 1)
       const before = s.ran
       steps++
+      s.controls()
       runtime._step()
-      const frameNow = hfr.frame.value, finished = frameNow === s.frame ? s.inFrame : 0, ticked = s.ran > before
+      const frameNow = Number(hfr.frame.value), finished = frameNow === s.frame ? s.inFrame : 0, ticked = s.ran > before
       // a step before the clock's first frame counts as one tick, as the 60 fps build's load steps do
       // * a multi-zone zone entry restarts the clock at frame 0 where the 60 fps twin draws one more frame
       //   (engine/game.py s3k_zone_entry): that step owes its tick, paid by the first frame, so rows stay aligned
-      if (Number(frameNow) === 0) {
+      if (frameNow === 0) {
         // clear the previous clock's frame cursor so a reset clock's frames never collide w/ it
         s.frame = null
         s.inFrame = 0
@@ -226,6 +242,7 @@ export function createStepper (vm, settings) {
     }
     const t = s.ran + ticksPerStep
     for (let tick = s.ran + 1; tick <= t; tick++) s.apply(tick)
+    s.controls()
     runtime._step()
     s.ran = t
     return t

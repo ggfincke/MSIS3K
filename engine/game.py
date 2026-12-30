@@ -10,8 +10,9 @@ from functools import reduce
 from typing import NotRequired, TypedDict
 
 from engine.core.campaign import HFR_OPTIONS, MULTI_MESSAGES, MULTI_SCALARS, ZONE_CARRIED, ZONE_STARTS
-from engine.player import sidekick
-from engine.core.acts import act_names, act_shown, for_act
+from engine.player import sidekick, super_forms
+from engine.core.acts import act_names, act_shown, dispatch_act, for_act
+from engine.core.maps import BY_ID, selectable_acts, zone_maps
 from engine.world.air import AIR_FULL, create_air, wet_acts
 from engine.core.animate import random_number
 from engine.core.blocks import (DEFAULT_KEYS, L, V, add, and_, block, broadcast, call, erase, floor, forever, flag, go, held,
@@ -22,7 +23,7 @@ from engine.core.js_compat import js_string, js_truthy, keyed
 from engine.presentation.menus import (KEY_ACTIONS, KEY_LAYOUTS, OPTION_ROWS, PAUSE_SLIDE_TICKS, VOLUME_DEFAULTS, VOLUME_STEPS,
                           option_live, title_rows_for)
 from engine.player.physics import abs_, carried_tick, clamp, record_input
-from engine.session.progress import CODE_LENGTH, create_progress
+from engine.session.progress import CODE_LENGTH, create_progress, route_allowed
 from engine.player.tails_carry import CARRYING
 
 # the values the engine keeps in sonic's frame, per axis: his position & the last substep's, the camera, its followed y,
@@ -77,19 +78,23 @@ def act_bounds(half):
 # the native camera (camera_native_x & _y), Camera_X_pos & _Y_pos as a view centre w/o the drawn camera's lead, dead
 # zone or look, which every source camera check reads. MoveCameraX keeps sonic in the screen's $90..$A0, MoveCameraY
 # $60 over him on the ground & $40..$80 in the air. adaptation: w/o the $18 & 6 px caps or the spin dash's Pos_table lag
-def native_follow():
+def native_follow(reverse=False):
+    center = V.player_y - V.s3k_gravity * 0x10 if reverse else V.player_y - 0x10
+    low = center - 0x20 if reverse else V.player_y - 0x30
+    high = center + 0x20 if reverse else V.player_y + 0x10
     return [
         when(V.camera_native_x < V.player_x, [V.camera_native_x.set(V.player_x)]),
         when(V.camera_native_x > V.player_x + 0x10, [V.camera_native_x.set(V.player_x + 0x10)]),
-        when(V.grounded, [V.camera_native_y.set(V.player_y - 0x10)], else_=[
-            when(V.camera_native_y < V.player_y - 0x30, [V.camera_native_y.set(V.player_y - 0x30)]),
-            when(V.camera_native_y > V.player_y + 0x10, [V.camera_native_y.set(V.player_y + 0x10)]),
+        when(V.grounded, [V.camera_native_y.set(center)], else_=[
+            when(V.camera_native_y < low, [V.camera_native_y.set(low)]),
+            when(V.camera_native_y > high, [V.camera_native_y.set(high)]),
         ]),
     ]
 
 
-def native_reset():
-    return [V.camera_native_x.set(V.player_x), V.camera_native_y.set(V.player_y - 0x10)]
+def native_reset(reverse=False):
+    offset = V.s3k_gravity * 0x10 if reverse else 0x10
+    return [V.camera_native_x.set(V.player_x), V.camera_native_y.set(V.player_y - offset)]
 
 
 # Player_LevelBound against the original 320 px screen inside this view: its left edge + $10 & + $128, from the camera
@@ -146,7 +151,7 @@ class GameContext(TypedDict):
     view: dict
     acts: list[int]
     has: Callable[[int], bool]
-    # whether the build holds both acts
+    # whether the build holds multiple internal maps
     both: bool
     # the view's half width
     half: int
@@ -213,6 +218,8 @@ class GameBlend(TypedDict, total=False):
     lists: dict[str, list[int]]
     derived: list
     rescroll: list
+    # constrain a moving lock-on row against the blended camera before logging its restore point
+    clampRow: list
 
 
 class GameFragments(TypedDict, total=False):
@@ -269,6 +276,14 @@ class GameFragments(TypedDict, total=False):
     autoscroll: Callable[[GameContext], Autoscroll]
     gradualBounds: bool
     startNewLevel: bool
+    # run after the checkpoint fields are copied, before probes or actor spawns on a reload
+    checkpointSave: Callable[[GameContext], list]
+    checkpointLoad: Callable[[GameContext], list]
+    # prepare the private arena after loadExtra, before physics_reset
+    mapStart: Callable[[GameContext], list]
+    # terminal paths enter ending mode. the last tick calls s3k_return_title
+    endingStart: Callable[[GameContext], list]
+    endingTick: Callable[[GameContext], list]
 
 
 # every slot a game descriptor may set: the fragments create_game's defaults list, then its fifteen opt-ins; create_game
@@ -278,7 +293,7 @@ GAME_FIELDS = ('cameraLock', 'cameraReset', 'cameraTick', 'viewShake', 'waterSta
                'resultsDone', 'transitionTail', 'transitionPlayer', 'bossPlayerTick', 'sidekickMove', 'playerContacts', 'playTail', 'blend',
                'apparentAct', 'checkpointAct', 'killFromBound', 'renderOrder', 'actSwap', 'easeTargets', 'playerHold',
                'controlLock', 'levelStarted', 'titleCard', 'starPostHit', 'waterOff', 'autoscroll', 'gradualBounds',
-               'startNewLevel')
+               'startNewLevel', 'checkpointSave', 'checkpointLoad', 'mapStart', 'endingStart', 'endingTick')
 
 # the render broadcasts in draw order; each stamping sprite has its own, so the pen stacks in the clock's order. the
 # zone slots draw a zone's overlays (back after the background, mid after low terrain, front after the objects); w/
@@ -395,7 +410,7 @@ def _zone_fragments(zone: GameFragments | None):
         # the push slot: the zone's own procedures, after the options'
         'gameProcedures': lambda c: [], 'loadExtra': lambda c, act: [],
         # a stage start's own resets, whatever the act (what an act's load clears only for itself): nothing
-        'stageStart': lambda c: [],
+        'stageStart': lambda c: [], 'mapStart': lambda c: [],
         'sidekickMove': lambda c, normal: normal,
         'playerContacts': lambda c, normal, *, sidekick=False: normal,
         # an act clear goes straight to the results, which end in the clear panel
@@ -433,8 +448,10 @@ def _cap_step(cap):
 
 
 # the drawn camera's look-ahead in camera_tick's order: the x lead, the drawn offset's cap, the fall lead & the dead zone
-def _camera_follows(view):
+def _camera_follows(view, reverse=False):
     ground_offset = view['cameraGroundOffset']
+    if reverse:
+        ground_offset = V.s3k_gravity * ground_offset
     lead_frames = V.hfr_lead_frames if view['interpolated'] else view['cameraLeadFrames']
     fall_frames = V.hfr_fall_frames if view['interpolated'] else 6
     lead_max, lead_step = view['cameraLeadMax'], view['cameraLeadStep']
@@ -455,10 +472,12 @@ def _camera_follows(view):
     # target, so a homing dash, a spring or a release that changes vy at once eases the look down in (and a landing out);
     # sonic $A0 or more off the followed centre (a set teleport) takes both leads' y at once, as a fresh follow would
     teleported = ~(abs_(V.player_y + ground_offset - V.s3k_camera_follow_y) < 0xa0)
+    falling = (V.vy * V.s3k_gravity < 0) if reverse else (V.vy < 0)
     fall_follow = [
         V.camera_step.set(0),
-        when(~V.grounded & (V.vy < 0), [
+        when(~V.grounded & falling, [
             V.camera_step.set(V.vy * fall_frames), when(V.camera_step < -fall_max, [V.camera_step.set(-fall_max)]),
+            when(V.camera_step > fall_max, [V.camera_step.set(fall_max)]) if reverse else [],
         ]),
         V.camera_step.change(0 - V.camera_fall_lead), when(~teleported, [_cap_step(lead_step)]),
         V.camera_fall_lead.change(V.camera_step),
@@ -613,14 +632,37 @@ class _GameBuilder:
         self.received, self.multi, self.standalone = received, multi, standalone
         self.half = view['halfWidth']
         self.both = len(acts) > 1
+        self.zone_id = manifest['id']
+        self.route = BY_ID[self.zone_id]
+        self.maps = {entry['act']: entry for entry in zone_maps(self.zone_id) if entry['act'] in acts}
+        self.public = [act for act in selectable_acts(self.zone_id) if act in acts]
+        self.picker = multi is not None or len(self.public) > 1
+        self.ddz = self.zone_id == 'doomsday'
+        self.holds_ddz = self.ddz or (multi is not None and 'doomsday' in multi['zones'])
+        self.variant = any(entry['shown'] != act for act, entry in self.maps.items())
+        self.lock_on = super_forms.enabled(self.zone_id)
+        self.reverse = super_forms.inverted_zone(self.zone_id)
+        self.guard_maps = self.both and self.lock_on
+        if self.zone_id == 'sky-sanctuary' and set(acts) != {1, 2}:
+            raise ValueError('Sky Sanctuary needs both character maps')
+        if self.zone_id in ('lava-reef', 'death-egg') and self.has(2) != self.has(3):
+            raise ValueError(f'{self.zone_id} act 2 needs its private arena')
+        if self.variant:
+            z['apparentAct'] = True
+        if self.variant or self.opted('checkpointSave') or self.opted('checkpointLoad'):
+            z['checkpointAct'] = True
         # the options cursor's first row is the first live one
         self.live_rows = [i + 1 for i, id in enumerate(OPTION_ROWS) if option_live(id, view)]
         self.option_first = self.live_rows[0]
         # the keyboard & gamepad poll, and the menus' pad-aware keys
-        self.input_ = create_input(view)
+        self.input_ = create_input({**view, 'zoneId': self.zone_id}, super_forms=self.lock_on,
+                                   control_lock=self.opted('controlLock'), player_hold=self.opted('playerHold'),
+                                   level_started=self.opted('levelStarted'))
         self.tw = self.input_['padLive']
-        # the playable characters (engine/player/characters.py), turbowarp only
+        # the &k scratch campaign also supports character selection, without stored preferences
         self.chars = characters_live(view)
+        self.code_character = self.chars and not standalone and (self.lock_on or (
+            multi is not None and any(super_forms.enabled(zone) for zone in multi['zones'])))
 
     def has(self, act):
         return act in self.acts
@@ -667,7 +709,8 @@ class _GameBuilder:
         if self.view['interpolated']:
             blend = {'scalars': [], 'rows': [], 'lists': {}, 'derived': [], 'rescroll': [],
                      'sidekick': SIDEKICK_BLEND if self.chars else [], **self.z['blend'](self.c)}
-            _interpolation(self.view, blend, self.declarations, self.proc)
+            blend['cameraRelative'] = any(span.get('cameraRelative') for span in row_ranges.values())
+            _interpolation(self.view, blend, self.declarations, self.proc, lock_on=self.lock_on)
         scripts = self._scripts(frame, rows_fill)
         return {'declarations': self.declarations, 'procedures': self.procedures, 'scripts': scripts}
 
@@ -734,8 +777,8 @@ class _GameBuilder:
     # the acts' data from the manifest & the values derived from it, and the c every fragment takes
     def _load_acts(self, row_ranges):
         manifest, acts = self.manifest, self.acts
-        # the zone's last act, whose clear ends the zone (the code, the next zone or the title)
-        self.last_act = max(int(act) for act in manifest['acts'])
+        # the last displayed act can span multiple internal maps
+        self.last_act = max(entry['shown'] for entry in zone_maps(self.zone_id))
         act_data = self.act_data = _act_data(manifest, row_ranges)
         # a build holding an act w/ water runs sonic's air (engine/world/air.py)
         self.wet = any(act in wet_acts(manifest) for act in acts)
@@ -775,7 +818,12 @@ class _GameBuilder:
             **VOLUME_DEFAULTS, 'enter_prev': 0, 'menu_z_prev': 0, 'menu_space_prev': 0,
             'menu_q_prev': 0, 'menu_r_prev': 0, 'menu_m_prev': 0, 'menu_x_prev': 0,
             'confirm_edge': 0, 'clear_ticks': 0, 'water_before': 0, 'deaths_before': 0,
-            's3k_act': acts[0], **({'s3k_act_request': 0} if both else {}), 's3k_width_chunks': act1['widthChunks'],
+            's3k_act': acts[0], **({'s3k_act_request': 0} if self.picker or both else {}),
+            **({'s3k_ddz_entry': 0} if self.ddz and self.multi is None else {}),
+            **({'s3k_ddz_active': 0} if self.ddz else {}),
+            **({'s3k_restoring_post': 0} if self.lock_on else {}),
+            **({'s3k_map_pending': 0, 's3k_map_rings': 0, 's3k_map_life_flags': 0} if has(3) else {}),
+            's3k_width_chunks': act1['widthChunks'],
             's3k_width_px': act1_width, 's3k_height_px': act1['height'],
             's3k_cam_min_x': half, 's3k_cam_max_x': act1_width - half, 's3k_cam_min_y': 180 - act1['height'],
             's3k_cam_max_y': -180, 'obj_row_start': first_rows['start'], 'obj_row_count': first_rows['count'],
@@ -786,7 +834,9 @@ class _GameBuilder:
             'obj_win_ring_lo': first_rows['rings'][0], 'obj_win_ring_hi': first_rows['rings'][0] - 1,
             'obj_win_roam_i': 0,
             **z['waterState'](c), **z['stageState'](c), 's3k_transition_state': 0,
-            **({'s3k_act_clones': 1} if both else {}),
+            **({'s3k_act_clones': 1} if both or self.multi is not None else {}),
+            **({'s3k_frame_map': acts[0]} if self.guard_maps and not self.view['interpolated']
+               and self.view['ticksPerFrame'] > 1 else {}),
             # the act clear: state 1 sign, 2 results, 3 act switch & title card, 4 on the zone's own (hydrocity's sink);
             # lock 1 holds sonic standing, 2 is a carry: the zone's transitionPlayer moves him & the objects leave him
             'score': 0, **({'s3k_transition_sign_row': 0} if has(1) else {}),
@@ -797,7 +847,7 @@ class _GameBuilder:
             's3k_results_rank': 0,
             # the menus' picked rows, the ticks since the pause opened, which slide its panel in, & the title's ticks,
             # which run sonic
-            'title_row': 1, **({'act_row': 1} if both else {}), 'pause_row': 1, 'menu_anim': 0, 'title_ticks': 0,
+            'title_row': 1, **({'act_row': 1} if self.picker else {}), 'pause_row': 1, 'menu_anim': 0, 'title_ticks': 0,
             # the options screen: its return mode, cursor row & left/right step, the draw-side toggles and the m key's
             # unmute volume
             'options_return': 'title', 'options_row': self.option_first, 'options_step': 0, 'opt_shake': 1,
@@ -830,6 +880,7 @@ class _GameBuilder:
             **({'s3k_saved_shown': acts[0]} if opted('apparentAct') else {}),
             's3k_saved_cam_min_y': 180 - act1['height'], 's3k_saved_water': act1['water'], 's3k_saved_timer': 0,
             's3k_saved_priority': 0, 's3k_saved_number': 0,
+            **({'s3k_saved_plane': 0, 's3k_saved_facing': 1} if self.lock_on else {}),
         }
         return {
             **({'s3k_act_shown': acts[0]} if opted('apparentAct') else {}), **(saved if opted('checkpointAct') else {}),
@@ -876,12 +927,13 @@ class _GameBuilder:
                                      for i in range(len(OPTION_ROWS))]),
             *self.input_['declarations'],
             *(_broadcast_declaration(id) for id in ['game_init', 'presentation_init', 'stage_load',
-                                                   *(['stage_clones'] if self.both else []), 'music_start',
+                                                   *(['stage_clones'] if self.both or self.multi is not None else []), 'music_start',
                                                    'audio_stop', *sends]),
         ]
         # the multi-zone project's zone choice & the project-wide messages a zone entry sends
         if self.multi is not None:
-            self.declarations += [named(id, value) for id, value in MULTI_SCALARS.items()]
+            self.declarations += [named(id, value) for id, value in MULTI_SCALARS.items()
+                                  if id != 's3k_ddz_entry' or self.holds_ddz]
             self.declarations += [_broadcast_declaration(id) for id in [*MULTI_MESSAGES, *ZONE_STARTS]]
         self.declarations += self.air['declarations']
         self.procedures = [*self.input_['procedures'], *self.air['procedures']]
@@ -894,7 +946,8 @@ class _GameBuilder:
     # the look offset on the followed camera, clamped, then the zone's fragment (its shake on the drawn camera, its
     # counters)
     def _camera_settle(self):
-        return [V.camera_y.set(V.s3k_camera_follow_y + V.s3k_look_offset), call('camera_limits'),
+        look = V.s3k_look_offset * V.s3k_gravity if self.reverse else V.s3k_look_offset
+        return [V.camera_y.set(V.s3k_camera_follow_y + look), call('camera_limits'),
                 self.z['cameraTick'](self.c)]
 
     # the camera's clamp, reset & tick, alive & dead
@@ -934,17 +987,20 @@ class _GameBuilder:
         ])
         # start, restart & respawn re-centre the camera on sonic, bounds taken at once; the zone's fragment follows (an
         # opening palette re-derived from the new camera)
+        offset = self.view['cameraGroundOffset']
+        if self.reverse:
+            offset = V.s3k_gravity * offset
         self.proc('camera_reset', [
             V.s3k_cam_easing.set(0), V.camera_lead.set(0), V.camera_fall_lead.set(0), V.camera_x.set(V.player_x),
-            V.camera_y.set(V.player_y + self.view['cameraGroundOffset']), native_reset(), call('camera_limits'),
+            V.camera_y.set(V.player_y + offset), native_reset(self.reverse), call('camera_limits'),
             V.s3k_camera_follow_y.set(V.camera_y), V.s3k_look_state.set(0), V.s3k_look_ticks.set(0),
             V.s3k_look_offset.set(0),
             z['cameraReset'](c), V.camera_shown_lead.set(V.camera_x - V.player_x),
         ])
         # the drawn camera looks ahead (the lead, the fall lead, the dead zone & the look); the native one sits on sonic
         self.proc('camera_tick', [
-            V.s3k_cam_easing.set(1), V.s3k_cam_from_x.set(V.camera_x), V.s3k_cam_from_y.set(V.camera_y), native_follow(),
-            *_camera_follows(self.view),
+            V.s3k_cam_easing.set(1), V.s3k_cam_from_x.set(V.camera_x), V.s3k_cam_from_y.set(V.camera_y),
+            native_follow(self.reverse), *_camera_follows(self.view, self.reverse),
             V.camera_y.set(V.s3k_camera_follow_y), call('camera_limits'), V.s3k_camera_follow_y.set(V.camera_y),
             self._camera_settle(), V.s3k_cam_easing.set(0), V.camera_shown_lead.set(V.camera_x - V.player_x),
         ])
@@ -967,10 +1023,11 @@ class _GameBuilder:
 
     # the key layout's apply & on turbowarp the stored options' load & save
     def _options(self):
-        self.proc('s3k_keys_apply', [
+        layout = [
             V['s3k_key_' + action].set(L.s3k_key_layouts[(V.opt_keys - 1) * len(KEY_ACTIONS) + (i + 1)])
             for i, action in enumerate(KEY_ACTIONS)
-        ])
+        ]
+        self.proc('s3k_keys_apply', [*layout, self._reset_input()])
         # turbowarp keeps the options in local storage (namespace msis3, shared by every zone's project on one site), one
         # key per option named after its variable plus options_version; the s3k_key_ variables are rebuilt from opt_keys
         # * a stored value loads only when it is one the option can take, else the default stays; it loads as stored,
@@ -988,7 +1045,7 @@ class _GameBuilder:
             ])
             self.proc('s3k_options_save', [[storage.set(id, V[id]) for id in stored], storage.set('options_version', 1)])
         self.save = call('s3k_options_save') if self.tw else []
-        if self.chars:
+        if self.chars and self.tw:
             self._character_storage()
 
     # a characters build keeps the title's mode under its own key, saved on each change & loaded after the options when
@@ -1047,37 +1104,56 @@ class _GameBuilder:
             L.water_surface.replace(1, data['water']),
             V.s3k_wrap_px.set(height if wrap else NEVER) if self.wraps else [],
             V.kill_y.set(-NEVER if wrap else -(height + 128)) if self.act_kill else [],
+            V.s3k_act_shown.set(self.maps[act]['shown']) if self.variant else [],
             *self.z['loadExtra'](self.c, act),
             V.obj_row_start.set(data['rows']['start']), V.obj_row_count.set(data['rows']['count']),
         ]
 
     # the act load & a wrapping act's wrap
     def _act_loads(self):
-        acts, has = self.acts, self.has
+        acts = self.acts
         # an act starts w/o the 100 & 200 ring lives taken & w/o a saved clock
         self.proc('s3k_load_act', [
-            for_act(acts, 1, self._act_load(1) if has(1) else [], self._act_load(2) if has(2) else []),
+            dispatch_act(acts, self._act_load),
             V.s3k_life_flags.set(0), V.s3k_checkpoint_timer.set(0),
         ])
         # a wrapping act moves sonic's y & everything the engine keeps in his frame by its height once he leaves the
         # map's top or bottom edge; the display-rate blend's 96 px snap draws that tick unblended
         if self.wraps:
+            wrap_hfr = self.lock_on and self.view['interpolated']
+
+            def wrap_shift(dy):
+                prev = [V['hfr_prev_' + id].change(dy) for id in ('player_y', 'camera_y', 'target_y')] if wrap_hfr else []
+                return [*_shift(0, dy, False), *prev]
+
+            # the lock-on mask maps the exact bottom seam to the top for both players
+            bottom = 0 - V.s3k_wrap_px
+            below = ~(V.player_y > bottom) if self.lock_on else V.player_y < bottom
             body = [
-                when(V.player_y < 0 - V.s3k_wrap_px, _shift(0, V.s3k_wrap_px, False)),
-                when(V.player_y > 0, _shift(0, 0 - V.s3k_wrap_px, False)),
+                when(below, wrap_shift(V.s3k_wrap_px)),
+                when(V.player_y > 0, wrap_shift(0 - V.s3k_wrap_px)),
             ]
             wrap_acts = [act for act in acts if js_truthy(keyed(self.manifest['acts'], act).get('wrap'))]
 
             def for_wrap(body):
-                return body if len(wrap_acts) == len(acts) else [for_act(acts, wrap_acts[0], body)]
+                if len(wrap_acts) == len(acts):
+                    return body
+                return [when(_any(V.s3k_act.eq(act) for act in wrap_acts), body)]
 
             self.proc('s3k_wrap_tick', for_wrap(body))
             # a characters build's sidekick crosses the seam on his own, inside the swap (engine/player/sidekick.py)
             if self.chars:
+                p2_ids = ['player_y', 'previous_y', *(['hfr_prev_s3k_p2_player_y'] if wrap_hfr else [])]
                 self.proc('s3k_p2_wrap_tick', for_wrap([
-                    when(V.player_y < 0 - V.s3k_wrap_px, [V[id].change(V.s3k_wrap_px) for id in ['player_y', 'previous_y']]),
-                    when(V.player_y > 0, [V[id].change(0 - V.s3k_wrap_px) for id in ['player_y', 'previous_y']]),
+                    when(below, [V[id].change(V.s3k_wrap_px) for id in p2_ids]),
+                    when(V.player_y > 0, [V[id].change(0 - V.s3k_wrap_px) for id in p2_ids]),
                 ]))
+
+    def _reset_input(self):
+        return call('s3k_input_reset') if self.lock_on else []
+
+    def _clear_form(self):
+        return super_forms.clear() if self.lock_on else []
 
     # the opt-ins' scalars as Level leaves them, ahead of the act's load & the resets, so the zone's loadExtra &
     # cameraReset may write them for the stage (a held, locked opening w/o the hud): no hold, the controls open, the
@@ -1089,7 +1165,10 @@ class _GameBuilder:
         lock_open = [when(~V.s3k_ctrl_jump.eq(-1), [call('s3k_input_poll')]),
                      V.s3k_ctrl_locked.set(0)] if opted('controlLock') else []
         return [
+            self._reset_input(),
             V.s3k_player_hold.set(0) if opted('playerHold') else [],
+            [V.s3k_boost_fx_age.set(99), V.s3k_boost_fx_was.set(0),
+             V.s3k_shake_x.set(0), V.s3k_shake_y.set(0)] if self.lock_on else [],
             lock_open,
             [V.s3k_level_started.set(1), V.s3k_hud_timer.set(1)] if opted('levelStarted') else [],
             V.s3k_card_at.set(CARD_NONE) if opted('titleCard') else [],
@@ -1115,12 +1194,16 @@ class _GameBuilder:
         # lives; in the multi-zone project only a zone entry's own stage shows the entered zone's title card
         # * a fresh load silences every sound on every sprite, as Level's new track (zPlayMusic_DoFade's zStopAllSound)
         # wipes the driver's sfx tracks; the music changes in play stop only the music sprite's own (engine/presentation/audio.py)
-        self.proc('begin_stage', [
+        begin = [
             V.s3k_zone_card.set(0) if self.multi is not None else [], block('sound_stopallsounds'), *stage_resets,
+            # clear the previous flight or glide before a switch to sonic skips the character reset
+            call('s3k_char_clear') if self.lock_on and self.chars else [],
             # the picked mode's character, sidekick & jump (engine/player/characters.py stage_start)
             stage_start() if self.chars else [],
+            V.s3k_sidekick.set(0) if self.ddz and self.chars else [],
+            V.s3k_map_pending.set(0) if has(3) else [],
             call('s3k_load_act'), self.z['stageStart'](self.c),
-            V.s3k_act_shown.set(V.s3k_act) if opted('apparentAct') else [],
+            V.s3k_act_shown.set(V.s3k_act) if opted('apparentAct') and not self.variant else [],
             V.stage_ticks.set(0), V.s3k_timer_ticks.set(0), V.presentation_ticks.set(0), V.deaths.set(0),
             V.s3k_respawns.set(0), V.s3k_rng_seed.set(0),
             V.s3k_over.set(0), V.s3k_over_ticks.set(0), V.s3k_time_over.set(0),
@@ -1131,7 +1214,10 @@ class _GameBuilder:
             call('s3k_water_tick'), V.s3k_water_shifted.set(0), call('physics_reset'), call('objects_reset'),
             call('s3k_checkpoint_save') if opted('checkpointAct') else [], self.sidekick_spawn(),
             V.mode.set('play'), V.pending_load.set(1),
-        ])
+        ]
+        self._stage_entry(begin)
+        if has(3):
+            self._map_transfer()
         # the level restart after a death's hold (engine/player/physics.py s3k_dead_tick) or a TIME OVER's continue: back at the
         # checkpoint w/ its saved clock & no rings, the objects following s3k_respawns. Load_Starpost_Settings loads
         # Saved_timer at frame 59 & clock_tick counts once more this tick, so it is set a tick short (0 w/o a checkpoint)
@@ -1145,6 +1231,7 @@ class _GameBuilder:
             broadcast('music_start'),
             call('physics_reset'), V.invulnerable_ticks.set(60), V.s3k_respawns.change(1),
             call('s3k_object_respawn_sync'), self.sidekick_spawn(),
+            V.hfr_fresh.set(V.hfr_tick + 1) if self.lock_on and self.view['interpolated'] else [],
         ])
         # a death restarts the level (loc_1257C sets Restart_level_flag & LevelLoop goes back through Level), which drops
         # an act clear under way, so the respawn (s3k_dead_respawn) comes back w/o the sign, results or switch armed
@@ -1159,6 +1246,59 @@ class _GameBuilder:
         # * only a build holding both acts has the act swap, and it goes from act 1 to act 2
         if opted('actSwap') and self.both:
             self._act_swap()
+
+    def _allowed(self, zone_id):
+        return route_allowed(zone_id, V.s3k_character if self.chars else MODE['sonic'], V.s3k_emeralds)
+
+    def _resolve_map(self):
+        if self.zone_id == 'sky-sanctuary':
+            return [V.s3k_act.set(1), when(V.s3k_character.eq(MODE['knuckles']), [V.s3k_act.set(2)]) if self.chars else []]
+        if self.ddz:
+            return [V.s3k_act.set(1)]
+        if self.has(3):
+            return [when(~_any(V.s3k_act.eq(act) for act in self.public), [V.s3k_act.set(self.public[0])])]
+        return []
+
+    # a fresh chase spends its entry once. a paid pause restart stays in the current chase
+    def _stage_entry(self, begin):
+        start = [*self._resolve_map(), *begin]
+        if self.ddz:
+            self.proc('s3k_chase_start', [when(V.s3k_ddz_active.eq(1) & self._allowed(self.zone_id), start)])
+            self.proc('begin_stage', [
+                when(V.s3k_ddz_entry.eq(1) & self._allowed(self.zone_id), [
+                    V.s3k_ddz_active.set(1), V.s3k_ddz_entry.set(0), call('s3k_chase_start'),
+                ], else_=[
+                    V.s3k_ddz_active.set(0), V.s3k_ddz_entry.set(0), V.mode.set('title'), V.pending_load.set(0),
+                ]),
+            ])
+        elif self.zone_id == 'death-egg':
+            self.proc('begin_stage', [when(self._allowed(self.zone_id), start, else_=[V.mode.set('title')])])
+        else:
+            self.proc('begin_stage', start)
+
+    # a private arena replaces its checkpoint but keeps this act's rings, awards, elapsed time and collected giant rings
+    def _map_transfer(self):
+        target = self.maps[2]['nextAct']
+        modes = self.maps[target]['modes']
+        allowed = _any(V.s3k_character.eq(mode) for mode in modes) if self.chars else V.mode.eq('play')
+        self.can_transfer = V.s3k_act.eq(2) & allowed
+        self.proc('s3k_next_map', [
+            when(self.can_transfer & V.mode.eq('play') & V.s3k_dead.eq(0), [V.s3k_map_pending.set(target)]),
+        ])
+        self.proc('s3k_enter_map', [
+            V.s3k_map_pending.set(0), V.s3k_map_rings.set(V.rings), V.s3k_map_life_flags.set(V.s3k_life_flags),
+            *self._stage_resets(), V.s3k_transition_state.set(0), V.s3k_transition_lock.set(0),
+            V.s3k_transition_sign.set(0) if self.has(1) else [], V.s3k_transition_ticks.set(0),
+            V.s3k_boss_camera_lock.set(0), V.s3k_cam_ease.set(0), V.s3k_music_override.set(''),
+            V.obj_controlled.set(0), V.obj_boss_controlled.set(0), V.move_lock.set(0), V.s3k_ring_hold.set(0),
+            V.s3k_checkpoint_plane.set(0), V.checkpoint_facing.set(1), V.s3k_collision_plane.set(0),
+            V.obj_checkpoint_number.set(0), V.obj_checkpoint_priority.set(0),
+            V.s3k_act.set(target), call('s3k_load_act'), self.z['mapStart'](self.c),
+            V.camera_x.set(V.checkpoint_x), V.camera_native_x.set(V.checkpoint_x),
+            call('s3k_water_tick'), call('physics_reset'), V.rings.set(V.s3k_map_rings),
+            V.s3k_life_flags.set(V.s3k_map_life_flags), V.s3k_checkpoint_timer.set(V.s3k_timer_ticks),
+            call('objects_reset'), call('s3k_checkpoint_save'), self.sidekick_spawn(), V.pending_load.set(1),
+        ])
 
     # a characters build's sidekick (re)spawn at a stage start & a respawn (engine/player/sidekick.py spawn)
     def sidekick_spawn(self):
@@ -1175,20 +1315,32 @@ class _GameBuilder:
             V.s3k_saved_cam_min_y.set(V.s3k_cam_min_y), V.s3k_saved_water.set(V.s3k_water_y),
             V.s3k_saved_timer.set(V.s3k_checkpoint_timer), V.s3k_saved_priority.set(V.obj_checkpoint_priority),
             V.s3k_saved_number.set(V.obj_checkpoint_number),
+            [V.s3k_saved_plane.set(V.s3k_checkpoint_plane), V.s3k_saved_facing.set(V.checkpoint_facing)]
+            if self.lock_on else [],
+            self.z['checkpointSave'](self.c) if self.opted('checkpointSave') else [],
         ])
-        # Load_Starpost_Settings: a checkpoint taken in the other act reloads that act (its rows & world w/ the next
-        # tick's stage_load) w/ the checkpoint put back over the load's start; then the shown act, the bound & the water
-        other_act_load = when(~V.s3k_act.eq(V.s3k_saved_act), [
-            V.s3k_act.set(V.s3k_saved_act), call('s3k_load_act'), call('objects_reset'),
-            V.checkpoint_x.set(V.s3k_saved_x), V.checkpoint_y.set(V.s3k_saved_y),
-            V.s3k_checkpoint_timer.set(V.s3k_saved_timer), V.obj_checkpoint_priority.set(V.s3k_saved_priority),
-            V.obj_checkpoint_number.set(V.s3k_saved_number), V.pending_load.set(1),
-        ]) if self.both else []
+        # maps with their own saved environment must restore it before objects_reset probes or spawns anything
+        restore_first = self.lock_on or opted('checkpointLoad')
+        restore_post = [V.obj_checkpoint_priority.set(V.s3k_saved_priority), V.obj_checkpoint_number.set(V.s3k_saved_number)]
         self.proc('s3k_checkpoint_load', [
-            other_act_load,
+            when(~V.s3k_act.eq(V.s3k_saved_act), [
+                V.s3k_act.set(V.s3k_saved_act), call('s3k_load_act'),
+                [] if restore_first else call('objects_reset'),
+                V.checkpoint_x.set(V.s3k_saved_x), V.checkpoint_y.set(V.s3k_saved_y),
+                V.s3k_checkpoint_timer.set(V.s3k_saved_timer), restore_post, V.pending_load.set(1),
+            ]) if self.both else [],
             V.s3k_act_shown.set(V.s3k_saved_shown) if opted('apparentAct') else [],
             V.s3k_cam_min_y.set(V.s3k_saved_cam_min_y), V.s3k_water_y.set(V.s3k_saved_water),
             L.water_surface.replace(1, V.s3k_saved_water),
+            [V.s3k_checkpoint_plane.set(V.s3k_saved_plane), V.checkpoint_facing.set(V.s3k_saved_facing),
+             V.s3k_collision_plane.set(V.s3k_saved_plane)] if self.lock_on else [],
+            self.z['checkpointLoad'](self.c) if opted('checkpointLoad') else [],
+            when(V.pending_load, [
+                V.s3k_restoring_post.set(1) if self.lock_on else [],
+                call('objects_reset'),
+                V.s3k_restoring_post.set(0) if self.lock_on else [],
+                restore_post,
+            ]) if self.both and restore_first else [],
         ])
 
     # actSwap: AIZ1BGE_Finish loads act 2's map under the run & moves players & camera by the manifest's actShift;
@@ -1208,38 +1360,65 @@ class _GameBuilder:
             self.z['actSwap'](self.c),
         ])
 
+    # the issuer's successor can be anywhere in a held subset, or absent
+    def _successor(self):
+        successor, multi = self.route['successor'], self.multi
+        self.enters_next = multi is not None and successor in multi['zones']
+        self.enter_next = []
+        if self.enters_next:
+            position = multi['zones'].index(successor) + 1
+            self.enter_next = [
+                self._clear_form(),
+                V.s3k_ddz_entry.set(1) if successor == 'doomsday' else [],
+                V.s3k_zone_index.set(add(position, 0)), V.s3k_zone_act.set(add(1, 0)), V.s3k_zone_carry.set(1),
+                broadcast('s3k_zone_enter'),
+            ]
+        if self.route['terminalModes']:
+            self.proc('s3k_ending_start', [
+                self._clear_form(), self._reset_input(),
+                V.s3k_code.set(''), L.s3k_code_out.clear(), V.s3k_transition_lock.set(0), V.s3k_transition_state.set(0),
+                V.s3k_ddz_active.set(0) if self.ddz else [], block('sound_stopallsounds'),
+                V.mode.set('ending'), self.z['endingStart'](self.c) if self.opted('endingStart') else [
+                    V.mode.set('clear'), V.clear_ticks.set(0), broadcast('audio_stop')],
+            ])
+
+    def _finish_zone(self, exit_blocks):
+        successor = self.route['successor']
+        if successor is None:
+            return [call('s3k_ending_start')]
+        if self.route['terminalModes']:
+            exit_blocks = [when(self._allowed(successor), exit_blocks, else_=[call('s3k_ending_start')])]
+        if self.has(3):
+            # only the private arena can complete death egg. knuckles skips the lava reef arena
+            if self.zone_id == 'death-egg':
+                exit_blocks = [when(V.s3k_act.eq(3), exit_blocks)]
+            exit_blocks = [when(self.can_transfer, [call('s3k_next_map')], else_=exit_blocks)]
+        return exit_blocks
+
     # the zone's clear, the next held zone's entry, the act clear & the results' start
     def _clears(self):
-        z, c, multi = self.z, self.c, self.multi
-        # the clear that ends the zone (act 2) issues the next zone's code
+        z, c = self.z, self.c
         self.shown_variable = act_shown(z.get('apparentAct'))
+        self._successor()
+        panel = [self._clear_form(), V.mode.set('clear'), V.clear_ticks.set(0), broadcast('audio_stop')]
+        complete = self._finish_zone([*panel, [] if self.standalone else call('s3k_code_encode')])
         self.proc('stage_clear', [
-            V.mode.set('clear'), V.clear_ticks.set(0),
-            [] if self.standalone else for_act(self.acts, self.last_act, [call('s3k_code_encode')], None,
-                                               self.shown_variable),
-            broadcast('audio_stop'),
+            for_act(self.acts, self.last_act, complete, panel, self.shown_variable),
         ])
-        # the multi-zone project's entry of the next held zone's act 1 w/ the run (s3k_zone_carry: lives, score &
-        # emeralds kept, rings, the clock & the ring lives reset), as StartNewLevel w/ the next zone does
-        # * the sums keep the picks numbers, as a tape's preset is
-        self.enter_next = [
-            V.s3k_zone_index.set(add(multi['index'] + 1, 0)), V.s3k_zone_act.set(add(1, 0)), V.s3k_zone_carry.set(1),
-            broadcast('s3k_zone_enter'),
-        ] if multi is not None else []
-        # a zone that comes before another of the multi-zone project's held zones enters the next one at its end
-        self.enters_next = multi is not None and multi['index'] < multi['count']
-        # startNewLevel: StartNewLevel from play, the zone's own end (AIZ's loc_695A8 at the fall): the multi-zone
-        # project's next held zone entry w/ the run, else the clear panel w/ the next zone's code; the zone calls it in
-        # place of an act clear, so it also ends a results whose resultsDone held back (a post-results cutscene)
         if self.opted('startNewLevel'):
-            self.proc('s3k_start_new_level', self.enter_next if self.enters_next else [call('stage_clear')])
+            advance = self._finish_zone(self.enter_next) if self.enters_next else [call('stage_clear')]
+            if self.has(3):
+                advance = [when(V.s3k_act > 1, advance)]
+            self.proc('s3k_start_new_level', advance)
         self.proc('s3k_act_clear', [
+            self._clear_form(),
             V.s3k_transition_ticks.set(0), V.s3k_transition_lock.set(0),
             z['actClear'](c),
         ])
         # Obj_LevelResultsInit: the time bonus is TimeBonus entry min(seconds / 30, 7), or a flat 100,000 once the clock
         # reads 9:59 (where it stops), and the ring bonus is 100 a ring
         self.proc('s3k_results_start', [
+            self._clear_form(),
             V.s3k_transition_state.set(2), V.s3k_transition_ticks.set(0), V.s3k_results_wait.set(0),
             V.s3k_results_total.set(0), V.s3k_results_rank.set(0),
             V.s3k_results_time.set(L.s3k_results_time_bonus[floor(V.s3k_timer_ticks / 1800) + 1]),
@@ -1416,15 +1595,99 @@ class _GameBuilder:
             when(edge('down arrow', 'menu_down_prev'), [V[id].change(1), when(V[id] > count, [V[id].set(first)])]),
         ]
 
+    def _start_choice(self):
+        if self.ddz:
+            # after the chase, start a fresh campaign without ever treating the earned map as a title destination
+            if self.multi:
+                for index, zone in enumerate(self.multi['zones'], 1):
+                    if selectable_acts(zone) and zone != 'death-egg':
+                        return [
+                            V.s3k_ddz_entry.set(0), V.s3k_ddz_active.set(0),
+                            V.s3k_zone_index.set(add(index, 0)), V.s3k_zone_act.set(add(1, 0)),
+                            V.s3k_zone_carry.set(0), broadcast('s3k_zone_enter'),
+                        ]
+            if 'code' in self.title_rows:
+                return [V.mode.set('code_character')] if self.code_character else self.enter_code
+            return []
+        start = self.begin
+        if self.both or self.picker:
+            request = V.s3k_act_request
+            start = [
+                when(~_any(request.eq(act) for act in self.public), [request.set(add(self.public[0], 0))]),
+                V.s3k_act.set(request), *self.begin,
+            ]
+        return [when(self._allowed(self.zone_id), start)] if self.zone_id == 'death-egg' else start
+
+    def _initial_pick(self):
+        if self.multi is None:
+            return []
+        first = next((index for index, zone in enumerate(self.multi['zones'], 1)
+                      if selectable_acts(zone) and zone != 'death-egg'), 1)
+        own = self.multi['index']
+        if self.ddz:
+            return V.s3k_zone_pick.set(first)
+        if self.zone_id == 'death-egg':
+            return when(self._allowed(self.zone_id), [V.s3k_zone_pick.set(own)], else_=[V.s3k_zone_pick.set(first)])
+        return V.s3k_zone_pick.set(own)
+
+    # up and down step held positions. a locked destination is skipped in the direction of travel
+    def _zone_choices(self, local):
+        zones = self.multi['zones']
+        pick = V.s3k_zone_pick
+        locked, singles = [], {}
+        for position, zone in enumerate(zones, 1):
+            choices = self.public if position == self.multi['index'] else selectable_acts(zone)
+            if not choices:
+                locked.append(pick.eq(position))
+            elif zone == 'death-egg':
+                locked.append(pick.eq(position) & ~self._allowed(zone))
+            if len(choices) == 1:
+                singles.setdefault(choices[0], []).append(pick.eq(position))
+        moves = []
+        for key, previous, direction in [('up arrow', 'menu_up_prev', -1), ('down arrow', 'menu_down_prev', 1)]:
+            step = [pick.change(direction), when(pick < 1, [pick.set(len(zones))]), when(pick > len(zones), [pick.set(1)])]
+            moves.append(when(self.edge(key, previous), [step, [when(_any(locked), step) for _ in locked]]))
+        valid = (pick > 0) & (pick < len(zones) + 1) & pick.eq(floor(pick))
+        if locked:
+            valid = valid & ~_any(locked)
+        remote = [V.s3k_zone_index.set(pick), V.s3k_zone_act.set(V.act_row), V.s3k_zone_carry.set(0),
+                  broadcast('s3k_zone_enter')]
+        return [
+            *moves,
+            [when(_any(matches), [V.act_row.set(act)]) for act, matches in singles.items()],
+            when(V.confirm_edge & valid, [when(pick.eq(self.multi['index']), local, else_=remote)]),
+        ]
+
+    def _act_menu(self):
+        if not self.picker:
+            return []
+        edge = self.edge
+        local = [V.s3k_act_request.set(V.act_row), V.s3k_act.set(V.act_row), *self.begin]
+        return when(V.mode_at_tick.eq('acts'), [
+            when(edge('left arrow', 'menu_left_prev') | edge('right arrow', 'menu_right_prev'),
+                 [V.act_row.set(3 - V.act_row)]),
+            when(~V.act_row.eq(2), [V.act_row.set(1)]),
+            self._zone_choices(local) if self.multi is not None else when(V.confirm_edge, local),
+            when(edge('x', 'menu_x_prev') | edge('q', 'menu_q_prev'), [V.mode.set('title')]),
+        ])
+
     # the run's progress (lives, score, emeralds, the panels & the code) & what the menus start or leave by
     def _progress(self):
         view, acts, manifest, both, multi = self.view, self.acts, self.manifest, self.both, self.multi
-        self.title_rows = title_rows_for(both, manifest['id'], self.standalone, multi, self.chars)
+        self.title_rows = title_rows_for(self.picker, manifest['id'], self.standalone, multi, self.chars)
         # pause Q, act 2's zone-complete panel and GAME OVER leave for the title with the music stopped
         self.to_title = [
-            V.mode.set('title'), V.title_row.set(1), V.s3k_act_request.set(0) if both else [],
+            self._clear_form(), self._reset_input(),
+            [V.s3k_gravity.set(1), V.s3k_last_gravity.set(1)] if self.reverse else [],
+            V.s3k_restoring_post.set(0) if self.lock_on else [],
+            V.s3k_ddz_entry.set(0) if self.holds_ddz else [],
+            V.s3k_map_pending.set(0) if self.has(3) else [],
+            V.s3k_ddz_active.set(0) if self.ddz else [],
+            V.mode.set('title'), V.title_row.set(1), V.s3k_act_request.set(0) if self.picker or both else [],
             V.s3k_transition_state.set(0), V.s3k_transition_lock.set(0), broadcast('audio_stop'),
         ]
+        if self.route['terminalModes']:
+            self.proc('s3k_return_title', self.to_title)
         # lives, score lives, emeralds, the game & time over panels and the code hand-off
         progress = self.progress = create_progress(
             view=view, acts=acts, manifest=manifest, both=both, to_title=self.to_title, input_=self.input_,
@@ -1437,15 +1700,17 @@ class _GameBuilder:
         # under apparentAct a restart (the pause's RESTART, the clear panel's play again) replays the shown act, so one
         # in AIZ's apparent act 1 on act 2's map goes back to act 1 rather than to act 2's start past the fight
         self.shown_act = V.s3k_act.set(V.s3k_act_shown) if self.opted('apparentAct') and both else []
+        self.enter_code = [V.mode.set('code'), V.s3k_code_slot.set(1), V.s3k_code_shake.set(0), V.s3k_code_hold.set(0)]
+        code = self.enter_code
+        if self.code_character:
+            code = [V.mode.set('code_character')]
+            # the web menu already selected a character before launching the native code picker
+            if self.view['interpolated']:
+                code = [when(V.hfr_web_menu, self.enter_code, else_=code)]
         self.title_actions = {
-            # the sum keeps the request a number, as a tape's preset is
-            'start': [
-                [when(V.s3k_act_request.eq(0), [V.s3k_act_request.set(add(1, 0))]), V.s3k_act.set(V.s3k_act_request)]
-                if both else [],
-                *self.begin,
-            ],
-            'code': [V.mode.set('code'), V.s3k_code_slot.set(1), V.s3k_code_shake.set(0), V.s3k_code_hold.set(0)],
-            'acts': [V.mode.set('acts'), V.act_row.set(1), V.s3k_zone_pick.set(multi['index']) if multi is not None else []],
+            'start': self._start_choice(),
+            'code': code,
+            'acts': [V.mode.set('acts'), V.act_row.set(1), self._initial_pick()],
             'options': [V.options_return.set('title'), V.mode.set('options')],
             'controls': [V.mode.set('controls')],
             # the CHARACTER row takes left & right (_character_row), not the confirm
@@ -1453,7 +1718,7 @@ class _GameBuilder:
         }
         # Poll_Controller makes a press only of a button not held the frame before, and polls through Pause_Loop, so a
         # key held across the resume (jump, boost or down) reads as held, not pressed
-        self.resume = [V.mode.set('play'), *record_input()]
+        self.resume = [V.mode.set('play'), self._reset_input(), *record_input()]
 
     # a living sonic's own tick: a boss (or the tails assist) carries him, else a giant ring's hold, a carrier or the
     # transition holds him, else he moves
@@ -1501,15 +1766,14 @@ class _GameBuilder:
 
     # the tick's pause toggle, mute & the title, act select & controls menus
     def _menu_ticks(self):
-        edge, multi, title_rows = self.edge, self.multi, self.title_rows
-        acts_confirm = [V.s3k_act_request.set(V.act_row), V.s3k_act.set(V.act_row), *self.begin]
+        edge, title_rows = self.edge, self.title_rows
         return [
             # enter (or Start) pauses & resumes; a fresh pause picks resume and slides its panel in
             # * no pause while sonic is dead or a GAME / TIME OVER panel shows, so a restart can never undo a death
             when(edge('enter', 'enter_prev'), [
                 when(V.mode.eq('play'), [
                     when(V.s3k_dead.eq(0) & V.s3k_over.eq(0), [V.mode.set('pause'), V.pause_row.set(1),
-                                                               V.menu_anim.set(0)]),
+                                                               V.menu_anim.set(0), self._reset_input()]),
                 ], else_=[when(V.mode.eq('pause'), self.resume)]),
             ]),
             # m mutes and unmutes to the last non-zero music volume
@@ -1526,17 +1790,12 @@ class _GameBuilder:
                 self._character_row(),
                 *self._step_row('title_row', len(title_rows)),
             ]),
-            when(V.mode_at_tick.eq('acts'), [
-                when(edge('left arrow', 'menu_left_prev') | edge('right arrow', 'menu_right_prev'),
-                     [V.act_row.set(3 - V.act_row)]),
-                # in the multi-zone project up & down pick the zone, and a confirm on another zone enters it at the
-                # picked act
-                self._step_row('s3k_zone_pick', multi['count']) if multi is not None else [],
-                when(V.confirm_edge, [when(V.s3k_zone_pick.eq(multi['index']), acts_confirm, else_=[
-                    V.s3k_zone_index.set(V.s3k_zone_pick), V.s3k_zone_act.set(V.act_row), broadcast('s3k_zone_enter'),
-                ])] if multi is not None else acts_confirm),
-                when(edge('x', 'menu_x_prev') | edge('q', 'menu_q_prev'), [V.mode.set('title')]),
-            ]) if self.both else [],
+            self._act_menu(),
+            when(V.mode_at_tick.eq('code_character'), [
+                self._step_character(),
+                when(edge('x', 'menu_x_prev') | edge('q', 'menu_q_prev'), [V.mode.set('title')],
+                     else_=[when(V.confirm_edge, self.enter_code)]),
+            ]) if self.code_character else [],
             when(V.mode_at_tick.eq('controls') & (V.confirm_edge | edge('x', 'menu_x_prev') | edge('q', 'menu_q_prev')
                                                   | edge('enter', 'enter_prev')), [V.mode.set('title')]),
         ]
@@ -1545,17 +1804,24 @@ class _GameBuilder:
     def _character_row(self):
         if 'character' not in self.title_rows:
             return []
+        return when(V.title_row.eq(self.title_rows.index('character') + 1), self._step_character())
+
+    def _step_character(self):
         edge, last = self.edge, len(MODE) - 1
         step = edge('right arrow', 'menu_right_prev') - edge('left arrow', 'menu_left_prev')
-        return when(V.title_row.eq(self.title_rows.index('character') + 1), [
+        return [
             V.s3k_character.change(step),
             when(V.s3k_character < 0, [V.s3k_character.set(last)]), when(V.s3k_character > last, [V.s3k_character.set(0)]),
-            when(~step.eq(0), [call('s3k_character_save')]),
-        ])
+            when(~step.eq(0), [call('s3k_character_save')]) if self.tw else [],
+        ]
 
     # the pause menu's tick: its slide, its rows & its old key shortcuts
     def _pause_menu(self):
         edge, save = self.edge, self.save
+        restart = [self.shown_act, call('begin_stage')]
+        if self.ddz:
+            restart = [when(V.s3k_ddz_active.eq(1) & self._allowed(self.zone_id), [call('s3k_chase_start')],
+                            else_=self.to_title)]
         return when(V.mode_at_tick.eq('pause'), [
             when(V.menu_anim < PAUSE_SLIDE_TICKS, [V.menu_anim.change(1)]),
             when(V.confirm_edge, [
@@ -1566,11 +1832,12 @@ class _GameBuilder:
             # RESTART (row 2, or the old r shortcut) costs a life; on the last one it is GAME OVER instead, w/ what a
             # kill clears dropped first (boost, shield, a giant ring's hold, held machinery)
             when((V.confirm_edge & V.pause_row.eq(2)) | edge('r', 'menu_r_prev'), [
+                self._clear_form(), self._reset_input(),
                 V.lives.change(-1),
                 when(V.lives < 1, [
                     V.lives.set(0), V.mode.set('play'), call('s3k_kill_clear'), V.s3k_dead.set(2), V.s3k_over.set(1),
                     call('s3k_over_start'),
-                ], else_=[self.shown_act, call('begin_stage')]),
+                ], else_=restart),
             ]),
             *self._step_row('pause_row', 4),
             # the old pause keys stay as shortcuts: q leaves for the title
@@ -1627,15 +1894,20 @@ class _GameBuilder:
             when(V.obj_controlled, [call('s3k_cancel_air_moves'), V.target_valid.set(0), z['capture'](c)],
                  else_=[call('choose_target')]),
             V.water_before.set(V.in_water),
+            # riders skip physics_tick. latch the hold now so release jumps use the last super ring before it drains
+            when(V.obj_controlled, super_forms.begin_controlled()) if self.lock_on and not self.ddz else [],
             when(V.obj_boss_controlled, [self.boss_tick], else_=[self.player_tick]), lock_record,
+            super_forms.finish_controlled() if self.lock_on and not self.ddz else [],
             call('s3k_wrap_tick') if self.wraps else [],
             when(splashed, [broadcast('sfx_splash')]),
             # a level shift would leave the splash at the old line, so only its sound plays
             when(V.s3k_water_shifted, [V.water_splash_ticks.set(0)]),
             z['playTail'](c),
-            when(contacts_open, z['playerContacts'](c, [call('object_contacts')])),
-            when(idle, [V.s3k_idle_ticks.change(1)], else_=[V.s3k_idle_ticks.set(0)]),
-            call('s3k_look_tick'),
+            self._still_playing([
+                when(contacts_open, z['playerContacts'](c, [call('object_contacts')])),
+                when(idle, [V.s3k_idle_ticks.change(1)], else_=[V.s3k_idle_ticks.set(0)]),
+                call('s3k_look_tick'),
+            ]),
         ]
 
     # levelStarted: Update_HUD_timer counts only at 1, & a $80 written in a tick's objects settles to 1 at the next
@@ -1652,6 +1924,15 @@ class _GameBuilder:
             ]),
         ]
         return hud_timer, hud_tick
+
+    # a handoff from a zone hook ends play before the next phase can run against the outgoing map
+    def _still_playing(self, body):
+        guards = [self._zone_live()] if self.multi is not None else []
+        if self.has(3):
+            guards.append(V.s3k_map_pending.eq(0))
+        if self.route['terminalModes']:
+            guards.append(V.mode.eq('play'))
+        return when(_all(guards), body) if guards else body
 
     # the play mode's tick: sonic, alive, dead or sinking, then the act clear, the bounds, the clock & the camera
     def _play_tick(self, lock_record):
@@ -1675,38 +1956,44 @@ class _GameBuilder:
             call('s3k_water_tick'), scroll_tick,
             when(V.s3k_dead.eq(0), [call('physics_sample_input'), V.deaths_before.set(V.deaths)]),
             call('objects_motion'),
-            self._or_sinking(when(V.s3k_dead > 0, [call('s3k_dead_tick'), call('s3k_wrap_tick') if wraps else []],
-                                  else_=self._living_tick(lock_record))),
-            # a characters build's cpu sidekick runs after player 1 (engine/player/sidekick.py tick)
-            when(V.s3k_sidekick > 0, [call('s3k_sidekick_tick')]) if self.chars else [],
-            self.z['afterPlayers'](self.c) if self.opted('afterPlayers') else [],
-            # the air's countdown runs after sonic, as Obj_AirCountdown's slot follows Player_1's, & its bubbles after it
-            [call('s3k_air_tick'), call('s3k_air_bubbles')] if wet else [],
-            when(V.s3k_transition_state > 0, [call('s3k_transition_tick')]),
-            when(V.s3k_cam_ease > 0, [call('s3k_cam_ease_tick')]) if self.has(2) else [],
-            call('s3k_inc_end_tick') if opted('gradualBounds') else [],
-            call('s3k_progress_tick'),
-            when(~V.checkpoint_x.eq(V.s3k_saved_x) | ~V.checkpoint_y.eq(V.s3k_saved_y), [call('s3k_checkpoint_save')])
-            if opted('checkpointAct') else [],
-            # stage_ticks drives every animation & contact stamp; the HUD clock stops at the boss defeat
-            # (BossDefeated_StopTimer), once the results start (Obj_LevelResults clears Update_HUD_timer), at 9:59:59f,
-            # under a GAME / TIME OVER panel & through a giant ring's hold, and counts through a death's fall
-            V.stage_ticks.change(1),
-            when(clock_runs, [V.s3k_timer_ticks.change(1)]),
-            # the clock reaching 9:59:59f sets Time_over_flag once & kills a living sonic (UpdateHUD_TimeOver), whose
-            # fall ends in TIME OVER or GAME OVER; it sits in the timer update (loc_DD56 skips it while Update_HUD_timer
-            # is clear), so a stopped clock never kills, and a flag raised during the hold dies w/ the respawn
-            when(clock_ends, [
-                V.s3k_time_over.set(1),
-                when(V.s3k_dead.eq(0), [call('physics_respawn'), V.s3k_death_cause.set('time')]),
+            self._still_playing([
+                self._or_sinking(when(V.s3k_dead > 0, [call('s3k_dead_tick'), call('s3k_wrap_tick') if wraps else []],
+                                      else_=self._living_tick(lock_record))),
             ]),
-            hud_tick,
-            # * Scroll_lock: the camera holds still while sonic is dead, but the zone's camera fragment still runs on
-            # it; it follows a drowning sonic (sub_123C2 sets the lock only once he falls)
-            V.presentation_ticks.change(1),
-            when(~(V.s3k_dead > 0) if wet else V.s3k_dead.eq(0), [camera_follow], else_=[call('camera_dead_tick')]),
-            call('s3k_inc_end_y_ease') if opted('gradualBounds') else [],
-            self.progress['fragments']['overTick'],
+            self._still_playing([
+                # a characters build's cpu sidekick runs after player 1 (engine/player/sidekick.py tick)
+                when(V.s3k_sidekick > 0, [call('s3k_sidekick_tick')]) if self.chars else [],
+                self.z['afterPlayers'](self.c) if self.opted('afterPlayers') else [],
+                # the air's countdown runs after sonic, as Obj_AirCountdown's slot follows Player_1's, & its bubbles after it
+                [call('s3k_air_tick'), call('s3k_air_bubbles')] if wet else [],
+                when(V.s3k_transition_state > 0, [call('s3k_transition_tick')]),
+            ]),
+            self._still_playing([
+                when(V.s3k_cam_ease > 0, [call('s3k_cam_ease_tick')]) if self.has(2) else [],
+                call('s3k_inc_end_tick') if opted('gradualBounds') else [],
+                call('s3k_progress_tick'),
+                when(~V.checkpoint_x.eq(V.s3k_saved_x) | ~V.checkpoint_y.eq(V.s3k_saved_y), [call('s3k_checkpoint_save')])
+                if opted('checkpointAct') else [],
+                # stage_ticks drives every animation & contact stamp; the HUD clock stops at the boss defeat
+                # (BossDefeated_StopTimer), once the results start (Obj_LevelResults clears Update_HUD_timer), at 9:59:59f,
+                # under a GAME / TIME OVER panel & through a giant ring's hold, and counts through a death's fall
+                V.stage_ticks.change(1),
+                when(clock_runs, [V.s3k_timer_ticks.change(1)]),
+                # the clock reaching 9:59:59f sets Time_over_flag once & kills a living sonic (UpdateHUD_TimeOver), whose
+                # fall ends in TIME OVER or GAME OVER; it sits in the timer update (loc_DD56 skips it while Update_HUD_timer
+                # is clear), so a stopped clock never kills, and a flag raised during the hold dies w/ the respawn
+                when(clock_ends, [
+                    V.s3k_time_over.set(1),
+                    when(V.s3k_dead.eq(0), [call('physics_respawn'), V.s3k_death_cause.set('time')]),
+                ]),
+                hud_tick,
+                # * Scroll_lock: the camera holds still while sonic is dead, but the zone's camera fragment still runs on
+                # it; it follows a drowning sonic (sub_123C2 sets the lock only once he falls)
+                V.presentation_ticks.change(1),
+                when(~(V.s3k_dead > 0) if wet else V.s3k_dead.eq(0), [camera_follow], else_=[call('camera_dead_tick')]),
+                call('s3k_inc_end_y_ease') if opted('gradualBounds') else [],
+                self.progress['fragments']['overTick'],
+            ]),
         ])
 
     # the clear screen holds 90 ticks so a jump held through the goal can't restart the act; act 2's confirm returns
@@ -1715,7 +2002,13 @@ class _GameBuilder:
     def _clear_tick(self):
         edge, to_title = self.edge, self.to_title
         if self.enters_next:
-            last_clear = [when(_clear_held(), self.enter_next), when(edge('q', 'menu_q_prev'), to_title)]
+            advance = self.enter_next
+            if self.route['terminalModes']:
+                allowed = self._allowed(self.route['successor'])
+                if self.zone_id == 'death-egg':
+                    allowed = allowed & V.s3k_act.eq(3)
+                advance = [when(allowed, advance, else_=to_title)]
+            last_clear = [when(_clear_held(), advance), when(edge('q', 'menu_q_prev'), to_title)]
         else:
             last_clear = [when(_clear_held() | edge('q', 'menu_q_prev'), to_title)]
         return when(V.mode_at_tick.eq('clear'), [
@@ -1730,6 +2023,8 @@ class _GameBuilder:
     def _clock_tick(self):
         self.edge = self.input_['edge']
         self._progress()
+        if self.multi is not None:
+            self.proc('s3k_leave_zone', self._leave_zone())
         self._player_ticks()
         # z, space or the pad's A confirms; on turbowarp the title also takes Start
         confirm = self.edge('z', 'menu_z_prev') | self.edge('space', 'menu_space_prev')
@@ -1745,12 +2040,13 @@ class _GameBuilder:
             self.progress['fragments']['codeMode'],
             self._play_tick(lock_record),
             self._clear_tick(),
+            when(V.mode_at_tick.eq('ending'), self.z['endingTick'](self.c)) if self.opted('endingTick') else [],
             call('s3k_menu_keys_record'),
         ])
 
     # stage_clones once let the live act's world sprites create their clones; no world sprite clones itself now, but
     # an awaited broadcast w/ receivers costs a pass, which the tapes' timing records, so the act change still spends it
-    # * it is sent only when the live act changes
+    # * a zone entry also awaits it after the first render, even in a single-map zone
     def _load_pass(self):
         return when(V.pending_load, [
             V.pending_load.set(0), broadcast('stage_load', True),
@@ -1759,8 +2055,43 @@ class _GameBuilder:
             broadcast('music_start'),
         ])
 
-    def _tick(self):
-        return [call('clock_tick'), self._load_pass()]
+    # commit a requested arena at the tick boundary, once all outgoing object iterators have returned
+    def _commit_map(self):
+        if not self.has(3):
+            return []
+        # an object can kill the player after requesting a transfer in the same pass
+        allowed = self.can_transfer & V.mode.eq('play') & V.s3k_dead.eq(0) & V.s3k_over.eq(0)
+        return when(V.s3k_map_pending.eq(3), [
+            when(allowed, [
+                block('sound_stopallsounds'), broadcast('audio_stop', True),
+                broadcast('s3k_zone_clear', True) if self.multi is not None else [],
+                call('s3k_enter_map'),
+                [broadcast('game_init', True), broadcast('presentation_init', True)] if self.multi is not None else [],
+            ], else_=[V.s3k_map_pending.set(0)]),
+        ])
+
+    def _leave_zone(self):
+        return [
+            self._clear_form(), self._reset_input(),
+            [V.s3k_gravity.set(1), V.s3k_last_gravity.set(1)] if self.reverse else [],
+            V.s3k_restoring_post.set(0) if self.lock_on else [],
+            V.s3k_map_pending.set(0) if self.has(3) else [],
+            block('sound_stopallsounds'), V.pending_load.set(0),
+            V.s3k_transition_state.set(0), V.s3k_transition_lock.set(0), V.s3k_boss_camera_lock.set(0),
+            V.obj_controlled.set(0), V.obj_boss_controlled.set(0), V.move_lock.set(0), V.s3k_ring_hold.set(0),
+            V.s3k_ctrl_locked.set(0) if self.opted('controlLock') else [],
+            V.s3k_player_hold.set(0) if self.opted('playerHold') else [],
+            V.s3k_ddz_active.set(0) if self.ddz else [],
+        ]
+
+    def _tick(self, slot):
+        post = [self._commit_map(), self._load_pass()]
+        tick = [call('clock_tick'), when(self._zone_live(), post, else_=[call('s3k_leave_zone')])
+                if self.multi is not None else post]
+        guards = [self._zone_live()] if self.multi is not None else []
+        if slot and self.guard_maps:
+            guards.append(V.s3k_frame_map.eq(V.s3k_act))
+        return when(_all(guards), tick) if guards else tick
 
     # the boost effects age from the first frame a boost holds; the shake nudges only the drawn camera, after the ticks
     # & any blend, so objects' windows & the simulation never see it, and view_restore puts the saved camera back
@@ -1885,9 +2216,18 @@ class _GameBuilder:
     # * pending_load leaves hfr_fresh on this tick's count; in multi a handoff caps hfr_frame_ticks before hfr_tick
     # advances so neither later slots nor the stepper's mid-frame hook run past the transfer
     def _blended_tick(self, slot):
-        post_tick = [when(V.pending_load, [V.hfr_fresh.set(V.hfr_tick + 1)]), self._load_pass()]
+        post_tick = [
+            self._commit_map(),
+            when(V.pending_load, [
+                V.hfr_fresh.set(V.hfr_tick + 1),
+                when(~V.s3k_act_clones.eq(V.s3k_act), [V.hfr_frame_ticks.set(slot + 1)]) if self.guard_maps else [],
+            ]),
+            self._load_pass(),
+        ]
         if self.multi is not None:
-            post_tick = [when(self._zone_live(), post_tick, else_=[V.hfr_frame_ticks.set(slot + 1)])]
+            post_tick = [when(self._zone_live(), post_tick, else_=[
+                V.hfr_frame_ticks.set(slot + 1), call('s3k_leave_zone'),
+            ])]
         return [call('hfr_record'), call('clock_tick'), *post_tick, V.hfr_tick.change(1)]
 
     # the forever loop's frame: its ticks & loads, then the render broadcasts in draw order
@@ -1915,24 +2255,29 @@ class _GameBuilder:
         # * the clock sends w/o waiting, so a thread its objects receiver starts runs after every receiver already
         # queued; the resume puts the rest after that thread's own message instead
         self.first_resume = self.resumes[0].get('after') if self.resumes else None
+        sample = call('s3k_input_sample') if self.lock_on else []
         # a 30 fps runtime advances two ticks per drawn frame; a load still lands before the tick after it
         # * the loop yields each pass, so a frame's ticks are unrolled rather than repeated
         if view['interpolated']:
             multi = self.multi is not None
             blend_live = V.hfr_smooth & (V.hfr_tick > V.hfr_fresh)
+            if self.lock_on:
+                blend_live = blend_live & V.mode.eq('play') & V.mode_at_tick.eq('play')
             if multi:
                 blend_live = blend_live & self._zone_live()
             return [
-                call('hfr_restore'), call('hfr_clock'),
+                call('hfr_restore'), call('hfr_clock'), sample,
                 [when((V.hfr_frame_ticks > k) & self._zone_live() if multi else V.hfr_frame_ticks > k,
                       self._blended_tick(k)) for k in range(view['maxFrameTicks'])],
-                # w/ smooth motion off only ticking frames draw, unblended; frames through a load (hfr_fresh) & a multi
-                # zone handoff also skip hfr_blend so old records or a transferred zone's blend never stay active
+                # w/ smooth motion off only ticking frames draw, unblended; loads (hfr_fresh), non-play/pause ticks
+                # (lock_on) & multi-zone handoffs skip hfr_blend so stale records or hfr_swapped renderers never drift
                 when(blend_live, [call('hfr_blend')]),
                 when(V.hfr_smooth | (V.hfr_frame_ticks > 0), self._clock_renders(self._send)),
             ]
         return [
-            [self._tick() for _ in range(view['ticksPerFrame'])],
+            sample,
+            V.s3k_frame_map.set(V.s3k_act) if self.guard_maps and view['ticksPerFrame'] > 1 else [],
+            [self._tick(k) for k in range(view['ticksPerFrame'])],
             # atomic receivers are queued in layer order without stretching one tick over several frames
             self._clock_renders(self._send),
         ]
@@ -1943,12 +2288,18 @@ class _GameBuilder:
         # a flag clicked during a run (mode is still the run's) is a return to the title, so it clears the act request as
         # the scripted ones do & START opens act 1; a fresh load's mode is title, so a tape's request before the confirm
         # stands
-        flag_return = when(~V.mode.eq('title'), [V.s3k_act_request.set(0)]) if both and not entry else []
+        flag_return = when(~V.mode.eq('title'), [V.s3k_act_request.set(0)]) if (both or self.picker) and not entry else []
         return [
-            call(rows_fill), flag_return,
+            call(rows_fill), flag_return, self._clear_form(),
+            [V.s3k_gravity.set(1), V.s3k_last_gravity.set(1)] if self.reverse else [],
+            V.s3k_restoring_post.set(0) if self.lock_on else [],
+            V.s3k_ddz_entry.set(0) if self.holds_ddz and (not entry or not self.ddz) else [],
+            V.s3k_ddz_active.set(0) if self.ddz else [],
+            V.s3k_zone_carry.set(0) if self.multi is not None and not entry else [],
+            V.s3k_map_pending.set(0) if self.has(3) else [], V.pending_load.set(0),
             V.mode.set('title'), [] if entry else [V[name].set(level) for name, level in VOLUME_DEFAULTS.items()],
-            V.s3k_act_clones.set(1) if both else [],
-            V.options_row.set(self.option_first), V.title_row.set(1), V.act_row.set(1) if both else [],
+            V.s3k_act_clones.set(1) if both or self.multi is not None else [],
+            V.options_row.set(self.option_first), V.title_row.set(1), V.act_row.set(1) if self.picker else [],
             V.pause_row.set(1),
             [] if entry else [
                 V.opt_shake.set(1), V.opt_flash.set(0), V.opt_timer.set(1), V.opt_detail.set(0), V.opt_voice.set(1),
@@ -1958,7 +2309,7 @@ class _GameBuilder:
             [] if entry else [
                 V.hfr_smooth.set(1) if interpolated else [],
                 [V.opt_pad.set(1), call('s3k_options_load')] if self.tw else [],
-                call('s3k_character_load') if self.chars else [],
+                call('s3k_character_load') if self.chars and self.tw else [],
             ],
             call('s3k_keys_apply'),
             # the code picker starts each run w/ every slot on the first character
@@ -1975,9 +2326,13 @@ class _GameBuilder:
             when(self._zone_live(), [broadcast('s3k_zone_start')], else_=[stop('other scripts in sprite')]),
         ])
         return [entry, receive('s3k_zone_run', 's3k_zone_start', [
-            call('s3k_zone_reset'), call('s3k_zone_refill'), block('sound_stopallsounds'),
-            broadcast('s3k_zone_clear', True),
-            *self._init(rows_fill, True), V.s3k_act_request.set(V.s3k_zone_act), V.s3k_act.set(V.s3k_zone_act),
+            block('sound_stopallsounds'), broadcast('s3k_zone_clear', True),
+            call('s3k_zone_reset'), call('s3k_zone_refill'),
+            V.s3k_zone_shown.set(0), V.s3k_zone_card.set(0),
+            V.s3k_act_request.set(add(self.acts[0], 0)),
+            when(_any(V.s3k_zone_act.eq(act) for act in self.public), [V.s3k_act_request.set(V.s3k_zone_act)])
+            if self.public else [],
+            V.s3k_act.set(V.s3k_act_request), self._resolve_map(), *self._init(rows_fill, True),
             # the reset cleared the held keys, so the entered stage records the keys held now: a jump held through the
             # entry stays held, as Poll_Controller reads it, not a fresh press on the first tick
             call('s3k_input_poll'), call('s3k_menu_keys_record'),
@@ -1986,7 +2341,7 @@ class _GameBuilder:
             # * a zone w/ renderOrder.resume draws the rest of that frame from its resume receivers in the same
             # pass, so the frame is whole before the await lets this thread on to its first tick
             when(V.s3k_zone_carry, [V.s3k_zone_carry.set(0), call('begin_stage')], else_=self.begin),
-            V.s3k_zone_card.set(1), self._load_pass(),
+            when(V.mode.eq('play'), [V.s3k_zone_card.set(1)]), self._load_pass(),
             [] if self.view['interpolated'] else [self._renders(broadcast), broadcast('stage_clones', True)],
             forever(frame),
         ])]
@@ -2008,7 +2363,7 @@ class _GameBuilder:
             ]
         # the act change's awaited stage_clones keeps one receiver so it still spends its pass; hiding the hidden
         # simulation sprite is its no-op body
-        if self.both:
+        if self.both or multi is not None:
             scripts.append(receive('s3k_act_load_pass', 'stage_clones', [block('looks_hide')]))
         scripts.append(receive('s3k_view_restore', 'view_restore', [
             V.camera_x.set(V.s3k_view_x), V.camera_y.set(V.s3k_view_y), V.s3k_shake_x.set(0), V.s3k_shake_y.set(0),
@@ -2027,8 +2382,7 @@ class _GameBuilder:
 # row_ranges gives each act's obj_* row span (engine/objects/runtime.py), rows_fill the procedure filling the lists stored
 # empty; received, multi (see MULTI_MESSAGES) & standalone (no ENTER CODE or next-zone code) are opt-in; the zones &
 # tools call w/ these keywords, so the signature stays flat (noqa PLR0913)
-# * only a build holding both acts has the title's act choice and the act 1 -> act 2 switch; a single act ends on its
-# clear panel
+# a campaign's picker stays available on single-stage maps. only the public acts appear there
 def create_game(  # noqa: PLR0913
         *, zone: GameFragments | None = None, manifest, view, row_ranges, acts, rows_fill, received=None,
         multi: MultiZone | None = None, standalone=False):
@@ -2053,13 +2407,100 @@ def _blend_extras(blend):
     return rows, items
 
 
+# the display-rate clock body: advances by whole refreshes of a learned period & pays 1 ms timer rounding back slowly
+def _hfr_clock(view, lock_on):
+    timer = block('sensing_timer')
+    most = view['maxFrameTicks']
+    if lock_on:
+        # only elapsed time & executed ticks change the balance. the learned period smooths the phase used to read it
+        return [
+            V.hfr_frame_ticks.set(0),
+            V.hfr_pay.set(timer),
+            # first frame only anchors the clock; equal or regressing readings keep hfr_last_time at its high-water mark
+            when(V.hfr_frame.eq(0), [
+                V.hfr_last_time.set(V.hfr_pay),
+            ], else_=[
+                V.hfr_raw.set((V.hfr_pay - V.hfr_last_time) * 1000),
+                when(V.hfr_raw > 0, [
+                    V.hfr_last_time.set(V.hfr_pay),
+                    # a four-tick interval can read 67 ms. allow one timer unit before treating a gap as a stall
+                    V.hfr_pay.set(V.hfr_raw * 0.06),
+                    when(V.hfr_pay > most + 0.06, [V.hfr_pay.set(most)]),
+                    when(V.hfr_raw > 100, [V.hfr_raw.set(100)]),
+                    when(V.hfr_period.eq(0), [V.hfr_period.set(V.hfr_pay / 0.06)]),
+                    V.hfr_steps.set(block('operator_round', {'NUM': V.hfr_raw / V.hfr_period})),
+                    # within 1 ms above the learned period is timer quantization, not a missed refresh
+                    when((V.hfr_steps > 1) & ~(V.hfr_raw - V.hfr_period > 1), [V.hfr_steps.set(1)]),
+                    when(V.hfr_steps.eq(1) & (~(V.hfr_raw < V.hfr_period * 0.65) | ~(V.hfr_period - V.hfr_raw > 1)), [
+                        V.hfr_period.change((V.hfr_raw - V.hfr_period) * 0.12), V.hfr_misses.set(0),
+                    ], else_=[
+                        V.hfr_misses.change(1),
+                        when(V.hfr_misses > 3, [
+                            V.hfr_period.set(V.hfr_pay / 0.06), V.hfr_steps.set(1), V.hfr_misses.set(0),
+                        ]),
+                    ]),
+                    V.hfr_dt.set(V.hfr_steps * V.hfr_period * 0.06),
+                    when(V.hfr_steps.eq(0), [V.hfr_dt.set(V.hfr_pay)]),
+                    when(V.hfr_dt > most, [V.hfr_dt.set(most)]),
+                    V.hfr_acc.change(V.hfr_pay),
+                    V.hfr_drift.set((V.hfr_drift + V.hfr_dt - V.hfr_pay) * 0.8),
+                    # smoothing can absorb 2 ms of early arrival or lag by 1 ms, less than the smaller tick tolerance
+                    when(V.hfr_drift > 0.12, [V.hfr_drift.set(0.12)]),
+                    when(V.hfr_drift < -0.06, [V.hfr_drift.set(-0.06)]),
+                    V.hfr_frame_ticks.set(floor(V.hfr_acc + V.hfr_drift + V.hfr_bias)),
+                    when(V.hfr_frame_ticks < 0, [V.hfr_frame_ticks.set(0)]),
+                    when(V.hfr_frame_ticks > most, [
+                        V.hfr_frame_ticks.set(most), V.hfr_drift.set(0),
+                    ]),
+                    V.hfr_acc.change(0 - V.hfr_frame_ticks),
+                    # uncapped remainder < 1 - (0.14 - 0.06). reserve one more ms across the whole run at the cap
+                    when(V.hfr_acc > 0.98, [V.hfr_acc.set(0.98)]),
+                    # remember which side won a close call. intermediate refreshes leave the tick threshold alone
+                    V.hfr_pay.set(V.hfr_acc + V.hfr_drift),
+                    when(V.hfr_pay < -0.12, [V.hfr_bias.set(0.17)],
+                         else_=[when(V.hfr_pay > 0.81, [V.hfr_bias.set(0.14)])]),
+                ]),
+            ]),
+            V.hfr_frame.change(1),
+            V.hfr_alpha.set(V.hfr_acc + V.hfr_drift), when(V.hfr_alpha < 0, [V.hfr_alpha.set(0)]),
+        ]
+    return [
+        V.hfr_frame_ticks.set(0),
+        V.hfr_raw.set((timer - V.hfr_last_time) * 1000), V.hfr_last_time.set(timer),
+        # a second pass inside one step reads the same timer; the first frame only starts the clock
+        when((V.hfr_raw > 0) & (V.hfr_frame > 0), [
+            when(V.hfr_raw > 100, [V.hfr_raw.set(100)]),
+            when(V.hfr_period.eq(0), [V.hfr_period.set(V.hfr_raw)]),
+            V.hfr_steps.set(block('operator_round', {'NUM': V.hfr_raw / V.hfr_period})),
+            # frames that took one refresh tune the period; a run of others means the display changed rate, so it reseeds
+            when(V.hfr_steps.eq(1), [
+                V.hfr_period.change((V.hfr_raw - V.hfr_period) * 0.05), V.hfr_misses.set(0),
+            ], else_=[V.hfr_misses.change(1)]),
+            when(V.hfr_misses > 30, [
+                V.hfr_period.set(V.hfr_raw), V.hfr_steps.set(1), V.hfr_misses.set(0), V.hfr_drift.set(0),
+            ]),
+            V.hfr_dt.set(V.hfr_steps * V.hfr_period),
+            # a frame under half the period rounds to no step: it advances by its own length, so a period learned from
+            # a slow frame can't stall the clock through the misses before the reseed (engine/NOTES.md#hfr_clock)
+            when(V.hfr_steps.eq(0), [V.hfr_dt.set(V.hfr_raw)]),
+            V.hfr_drift.change(V.hfr_raw - V.hfr_dt), when(abs_(V.hfr_drift) > 50, [V.hfr_drift.set(0)]),
+            V.hfr_pay.set(V.hfr_drift * 0.05), V.hfr_dt.change(V.hfr_pay), V.hfr_drift.change(0 - V.hfr_pay),
+            V.hfr_acc.change(V.hfr_dt * 0.06),
+            # a tick due within 5% of a frame runs now, so an even cadence can't flicker between 0 & 2 ticks
+            V.hfr_frame_ticks.set(floor(V.hfr_acc + 0.05)),
+            when(V.hfr_frame_ticks > most, [V.hfr_frame_ticks.set(most), V.hfr_acc.set(most)]),
+            V.hfr_acc.change(0 - V.hfr_frame_ticks),
+        ]),
+        V.hfr_frame.change(1),
+        V.hfr_alpha.set(V.hfr_acc), when(V.hfr_alpha < 0, [V.hfr_alpha.set(0)]),
+    ]
+
+
 # the high-refresh clock & blend: the project steps once per display refresh, runs the 60 hz ticks its own clock owes,
 # then blends what the draw reads between the last two ticks and puts the simulation's values back before the next tick
 # * the simulation never sees a blended value, so its ticks match the 60 fps build's
 # blend adds the zone's own scalars, the values it derives from the camera & the blocks that recompute those
-def _interpolation(view, blend, declarations, proc):
-    timer = block('sensing_timer')
-    most = view['maxFrameTicks']
+def _interpolation(view, blend, declarations, proc, *, lock_on=False):
     # the player, the camera & what the draw reads straight from them; anchors hold sonic to bars & hands
     scalars = ['camera_x', 'camera_y', 'player_x', 'player_y', 'obj_player_anchor_x', 'obj_player_anchor_y', 'target_x',
                'target_y', 's3k_water_visual_y', *blend['scalars']]
@@ -2084,6 +2525,8 @@ def _interpolation(view, blend, declarations, proc):
                 when(V.s3k_sidekick > 0, [each(s) for s in sidekick_scalars]) if sidekick_scalars else []]
 
     declarations += [named(id) for id in [*clock_values, *blended, *('hfr_cur_' + d for d in derived)]]
+    if lock_on:
+        declarations += [named('hfr_bias', 0.17), named('hfr_start_x'), named('hfr_start_y')]
     declarations += [named(id, value) for id, value in HFR_OPTIONS.items()]
     declarations += [list_(id, []) for id in [*row_lists, *swap_lists, *item_lists]]
 
@@ -2091,6 +2534,17 @@ def _interpolation(view, blend, declarations, proc):
         return start + (end - start) * V.hfr_alpha
 
     row = V.hfr_row
+    cam_rel = bool(blend.get('cameraRelative'))
+    if cam_rel:
+        declarations.extend([named('hfr_prev_motion_x'), named('hfr_prev_motion_y')])
+        if lock_on:
+            declarations.extend([named('hfr_motion_dx'), named('hfr_motion_dy')])
+        else:
+            declarations.extend([named('hfr_start_x'), named('hfr_start_y'),
+                                 named('hfr_motion_dx'), named('hfr_motion_dy')])
+    init_extra = [V.hfr_bias.set(0.17)] if lock_on else []
+    if cam_rel:
+        init_extra += [V.hfr_prev_motion_x.set(0), V.hfr_prev_motion_y.set(0)]
     # the per-row lists follow the object table, so they are sized at the flag rather than stored in the project
     proc('hfr_init', [
         [L[id].clear() for id in row_lists], [L[id].clear() for id in swap_lists],
@@ -2100,45 +2554,18 @@ def _interpolation(view, blend, declarations, proc):
         [[L[id].clear(), repeat(len(items), [L[id].append(0)])] for id in item_lists],
         [V[id].set(0) for id in ['hfr_swapped', 'hfr_frame', 'hfr_last_time', 'hfr_period', 'hfr_misses', 'hfr_acc',
                                  'hfr_drift', 'hfr_alpha', 'hfr_frame_ticks', 'hfr_tick', 'hfr_fresh']],
+        init_extra,
     ])
-    # the timer has 1 ms steps, a quarter of a 240 hz frame, so the clock advances by whole refreshes of a learned period
-    # and pays the rounding back slowly; a stall or a hidden tab resumes w/o a burst of more than max ticks
-    proc('hfr_clock', [
-        V.hfr_frame_ticks.set(0),
-        V.hfr_raw.set((timer - V.hfr_last_time) * 1000), V.hfr_last_time.set(timer),
-        # a second pass inside one step reads the same timer; the first frame only starts the clock
-        when((V.hfr_raw > 0) & (V.hfr_frame > 0), [
-            when(V.hfr_raw > 100, [V.hfr_raw.set(100)]),
-            when(V.hfr_period.eq(0), [V.hfr_period.set(V.hfr_raw)]),
-            V.hfr_steps.set(block('operator_round', {'NUM': V.hfr_raw / V.hfr_period})),
-            # frames that took one refresh tune the period; a run of others means the display changed rate, so it reseeds
-            when(V.hfr_steps.eq(1), [V.hfr_period.change((V.hfr_raw - V.hfr_period) * 0.05), V.hfr_misses.set(0)],
-                 else_=[V.hfr_misses.change(1)]),
-            when(V.hfr_misses > 30, [
-                V.hfr_period.set(V.hfr_raw), V.hfr_steps.set(1), V.hfr_misses.set(0), V.hfr_drift.set(0),
-            ]),
-            V.hfr_dt.set(V.hfr_steps * V.hfr_period),
-            # a frame under half the period rounds to no step: it advances by its own length, so a period learned from
-            # a slow frame can't stall the clock through the misses before the reseed (engine/NOTES.md#hfr_clock)
-            when(V.hfr_steps.eq(0), [V.hfr_dt.set(V.hfr_raw)]),
-            V.hfr_drift.change(V.hfr_raw - V.hfr_dt), when(abs_(V.hfr_drift) > 50, [V.hfr_drift.set(0)]),
-            V.hfr_pay.set(V.hfr_drift * 0.05), V.hfr_dt.change(V.hfr_pay), V.hfr_drift.change(0 - V.hfr_pay),
-            V.hfr_acc.change(V.hfr_dt * 0.06),
-            # a tick due within 5% of a frame runs now, so an even cadence can't flicker between 0 & 2 ticks
-            V.hfr_frame_ticks.set(floor(V.hfr_acc + 0.05)),
-            when(V.hfr_frame_ticks > most, [V.hfr_frame_ticks.set(most), V.hfr_acc.set(most)]),
-            V.hfr_acc.change(0 - V.hfr_frame_ticks),
-        ]),
-        V.hfr_frame.change(1),
-        V.hfr_alpha.set(V.hfr_acc), when(V.hfr_alpha < 0, [V.hfr_alpha.set(0)]),
-    ])
+    proc('hfr_clock', _hfr_clock(view, lock_on))
+    record_camera = ([V.hfr_prev_motion_x.set(V.obj_motion_camera_x), V.hfr_prev_motion_y.set(V.obj_motion_camera_y)]
+                     if cam_rel else [])
     record_row = when(row > 0, [
         L.hfr_prev_x.replace(row, L.obj_x[row]), L.hfr_prev_y.replace(row, L.obj_y[row]),
         L.hfr_prev_tick.replace(row, V.hfr_tick),
     ])
     # before each tick: the scalars & list items, the rows the last tick drew and the zone's hidden rows
     proc('hfr_record', [
-        with_sidekick(lambda s: V['hfr_prev_' + s].set(V[s])),
+        with_sidekick(lambda s: V['hfr_prev_' + s].set(V[s])), record_camera,
         [L.hfr_item_prev.replace(k, L[id][n]) for k, (id, n) in enumerate(items, 1)],
         V.hfr_i.set(1), repeat(L.obj_slots.length, [V.hfr_row.set(L.obj_slots[V.hfr_i]), record_row, V.hfr_i.change(1)]),
         [[V.hfr_row.set(n), record_row] for n in hidden_rows],
@@ -2154,6 +2581,28 @@ def _interpolation(view, blend, declarations, proc):
             V['hfr_blend_' + s].set(V[s]),
         ]
 
+    # pair x/y coordinate scalars so a single-axis teleport snaps both axes together instead of sliding on the minor one
+    def blend_pair(sx, sy):
+        px, py = V['hfr_prev_' + sx], V['hfr_prev_' + sy]
+        return [
+            V['hfr_cur_' + sx].set(V[sx]), V['hfr_cur_' + sy].set(V[sy]),
+            when((abs_(V[sx] - px) < snap) & (abs_(V[sy] - py) < snap), [
+                V[sx].set(lerp(px, V[sx])), V[sy].set(lerp(py, V[sy])),
+            ]),
+            V['hfr_blend_' + sx].set(V[sx]), V['hfr_blend_' + sy].set(V[sy]),
+        ]
+
+    def blend_scalars():
+        if not lock_on:
+            return with_sidekick(blend_scalar)
+        names = set(scalars)
+        pairs = [(s, s[:-2] + '_y') for s in scalars if s.endswith('_x') and (s[:-2] + '_y') in names]
+        paired = {s for pair in pairs for s in pair}
+        main = [*(blend_pair(sx, sy) for sx, sy in pairs),
+                *(blend_scalar(s) for s in scalars if s not in paired)]
+        p2 = when(V.s3k_sidekick > 0, [blend_pair(*sidekick_scalars)]) if sidekick_scalars else []
+        return [main, p2]
+
     # a list item blends as a scalar does, its tick value & blended value kept in item k of hfr_item_cur & _blend
     def blend_item(k, id, n):
         prev = L.hfr_item_prev[k]
@@ -2166,22 +2615,45 @@ def _interpolation(view, blend, declarations, proc):
     # a row blends only when it was recorded right before the latest tick; each swap is logged so the restore can undo it
     # * the frame's mark keeps a row to one blend, so a hidden row that is also listed isn't blended twice
     recorded_last_tick = (row > 0) & (L.hfr_prev_tick[row].eq(V.hfr_tick - 1) & ~L.hfr_mark[row].eq(V.hfr_frame))
-    moved_little = (abs_(V.hfr_x - L.hfr_prev_x[row]) < snap) & (abs_(V.hfr_y - L.hfr_prev_y[row]) < snap)
-    blend_row = when(recorded_last_tick, [
-        L.hfr_mark.replace(row, V.hfr_frame), V.hfr_x.set(L.obj_x[row]), V.hfr_y.set(L.obj_y[row]),
-        when(moved_little, [
-            L.hfr_swap_row.append(row), L.hfr_swap_x.append(V.hfr_x), L.hfr_swap_y.append(V.hfr_y),
-            L.obj_x.replace(row, lerp(L.hfr_prev_x[row], V.hfr_x)),
-            L.obj_y.replace(row, lerp(L.hfr_prev_y[row], V.hfr_y)),
-            L.hfr_swap_bx.append(L.obj_x[row]), L.hfr_swap_by.append(L.obj_y[row]),
-        ]),
-    ])
+    motion_delta = ([V.hfr_motion_dx.set(V.obj_motion_camera_x - V.hfr_prev_motion_x),
+                     V.hfr_motion_dy.set(V.obj_motion_camera_y - V.hfr_prev_motion_y)] if cam_rel else [])
+    if lock_on or cam_rel:
+        # draw_position shifts anchored rows by the latest motion camera; express the previous position in that frame
+        # once per row for both the snap test and the lerp, and skip stationary rows to spare hfr_restore
+        adjust_anchored = when(L.obj_camera_relative[row].eq(1), [
+            V.hfr_start_x.change(V.hfr_motion_dx), V.hfr_start_y.change(V.hfr_motion_dy),
+        ]) if cam_rel else []
+        moved_little = ((~V.hfr_x.eq(V.hfr_start_x) | ~V.hfr_y.eq(V.hfr_start_y))
+                        & (abs_(V.hfr_x - V.hfr_start_x) < snap) & (abs_(V.hfr_y - V.hfr_start_y) < snap))
+        blend_row = when(recorded_last_tick, [
+            L.hfr_mark.replace(row, V.hfr_frame), V.hfr_x.set(L.obj_x[row]), V.hfr_y.set(L.obj_y[row]),
+            V.hfr_start_x.set(L.hfr_prev_x[row]), V.hfr_start_y.set(L.hfr_prev_y[row]),
+            adjust_anchored,
+            when(moved_little, [
+                L.hfr_swap_row.append(row), L.hfr_swap_x.append(V.hfr_x), L.hfr_swap_y.append(V.hfr_y),
+                V.hfr_start_x.set(lerp(V.hfr_start_x, V.hfr_x)), V.hfr_start_y.set(lerp(V.hfr_start_y, V.hfr_y)),
+                *blend.get('clampRow', []),
+                L.obj_x.replace(row, V.hfr_start_x), L.obj_y.replace(row, V.hfr_start_y),
+                L.hfr_swap_bx.append(V.hfr_start_x), L.hfr_swap_by.append(V.hfr_start_y),
+            ]),
+        ])
+    else:
+        moved_little = (abs_(V.hfr_x - L.hfr_prev_x[row]) < snap) & (abs_(V.hfr_y - L.hfr_prev_y[row]) < snap)
+        blend_row = when(recorded_last_tick, [
+            L.hfr_mark.replace(row, V.hfr_frame), V.hfr_x.set(L.obj_x[row]), V.hfr_y.set(L.obj_y[row]),
+            when(moved_little, [
+                L.hfr_swap_row.append(row), L.hfr_swap_x.append(V.hfr_x), L.hfr_swap_y.append(V.hfr_y),
+                L.obj_x.replace(row, lerp(L.hfr_prev_x[row], V.hfr_x)),
+                L.obj_y.replace(row, lerp(L.hfr_prev_y[row], V.hfr_y)),
+                L.hfr_swap_bx.append(L.obj_x[row]), L.hfr_swap_by.append(L.obj_y[row]),
+            ]),
+        ])
     proc('hfr_blend', [
         V.hfr_swapped.set(1),
-        with_sidekick(blend_scalar),
+        blend_scalars(),
         [blend_item(k, id, n) for k, (id, n) in enumerate(items, 1)],
         [V['hfr_cur_' + d].set(V[d]) for d in derived], blend['rescroll'],
-        [L[id].clear() for id in swap_lists],
+        [L[id].clear() for id in swap_lists], motion_delta,
         V.hfr_i.set(1), repeat(L.obj_slots.length, [V.hfr_row.set(L.obj_slots[V.hfr_i]), blend_row, V.hfr_i.change(1)]),
         [[V.hfr_row.set(n), blend_row] for n in hidden_rows],
     ])

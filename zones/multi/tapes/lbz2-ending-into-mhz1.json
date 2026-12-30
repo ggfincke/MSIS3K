@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "description": "Launch Base Act 2: Sonic falls from the Death Egg and enters Mushroom Hill Act 1. Lives, both emeralds and the score plus the 100-point tally carry over. No code screen appears.",
+  "ticks": 2900,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2, "s3k_character": 1, "s3k_zone_index": 6}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 81, "set": {"camera_x": 17456, "camera_y": -1752, "camera_native_x": 17456, "camera_native_y": -1752, "s3k_cam_min_x": 17456, "s3k_cam_max_x": 17456, "s3k_cam_min_y": -1752, "s3k_cam_max_y": -1752, "player_x": 17432, "player_y": -1784, "previous_x": 17432, "previous_y": -1784, "vx": 0, "vy": 0, "ground_speed": 0, "obj_standing": 0, "grounded": 0, "lbz_ship_rise": 1, "lbz_final_phase": 7, "lives": 6, "score": 63547, "rings": 0, "s3k_emeralds": 5, "s3k_timer_ticks": 12600, "obj_shield": 7, "s3k_camera_follow_y": -1752, "lbz_final_root": 2799, "lbz_boss_x": 17568, "lbz_boss_y": 1959, "obj_boss_started": 1, "s3k_next_life": 100000, "s3k_emerald_count": 2, "s3k_zone_emerald": 1}}
+  ],
+  "expect": {
+    "83": {"s3k_zone_index": 6, "lbz_final_end": "1"},
+    "2250": {"mode": "play", "s3k_zone_index": 6, "s3k_zone_emerald": 1, "lives": 6, "score": 63647, "s3k_next_life": 100000, "s3k_emeralds": 5, "s3k_emerald_count": 2},
+    "2900": {"mode": "play", "s3k_zone_index": 7, "s3k_act": 1, "s3k_act_shown": 1, "rings": "0", "deaths": "0", "s3k_zone_emerald": 0, "s3k_code": "", "obj_checkpoint_number": "0", "lives": 6, "score": 63647, "s3k_next_life": 100000, "s3k_emeralds": 5, "s3k_emerald_count": 2}
+  }
+}

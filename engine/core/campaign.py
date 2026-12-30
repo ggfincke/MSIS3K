@@ -6,11 +6,10 @@ from engine.presentation.menus import OPTION_ROWS
 # the multi-zone project's own messages, sent & received across zones (every zone's other messages are keyed to it):
 # a zone entry, the clear that hides every sprite & drops its clones before the entered zone starts, & the zone pick's draw
 MULTI_MESSAGES = ['s3k_zone_enter', 's3k_zone_clear', 's3k_zone_select_render']
-# & its own scalars, w/ their initial values: the live zone, the picked zone (the act select's, or an accepted code's) &
-# act, whether the pick drew last frame, whether the entry carries the run (an act 2 clear or a code) or starts a new
-# game, & whether the stage started w/ a zone entry, whose title card (Obj_TitleCard at Level's start) it then shows
+# live zone, menu or code pick, requested act, selector visibility, carried run and entry card
+# s3k_ddz_entry survives the destination reset only until begin_stage spends it
 MULTI_SCALARS = {'s3k_zone_index': 1, 's3k_zone_pick': 1, 's3k_zone_act': 1, 's3k_zone_shown': 0, 's3k_zone_carry': 0,
-                 's3k_zone_card': 0}
+                 's3k_zone_card': 0, 's3k_ddz_entry': 0}
 # & what the live zone sends itself to start its clock at the flag & at a zone entry, keyed per zone by the merge
 # * turbowarp compiles all a script can reach when it starts, so both hats only check who is live & send these on
 ZONE_STARTS = ['s3k_clock_start', 's3k_zone_start']

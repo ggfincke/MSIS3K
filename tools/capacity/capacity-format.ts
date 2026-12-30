@@ -1,7 +1,9 @@
 // tools/capacity/capacity-format.ts
 // render markdown tables & summaries for workspace/archive budgets, distinct media, lists, memory, hfr & report diffs
 
+import {physicalTrialValid, syntheticTrial} from './capacity-comparison.ts'
 import type {
+  AssetBaseline,
   ArchiveBudgetReport,
   BudgetEntry,
   CapacityReport,
@@ -9,6 +11,7 @@ import type {
   HfrReport,
   MetricDelta,
   WorkspaceBudgetReport,
+  ZoneComposition,
 } from './capacity-types.ts'
 
 const fmtInt = (value: number) => Math.round(value).toLocaleString('en-US')
@@ -45,9 +48,39 @@ function budgetTable(entries: BudgetEntry[]): string {
   return table(['metric', 'observed', 'configured limit', 'toolkit hard', 'util', 'headroom', 'status'], rows)
 }
 
-function formatWorkspace(ws: WorkspaceBudgetReport): string {
+// state what a zone count is made of, since real zones and synthetic copies count the same
+function formatZones(count: number | null, composition: ZoneComposition | null | undefined): string {
+  if (count === null) return 'unknown'
+  if (!composition) return `${count} (origin not recorded)`
+  const {kind, realZones, copies, missingZones, notes} = composition
+  const detail = {
+    campaign: 'full campaign, each real zone once',
+    partial: `real zones only, without ${missingZones.join(', ')}`,
+    replicated: `synthetic scale run, ${realZones.length} real zones and ${copies.length} copies`,
+    unverified: 'not verified as the campaign',
+  }[kind]
+  return `${count} (${[detail, ...notes].join('; ')})`
+}
+
+const formatAssets = (assets: AssetBaseline | null | undefined) =>
+  assets ? `${assets.source} ${assets.version} (manifest \`${assets.manifestSha256.slice(0, 12)}\`)` : 'not recorded'
+
+const synthetic = (composition: ZoneComposition | null | undefined) =>
+  composition?.kind === 'replicated' ? ' (includes synthetic zone copies)' : ''
+
+function formatClones({clones, budgets}: ArchiveBudgetReport): string {
+  if (clones?.status === 'unverified') return `- Clone reserve: unverified peak ${clones.peak} (${clones.note})`
+  const entry = budgets.find(({metric}) => metric === 'clones')
+  if (!clones || !entry) return `- Clone reserve: no evidence, ${clones?.note ?? 'no receipts'}`
+  const acts = Object.entries(clones.acts).map(([act, total]) => `${act} ${total}`).join(', ')
+  const map = clones.worstMap ? `, worst map ${clones.worstMap}` : ''
+  const note = clones.note ? `, ${clones.note}` : ''
+  return `- Clone reserve: ${entry.observed} of Scratch's ${entry.limit}, headroom ${entry.headroom} (${acts}${map}${note}). Set at build time, not counted while playing`
+}
+
+function formatWorkspace(ws: WorkspaceBudgetReport, composition: CapacityReport['composition']): string {
   const lines = [
-    '## Generated workspace budgets',
+    '## Generated workspace budgets' + synthetic(composition),
     '',
     `- Workspace: \`${ws.workspaceDir}\``,
     `- Manifest: ${fmtMiB(ws.manifestBytes)} (${ws.targets} targets, ${ws.scripts} scripts, ${ws.procedures} procedures, ${ws.declarations} declarations: ${ws.variableDeclarations} vars, ${ws.listDeclarations} lists, ${ws.broadcastDeclarations} broadcasts)`,
@@ -61,20 +94,25 @@ function formatWorkspace(ws: WorkspaceBudgetReport): string {
     const ml = ws.maxListInManifest
     lines.push(`- Largest manifest list: \`${ml.target}.${ml.list}\` (${fmtInt(ml.items)} items)`)
   }
+  if (ws.compileLimitChanges?.length) {
+    lines.push('- Compiled under other limits: ' + ws.compileLimitChanges
+      .map(({limit, compiled, current}) => `${limit} ${fmtInt(compiled)} (now ${fmtInt(current)})`).join(', '))
+  }
   lines.push('', budgetTable(ws.budgets))
   return lines.join('\n')
 }
 
-function formatArchive(ar: ArchiveBudgetReport): string {
+function formatArchive(ar: ArchiveBudgetReport, composition: CapacityReport['composition']): string {
   const dm = ar.distinctMedia
   const mem = ar.staticMemory
   const lines = [
-    '## Archive budgets',
+    '## Archive budgets' + synthetic(composition),
     '',
     `- Archive: \`${ar.archivePath}\` (sha256 \`${ar.sha256.slice(0, 12)}\`, zones: ${ar.zoneCount ?? 'unknown'}, tier: ${ar.tier ?? 'unknown'})`,
     `- project.json: ${fmtMiB(ar.projectJsonBytes)} on disk, ${fmtMiB(ar.projectJsonBytesSent)} estimated sent (${fmtInt(ar.variableRecords)} var records, ${fmtInt(ar.restoredKeyBytes)} B restored keys)`,
     `- Toolkit edit admission: ${!ar.toolkitAdmission.ran ? 'skipped' : ar.toolkitAdmission.passed ? 'PASS' : `FAIL at ${ar.toolkitAdmission.stage ?? 'unknown'} (${ar.toolkitAdmission.code ?? 'error'}): ${ar.toolkitAdmission.error}`}`,
   ]
+  lines.push(formatClones(ar))
   const clamped = Object.entries(ar.toolkitAdmission.clampedLimits)
   if (clamped.length > 0) {
     lines.push(
@@ -183,8 +221,9 @@ function formatHfr(hfr: HfrReport): string {
       hfr.rates.map(rate => [
         rate.targetHz + ' Hz',
         rate.effectiveHz.toFixed(2) + ' Hz',
-        rate.rateMatched ? 'yes' : 'no',
-        (rate.headroomPassed ?? (rate.frames > 0 && rate.stepDurationMs.p95Ms <= rate.budgetMs)) ? 'pass' : 'over',
+        rate.rateMatched && (syntheticTrial(hfr, rate) || physicalTrialValid(hfr, rate)) ? 'yes' : 'no',
+        syntheticTrial(hfr, rate) ? 'synthetic' : !physicalTrialValid(hfr, rate)
+          ? 'incomplete' : rate.headroomPassed ? 'pass' : 'over',
         `${rate.cssWidth}×${rate.cssHeight} / ${rate.backingWidth}×${rate.backingHeight}`,
         rate.displayMode,
         rate.schedulingMode,
@@ -207,18 +246,26 @@ function formatHfr(hfr: HfrReport): string {
   return lines.join('\n')
 }
 
+function formatMissingEvidence(report: CapacityReport): string {
+  const missing = report.summary.missingEvidence
+  if (!Array.isArray(missing)) return 'not recorded'
+  return missing.length ? missing.join(', ') : 'none'
+}
+
 export function formatCapacityMarkdown(report: CapacityReport): string {
   const header = [
     `# MSIS3 Capacity Report: ${report.label}`,
     '',
     `- Generated: ${report.generatedAt}`,
-    `- Zones: ${report.zoneCount ?? 'unknown'}`,
+    `- Zones: ${formatZones(report.zoneCount, report.composition)}`,
+    `- Assets: ${formatAssets(report.assets)}`,
     `- Over-budget metrics: ${report.summary.overBudgetMetrics.length ? report.summary.overBudgetMetrics.join(', ') : 'none'}`,
     `- Warn (>=80%) metrics: ${report.summary.warnBudgetMetrics.length ? report.summary.warnBudgetMetrics.join(', ') : 'none'}`,
+    `- Missing evidence: ${formatMissingEvidence(report)}`,
   ]
   const sections = [header.join('\n')]
-  if (report.workspace) sections.push(formatWorkspace(report.workspace))
-  if (report.archive) sections.push(formatArchive(report.archive))
+  if (report.workspace) sections.push(formatWorkspace(report.workspace, report.composition))
+  if (report.archive) sections.push(formatArchive(report.archive, report.composition))
   if (report.hfr) sections.push(formatHfr(report.hfr))
   return sections.join('\n\n') + '\n'
 }
@@ -233,8 +280,8 @@ function deltaTable(title: string, rows: MetricDelta[]): string {
       ['metric', 'base', 'target', 'delta', 'ratio'],
       active.map(row => [
         row.metric,
-        fmtValue(row.base, row.unit),
-        fmtValue(row.target, row.unit),
+        fmtValue(row.base, row.unit) + (row.cloneStatus ? ' (' + row.cloneStatus.base + ')' : ''),
+        fmtValue(row.target, row.unit) + (row.cloneStatus ? ' (' + row.cloneStatus.target + ')' : ''),
         row.delta === null ? '-' : (row.delta >= 0 ? '+' : '') + fmtValue(row.delta, row.unit),
         row.ratio === null ? '-' : row.ratio.toFixed(2) + 'x',
       ]),
@@ -246,7 +293,8 @@ export function formatComparisonMarkdown(diff: ComparisonReport): string {
   const parts = [
     `# Capacity Comparison: ${diff.baseLabel} vs ${diff.targetLabel}`,
     '',
-    `- Zones: ${diff.baseZoneCount ?? 'unknown'} -> ${diff.targetZoneCount ?? 'unknown'}`,
+    `- Zones: ${formatZones(diff.baseZoneCount, diff.baseComposition)} -> ${formatZones(diff.targetZoneCount, diff.targetComposition)}`,
+    `- Assets: ${formatAssets(diff.baseAssets)} -> ${formatAssets(diff.targetAssets)}`,
     deltaTable('Workspace deltas', diff.workspaceDeltas),
     deltaTable('Archive deltas', diff.archiveDeltas),
     deltaTable('Distinct media deltas', diff.mediaDeltas),

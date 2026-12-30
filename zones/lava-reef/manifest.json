@@ -1,0 +1,21 @@
+{
+  "id": "lava-reef",
+  "name": "Lava Reef Zone",
+  "prefix": "lrz",
+  "label": "Lava Reef",
+  "source": "Sonic 3 & Knuckles lock-on",
+  "acts": {
+    "1": {"widthChunks": 92, "heightChunks": 24, "start": [256, -32], "knucklesStart": [16, -1965], "water": null},
+    "2": {"widthChunks": 128, "heightChunks": 24, "start": [2528, -1900], "knucklesStart": [2528, -1900], "water": null},
+    "3": {"widthChunks": 32, "heightChunks": 16, "start": [64, -112], "water": null}
+  },
+  "actShift": {"x": -11264, "y": 0},
+  "archives": [
+    {"profile": "turbowarp", "acts": [1, 2], "tier": "max"},
+    {"profile": "turbowarpHfr", "acts": [1, 2], "tier": "max"}
+  ],
+  "simulation": {"id": "lrz_simulation", "name": "Lava Reef Simulation"},
+  "backdrop": "Lava Reef backdrop",
+  "catalogs": ["media-catalog.json.gz", "polish-assets.json", "../../assets/player-catalog.json", "../../assets/characters-catalog.json"],
+  "decoded": "reference/lava-reef/decoded"
+}

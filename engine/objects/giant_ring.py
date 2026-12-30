@@ -1,12 +1,14 @@
 # engine/objects/giant_ring.py
-# the giant rings (special-ring rows): the first touched in a zone awards an emerald & a hold, a later one 50 rings
+# award giant rings and keep collected placements retired across checkpoint and map loads
 
 from engine.core.tables import read_table
-from engine.core.acts import for_act
+from engine.core.acts import dispatch_act, for_act
 from engine.core.blocks import (L, V, add, block, broadcast, call, floor, list_, procedure, receive, repeat, scalar, until,
                            when)
 from engine.core.fence import stamper
+from engine.core.maps import BY_ID
 from engine.objects.rows import abs_, all_, by_act, get, item, near, put
+from engine.player import assist, super_forms
 from engine.player.physics import carried_tick
 
 # AniRaw_SSEntryRing: its first entry is the restart frame, which the first call steps past, so the ring is formed at
@@ -69,13 +71,23 @@ def _point(direction):
     return block('motion_pointindirection', {'DIRECTION': direction})
 
 
+# the source uses mhz's high bit and soz's zero. keep each byte intact for both contact and reload
+def _placement_key(zone_id, act, subtype):
+    if not super_forms.enabled(zone_id):
+        return subtype
+    return (BY_ID[zone_id]['issuer'] * 256 + act) * 256 + subtype
+
+
 # view is the build profile, rows & row_ranges engine/objects/runtime.py's row table & act spans, wdy its wrap fold; giant_art
 # holds the intake's giant-ring & giant-ring-flash frames, which createObjects partitions off the objects sprite onto
 # this one
 # * motion(c) splices into s3k_object_row's near block, contact(c) into object_contacts & reset() into objects_reset
-def create_giant_ring(*, view, acts, rows, row_ranges, giant_art, wdy, palette_sets=()):  # noqa: PLR0913
-    ring_rows = [_ring_rows(rows, row_ranges.get(f'act{act}')) for act in (1, 2)]
-    all_ring_rows = ring_rows[0] + ring_rows[1]
+def create_giant_ring(*, view, acts, rows, row_ranges, giant_art, wdy, palette_sets=(), zone_id=None):  # noqa: PLR0913
+    expansion = super_forms.enabled(zone_id)
+    held = acts if expansion else (1, 2)
+    ring_rows = {act: _ring_rows(rows, row_ranges.get(f'act{act}')) for act in held}
+    all_ring_rows = [n for group in ring_rows.values() for n in group]
+
     some = len(all_ring_rows) > 0
     # a formed ring's costume by its timer & the flash's by its step (1..9)
     frames = [_costume_of(giant_art, 'giant-ring', _ring_frame(tick)) for tick in range(LAST_TICK)] if some else []
@@ -84,7 +96,7 @@ def create_giant_ring(*, view, acts, rows, row_ranges, giant_art, wdy, palette_s
     flash, flash_slot = _palette_frames(giant_art, palette_sets, flash, HOLD + 1 - V.s3k_ring_hold)
     declarations = [
         *(scalar(id) for id in ('s3k_ring_hold', 's3k_ring_row', 's3k_ring_flip', 's3k_giant_bit')),
-        # Collected_special_ring_array: the subtypes of the giant rings taken this game
+        # collected placements stay retired when a checkpoint rebuilds the row table
         list_('s3k_special_got', []),
         list_('s3k_giant_rows', all_ring_rows),
         list_('s3k_giant_frames', frames),
@@ -123,6 +135,10 @@ def create_giant_ring(*, view, acts, rows, row_ranges, giant_art, wdy, palette_s
                 # the hold freezes sonic at the ring, so a carrier that kept moving (marble garden's top) would snap
                 # him & the camera onto it when the hold ends
                 release,
+                [assist.drop(), V.obj_controlled.set(0), V.obj_boss_controlled.set(0), V.obj_standing.set(0),
+                 V.obj_tunnel.set(0), V.obj_player_pose.set(''), V.move_lock.set(0), V.grounded.set(0),
+                 V.hurt_active.set(0), V.s3k_hurt_ticks.set(0), V.s3k_jumping.set(0),
+                 V.s3k_super_chord.set(0), call('s3k_cancel_air_moves'), call('s3k_char_clear')] if expansion else [],
             ]),
         ]
 
@@ -132,7 +148,11 @@ def create_giant_ring(*, view, acts, rows, row_ranges, giant_art, wdy, palette_s
             return []
         return [when(L.s3k_special_got.index_of(row['subtype']) > 0, [put('active', 0, n)])]
 
-    taken = by_act(rows, row_ranges, take)
+    def retire(act):
+        placements = [(n, _placement_key(zone_id, act, rows[n - 1]['subtype'])) for n in ring_rows[act]]
+        return [when(L.s3k_special_got.index_of(key) > 0, [put('active', 0, n)]) for n, key in placements]
+
+    taken = dispatch_act(acts, retire) if expansion else by_act(rows, row_ranges, take)
     place = stamper(view)
 
     def row(name):
@@ -162,9 +182,12 @@ def create_giant_ring(*, view, acts, rows, row_ranges, giant_art, wdy, palette_s
             V.s3k_giant_i.change(1),
         ])]
 
-    first_count = len(ring_rows[0])
+    def draw_act(act):
+        start = 1 + sum(len(ring_rows[prior]) for prior in held[:held.index(act)])
+        return walk(start, len(ring_rows[act]))
+
     draw = when(V.mode_active.eq(1), [
-        for_act(acts, 1, walk(1, first_count), walk(first_count + 1, len(ring_rows[1]))),
+        dispatch_act(acts, draw_act) if expansion else for_act(acts, 1, draw_act(1), draw_act(2)),
         when(V.s3k_ring_hold > FLASH_LAST - 1, [
             V.s3k_giant_row.set(V.s3k_ring_row),
             _point(90 * (1 - 2 * (V.s3k_ring_hold < TOGGLE + 1))),
@@ -194,14 +217,17 @@ def create_giant_ring(*, view, acts, rows, row_ranges, giant_art, wdy, palette_s
             ]),
         ])
 
-    # SSEntryRing_Main: a formed ring (frame 8 on) takes a touch in SSEntry_Range; the zone's first while emeralds
-    # remain starts the hold (loc_6173A), any other plays sfx_BigRing, vanishes & pays 50 rings (loc_61794); either way
-    # its subtype joins Collected_special_ring_array
+    # s3 pays one emerald per zone. in &k each untouched placement pays until the set is full
     def contact(c):
-        return c['onKind']('special-ring', [when(all_(near(24, 40), get('timer') > FORM_TICKS, V.s3k_ring_hold.eq(0)), [
-            when(L.s3k_special_got.index_of(get('subtype')) > 0, [put('active', 0)], else_=[
-                L.s3k_special_got.append(get('subtype')), broadcast('sfx_big_ring'),
-                when(~V.s3k_zone_emerald & (V.s3k_emerald_count < 7), [call('s3k_ring_award')],
+        placement = _placement_key(zone_id, V.s3k_act, get('subtype'))
+        award = V.s3k_emeralds < 127 if expansion else ~V.s3k_zone_emerald & (V.s3k_emerald_count < 7)
+        # check_playerinrange includes the left and top edges. row deltas point from the player to the ring
+        dx, dy = V.obj_player_dx, V.obj_player_dy
+        inside = all_(dx > -24, ~(dx > 24), ~(dy < -40), dy < 40) if expansion else near(24, 40)
+        return c['onKind']('special-ring', [when(all_(inside, get('timer') > FORM_TICKS, V.s3k_ring_hold.eq(0)), [
+            when(L.s3k_special_got.index_of(placement) > 0, [put('active', 0)], else_=[
+                L.s3k_special_got.append(placement), broadcast('sfx_big_ring'),
+                when(award, [call('s3k_ring_award')],
                      else_=[put('active', 0), V.rings.change(50)]),
             ]),
         ])])

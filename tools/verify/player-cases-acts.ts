@@ -1,8 +1,8 @@
 // tools/verify/player-cases-acts.ts
-// verify all 12 acts with pause->restart each, and all 5 zone-to-zone transitions under normal scheduling
+// verify all selectable stages with pause->restart each, and seeded zone transitions under normal scheduling
 
+import {mapForStage, stages, zones} from '../../web/maps.ts'
 import {
-  ACT_LOOPS,
   addCheck,
   clickMenuItem,
   finishCase,
@@ -23,13 +23,17 @@ import {
   type VerifyContext,
 } from './player-runtime.ts'
 
-const ZONE_TRANSITIONS = [
-  {fromAct: 2, fromZone: 1, toZone: 2, label: 'aiz2->hcz1'},
-  {fromAct: 4, fromZone: 2, toZone: 3, label: 'hcz2->mgz1'},
-  {fromAct: 6, fromZone: 3, toZone: 4, label: 'mgz2->cnz1'},
-  {fromAct: 8, fromZone: 4, toZone: 5, label: 'cnz2->icz1'},
-  {fromAct: 10, fromZone: 5, toZone: 6, label: 'icz2->lbz1'},
-] as const
+// the title's four choices map to three playable characters, with sonic as the reset default
+const SONIC = {pick: 1, actor: 0}
+const KNUCKLES = {pick: 3, actor: 2}
+const RESTART_PROGRESS = {score: 12_340, s3k_emeralds: 5, s3k_emerald_count: 2}
+// a synthetic carry must never admit a gated destination
+const ZONE_TRANSITIONS = zones.flatMap(({id, prefix, successor}) => {
+  const from = stages.findLast(stage => stage.id === id && stage.selectable)
+  const to = stages.find(stage => stage.id === successor && stage.selectable)
+  if (!from || !to) return []
+  return [{from, to, label: prefix + from.shown + '->' + zones[to.zone - 1].prefix + to.shown}]
+})
 
 async function restartCurrentAct(page: any, beforeStageTicks: number): Promise<{
   confirmDefaultIndex: string | null
@@ -72,14 +76,15 @@ async function restartCurrentAct(page: any, beforeStageTicks: number): Promise<{
 export const allActsRestartCase: CaseDefinition = {
   id: 'all-acts-restart',
   group: 'acts',
-  summary: 'Enter every one of the 12 acts through the web Act Select menu, verify live play and zero placeholder skins, execute Pause -> Restart (checking Cancel default & -1 life reset), then Quit to Title.',
+  summary: 'Enter each available stage through the web Act Select menu, verify live play and zero placeholder skins, execute Pause -> Restart (checking Cancel default & -1 life reset), then Quit to Title.',
   requirements: {
     inputs: ['export'],
     instrumentation: ['Scratch.vm', 'renderer.draw placeholder check', 'stage variables'],
     capabilities: ['chromium-webgl', 'loopback-http'],
   },
   limitations: [
-    'Runs all 12 acts sequentially in one browser session (after initial cold load) to bound wall time and GPU memory.',
+    'Mushroom Hill restarts use a seeded score and two Emeralds to distinguish preserved progress from a reset.',
+    'Runs all selectable stages sequentially in one browser session (after initial cold load) to bound wall time and GPU memory.',
   ],
   async run(ctx: VerifyContext) {
     const startedAt = Date.now()
@@ -97,11 +102,21 @@ export const allActsRestartCase: CaseDefinition = {
     })
     try {
       const {page} = session
-      for (let act = 1; act <= 12; act++) {
-        const expectedZone = Math.ceil(act / 2)
-        const expectedActInZone = ((act - 1) % 2) + 1
-        await startActFromTitle(page, act, 1, ctx.options.timeoutMs)
-        if (act === 1) await verifyBaseInstrumentation(page, checks)
+      const scoped = ctx.options.campaign === 'sk'
+      const first = stages.findIndex(stage => stage.id === 'mushroom-hill')
+      for (const stage of stages.slice(scoped ? first : 0).filter(stage => stage.selectable)) {
+        const {stage: act, zone: expectedZone, id} = stage
+        const character = (id === 'mushroom-hill' && stage.shown === 2) || id === 'sky-sanctuary' ? KNUCKLES : SONIC
+        const expectedActInZone = mapForStage(act, character.pick)
+        const seed = !scoped && id === 'mushroom-hill'
+        await startActFromTitle(page, act, character.pick, ctx.options.timeoutMs)
+        if (seed) {
+          await page.evaluate((progress: Record<string, number>) => {
+            const v = (window as any).__msis3Verify
+            for (const [key, value] of Object.entries(progress)) v.setStageVar(key, value)
+          }, RESTART_PROGRESS)
+        }
+        if (!actReports.length) await verifyBaseInstrumentation(page, checks)
 
         // wait for live simulation to advance past initial spawn frames
         const before = await waitTicksAdvance(page, 70, 25_000)
@@ -109,20 +124,29 @@ export const allActsRestartCase: CaseDefinition = {
         const violations = await page.evaluate(() => (window as any).__msis3Verify.placeholderViolations.length)
 
         const ok = before.mode === 'play' && before.zone === expectedZone && before.act === expectedActInZone &&
+          before.character === character.pick && before.liveCharacter === character.actor &&
           before.canvas[0] > 0 && before.canvas[1] > 0 &&
+          (!seed || (before.score === RESTART_PROGRESS.score &&
+            before.emeralds === RESTART_PROGRESS.s3k_emeralds && before.emeraldCount === RESTART_PROGRESS.s3k_emerald_count)) &&
           restart.confirmDefaultIndex === '0' &&
           restart.after.mode === 'play' && restart.after.zone === expectedZone && restart.after.act === expectedActInZone &&
-          restart.after.lives === before.lives - 1 &&
+          restart.after.character === before.character && restart.after.liveCharacter === before.liveCharacter &&
+          restart.after.lives === before.lives - 1 && restart.after.score === before.score &&
+          restart.after.emeralds === before.emeralds && restart.after.emeraldCount === before.emeraldCount &&
           restart.minStageTicksSeen < before.stageTicks &&
           violations === 0
         const report = {
           act,
           expectedZone,
           expectedActInZone,
-          before: {zone: before.zone, act: before.act, lives: before.lives, tick: before.tick, stageTicks: before.stageTicks, canvas: before.canvas},
+          before: {zone: before.zone, act: before.act, character: before.character, liveCharacter: before.liveCharacter,
+            score: before.score, emeralds: before.emeralds, emeraldCount: before.emeraldCount,
+            lives: before.lives, tick: before.tick, stageTicks: before.stageTicks, canvas: before.canvas},
           confirmDefaultIndex: restart.confirmDefaultIndex,
           minStageTicksSeen: restart.minStageTicksSeen,
-          afterRestart: {zone: restart.after.zone, act: restart.after.act, lives: restart.after.lives, tick: restart.after.tick, stageTicks: restart.after.stageTicks},
+          afterRestart: {zone: restart.after.zone, act: restart.after.act, character: restart.after.character, liveCharacter: restart.after.liveCharacter,
+            score: restart.after.score, emeralds: restart.after.emeralds, emeraldCount: restart.after.emeraldCount,
+            lives: restart.after.lives, tick: restart.after.tick, stageTicks: restart.after.stageTicks},
           placeholderViolations: violations,
         }
         actReports.push(report)
@@ -135,7 +159,7 @@ export const allActsRestartCase: CaseDefinition = {
       requireInstrumentation(checks, 'draw-frames-observed', drawFrames > 0, {drawFrames})
       errors.push(...session.errors)
     } catch (error) {
-      screenshot = await saveFailureShot(ctx, session.page, 'all-acts-restart')
+      screenshot = await saveFailureShot(ctx, session.page, this.id)
       errors.push('case failed: ' + shortError(error))
     } finally {
       await session.close()
@@ -144,17 +168,17 @@ export const allActsRestartCase: CaseDefinition = {
   },
 }
 
-export const fiveTransitionsCase: CaseDefinition = {
+export const zoneTransitionsCase: CaseDefinition = {
   id: 'five-transitions',
   group: 'acts',
-  summary: 'Verify all five campaign zone-to-zone transitions (AIZ2->HCZ1, HCZ2->MGZ1, MGZ2->CNZ1, CNZ2->ICZ1, ICZ2->LBZ1) carry lives/score/emeralds/next-life, reset per-zone fields, load target zone art w/o placeholders, and start target music.',
+  summary: 'Verify seeded handoffs between selectable zones carry character/lives/score/emeralds/next-life, reset per-zone fields, load target zone art w/o placeholders, and start target music.',
   requirements: {
     inputs: ['export'],
     instrumentation: ['Scratch.vm', 'AudioBufferSourceNode.start', 'renderer.draw placeholder check'],
     capabilities: ['chromium-webgl', 'loopback-http'],
   },
   limitations: [
-    'Triggers each transition through the engine s3k_zone_enter + s3k_zone_carry handoff broadcast after entering each source Act 2 via UI menus and exercising s3k_transition_state = 2 results pre-decode; full boss/cutscene gameplay sequences leading up to s3k_start_new_level are covered by deterministic tape parity runs.',
+    'Enters the last selectable stage of each source zone through the menus, seeds the run and results state for audio pre-decode, then triggers s3k_zone_enter with s3k_zone_carry. This bypasses the boss, score tally and gameplay trigger for the next zone.',
   ],
   async run(ctx: VerifyContext) {
     const startedAt = Date.now()
@@ -184,9 +208,10 @@ export const fiveTransitionsCase: CaseDefinition = {
       }
 
       for (const [idx, step] of ZONE_TRANSITIONS.entries()) {
-        await startActFromTitle(page, step.fromAct, 1, ctx.options.timeoutMs)
+        const character = step.to.id === 'mushroom-hill' ? KNUCKLES : SONIC
+        await startActFromTitle(page, step.from.stage, character.pick, ctx.options.timeoutMs)
         if (idx === 0) await verifyBaseInstrumentation(page, checks)
-        await waitTicksAdvance(page, 40, 20_000)
+        const before = await waitTicksAdvance(page, 40, 20_000)
 
         // seed carry state & briefly enter results state (2) so audio residency pre-decodes next zone's act 1 loop
         const decodesBefore = await page.evaluate(() => (window as any).__msis3Verify.decodeCalls.length)
@@ -196,18 +221,18 @@ export const fiveTransitionsCase: CaseDefinition = {
           v.setStageVar('s3k_transition_state', 2)
         }, carrySeed)
         await wait(600)
-        await page.evaluate(() => {
+        await page.evaluate((zone: number) => {
           const v = (window as any).__msis3Verify
           v.setStageVar('s3k_transition_state', 0)
           v.audioStarts.length = 0
-          v.enterZone(v.read().zone + 1, 1)
-        })
+          v.enterZone(zone, 1)
+        }, step.to.zone)
 
-        await waitPlay(page, {zone: step.toZone, act: 1, timeoutMs: ctx.options.timeoutMs})
+        await waitPlay(page, {zone: step.to.zone, act: 1, timeoutMs: ctx.options.timeoutMs})
         const after = await waitTicksAdvance(page, 35, 20_000)
         await wait(600)
 
-        const targetLoop = ACT_LOOPS[(step.toZone - 1) * 2]
+        const targetLoop = step.to.audio
         const diag = await page.evaluate((loopName: string) => {
           const v = (window as any).__msis3Verify
           return {
@@ -219,7 +244,11 @@ export const fiveTransitionsCase: CaseDefinition = {
           }
         }, targetLoop)
 
-        const ok = after.mode === 'play' && after.zone === step.toZone && after.act === 1 &&
+        const ok = before.mode === 'play' && before.zone === step.from.zone && before.map === mapForStage(step.from.stage, character.pick) &&
+          before.character === character.pick && before.liveCharacter === character.actor &&
+          after.character === before.character && after.liveCharacter === before.liveCharacter &&
+          after.timerTicks >= 0 && after.timerTicks < carrySeed.s3k_timer_ticks &&
+          after.mode === 'play' && after.zone === step.to.zone && after.act === 1 &&
           after.lives === carrySeed.lives && after.score === carrySeed.score &&
           after.emeralds === carrySeed.s3k_emeralds && after.emeraldCount === carrySeed.s3k_emerald_count &&
           after.nextLife === carrySeed.s3k_next_life &&
@@ -228,8 +257,10 @@ export const fiveTransitionsCase: CaseDefinition = {
 
         const report = {
           transition: step.label,
-          fromZone: step.fromZone,
-          toZone: step.toZone,
+          fromZone: step.from.zone,
+          toZone: step.to.zone,
+          before: {zone: before.zone, act: before.act, character: before.character, liveCharacter: before.liveCharacter},
+          carrySeed,
           decodesDelta: diag.decodesTotal - decodesBefore,
           targetStarts: diag.targetStarts,
           standInStarts: diag.standInStarts,
@@ -237,6 +268,9 @@ export const fiveTransitionsCase: CaseDefinition = {
           after: {
             zone: after.zone,
             act: after.act,
+            character: after.character,
+            liveCharacter: after.liveCharacter,
+            timerTicks: after.timerTicks,
             lives: after.lives,
             score: after.score,
             emeralds: after.emeralds,

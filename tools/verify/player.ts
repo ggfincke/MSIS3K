@@ -6,7 +6,8 @@ import {launchBrowser} from './browser.ts'
 import {mkdir, writeFile} from 'node:fs/promises'
 import {dirname, join, resolve} from 'node:path'
 import {parseArgs} from 'node:util'
-import {allActsRestartCase, fiveTransitionsCase} from './player-cases-acts.ts'
+import {skCases} from './player-cases-sk.ts'
+import {allActsRestartCase, zoneTransitionsCase} from './player-cases-acts.ts'
 import {artSlowBrokenRetryCase, backgroundHiddenCase, noPlaceholderCase} from './player-cases-art.ts'
 import {audioLazyDecodeCase, audioRemasterFallbackCase} from './player-cases-audio.ts'
 import {titleCancelCodeCase} from './player-cases-flow.ts'
@@ -28,7 +29,7 @@ const ROOT = resolve(import.meta.dirname, '../..')
 const CASES: readonly CaseDefinition[] = [
   titleCancelCodeCase,
   allActsRestartCase,
-  fiveTransitionsCase,
+  zoneTransitionsCase,
   backgroundHiddenCase,
   artSlowBrokenRetryCase,
   noPlaceholderCase,
@@ -40,9 +41,8 @@ const CASES: readonly CaseDefinition[] = [
   npmPlaySmokeCase,
 ]
 
-const CASE_BY_ID = new Map(CASES.map(entry => [entry.id, entry]))
-
 const USAGE = `node tools/verify/player.ts [options]
+  --campaign default|sk      restrict inventory and selection to the specified campaign
   --list                     print JSON scenario inventory with requirements & exit 0
   --case ID[,ID...]          run one or more scenario IDs (repeatable, or "all")
   --export DIR               staged HFR web export directory (contains receipt.json & play.ts)
@@ -69,13 +69,14 @@ function parseCli(argv: string[]) {
   const {values} = parseArgs({
     args: argv,
     options: {
+      campaign: {type: 'string', default: 'default'},
       list: {type: 'boolean', default: false},
       help: {type: 'boolean', default: false},
       case: {type: 'string', multiple: true},
       export: {type: 'string'},
       offline: {type: 'string'},
       'play-artifact': {type: 'string'},
-      zone: {type: 'string', default: 'hydrocity'},
+      zone: {type: 'string'},
       remaster: {type: 'string'},
       out: {type: 'string'},
       gl: {type: 'string', default: 'gl-egl'},
@@ -91,11 +92,16 @@ function parseCli(argv: string[]) {
   const reportFile = outArg ? (outArg.endsWith('.json') ? outArg : join(outArg, 'report.json')) : undefined
   const shotsDir = outArg ? (outArg.endsWith('.json') ? join(dirname(outArg), 'shots') : join(outArg, 'shots')) : undefined
 
+  if (!['default', 'sk'].includes(values.campaign)) throw Error('Expected --campaign default or sk')
+  if (values.campaign === 'sk' && (values.zone !== undefined || values['play-artifact'] !== undefined)) {
+    throw Error('--campaign sk uses the full campaign. Omit --zone and --play-artifact.')
+  }
   const options: VerifyOptions = {
+    campaign: values.campaign as VerifyOptions['campaign'],
     exportDir: values.export ? resolve(values.export) : undefined,
     offlineHtml: values.offline ? resolve(values.offline) : undefined,
     playArtifact: values['play-artifact'] ? resolve(values['play-artifact']) : undefined,
-    zone: values.zone,
+    zone: values.campaign === 'sk' ? 'multi' : values.zone ?? 'hydrocity',
     remasterPath: values.remaster ? resolve(values.remaster) : undefined,
     outPath: reportFile,
     shotsDir,
@@ -108,19 +114,22 @@ function parseCli(argv: string[]) {
   return {list: values.list, help: values.help, rawCases, options}
 }
 
-function selectCases(rawCases: string[], options: VerifyOptions): CaseDefinition[] {
-  if (rawCases.includes('all')) return [...CASES]
+function selectCases(rawCases: string[], options: VerifyOptions, cases: readonly CaseDefinition[]): CaseDefinition[] {
+  if (rawCases.includes('all')) {
+    if (rawCases.length > 1) throw Error('Use --case all by itself')
+    return [...cases]
+  }
   if (rawCases.length > 0) {
     const picked: CaseDefinition[] = []
     for (const id of new Set(rawCases)) {
-      const def = CASE_BY_ID.get(id)
+      const def = cases.find(entry => entry.id === id)
       if (!def) throw new Error('Unknown --case "' + id + '". Run --list for available cases.')
       picked.push(def)
     }
     return picked
   }
   // when --case is omitted, pick every case whose required inputs were supplied
-  const picked = CASES.filter(def => {
+  const picked = cases.filter(def => {
     if (def.requirements.inputs.includes('export') && !options.exportDir) return false
     if (def.requirements.inputs.includes('offline') && !options.offlineHtml) return false
     if (def.requirements.inputs.includes('play') && !options.playArtifact && !options.exportDir && !options.offlineHtml) return false
@@ -165,10 +174,13 @@ async function main(): Promise<void> {
     return
   }
 
+  const campaign = parsed.options.campaign
+  const cases = campaign === 'sk' ? skCases : CASES
   if (parsed.list) {
     console.log(JSON.stringify({
       schemaVersion: 1,
-      cases: CASES.map(({id, group, summary, requirements, limitations}) => ({
+      campaign,
+      cases: cases.map(({id, group, summary, requirements, limitations}) => ({
         id,
         group,
         summary,
@@ -181,7 +193,7 @@ async function main(): Promise<void> {
 
   let selected: CaseDefinition[]
   try {
-    selected = selectCases(parsed.rawCases, parsed.options)
+    selected = selectCases(parsed.rawCases, parsed.options, cases)
     checkRequirements(selected, parsed.options)
   } catch (error) {
     console.error(shortError(error))
@@ -223,6 +235,7 @@ async function main(): Promise<void> {
   const failed = results.length - passed
   const report = {
     schemaVersion: 1,
+    campaign,
     ok: failed === 0 && results.length > 0,
     startedAt,
     finishedAt: new Date().toISOString(),

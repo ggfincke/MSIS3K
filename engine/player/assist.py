@@ -1,7 +1,7 @@
 # engine/player/assist.py
 # tails assist (sonic 3 a.i.r.'s hybrid style): sonic's up+z call, the cpu tails' fly-to & grab, and the carry
 
-from engine.player import tails, tails_carry
+from engine.player import super_forms, tails, tails_carry
 from engine.player.tails_carry import CALLING, CARRYING
 from engine.core.blocks import V, add, block, broadcast, call, held, when
 from engine.objects.rows import all_, any_
@@ -43,6 +43,24 @@ def _carrier_y(c):
     return y - V.s3k_wrap_px * copies
 
 
+def _reverse(c):
+    return super_forms.inverted_zone(c['view'].get('zoneId'))
+
+
+def _vertical(c, value):
+    return value * V.s3k_gravity if _reverse(c) else value
+
+
+# tails' vy stays in his own s3k_last_gravity until sidekick._pass syncs it
+def _p2_vertical(c, value):
+    return value * _p2('s3k_last_gravity') if _reverse(c) else value
+
+
+def _hanging_origin(c):
+    y = _carrier_y(c)
+    return y + (1 - V.s3k_gravity) * tails_carry.CARRY_DROP if _reverse(c) else y
+
+
 # tails' pad for this tick (a condition stored as 1 or 0, as the cpu's pad holds them): left & right held, and the
 # jump held & pressed (s3k_cpu_press); a key left out stays idle
 def _pad(left=None, right=None, jump=None):
@@ -61,8 +79,10 @@ def air_input(c):
     """
     ready = all_(_p2('s3k_char_state').eq(0), ~_p2('hurt_active'), _p2('grounded') | _p2('s3k_jumping'))
     reach = all_(abs_(_p2('player_x') - V.player_x) < CALL_X, abs_(_carrier_y(c) - V.player_y) < CALL_Y)
-    # a shield move is ready as s3k_shield_air_input tests it: unused this jump, no invincibility
+    # keep the press only if s3k_shield_air_input can spend it before homing runs
     move_ready = ~V.s3k_shield_used & V.obj_invincibility_ticks.eq(0)
+    if super_forms.enabled(c['view'].get('zoneId')):
+        move_ready = move_ready & V.s3k_super_active.eq(0)
     keeps = move_ready & (V.obj_shield.eq(LIGHTNING) | (V.obj_shield.eq(FIRE) & _p2('grounded')))
     return [when(all_(V.edge_z, held('up'), V.s3k_p2_pass.eq(0), V.s3k_sidekick.eq(CPU), V.s3k_assist.eq(0),
                       V.s3k_cpu_routine.eq(FOLLOW), V.s3k_assist_cooldown.eq(0), V.air_action_taken.eq(0),
@@ -73,18 +93,19 @@ def air_input(c):
 
 # Tails_Test_For_Flight's start forced on the cpu tails (which never flies himself): unrolled, flapping state 1, the
 # timer full & the rise capped at $200
-def _start_flight():
+def _start_flight(c):
     return [
         _p2('rolling').set(0), _p2('s3k_char_state').set(1), _p2('tails_flap').set(1),
         _p2('s3k_char_timer').set(tails.FLIGHT_TIMER), _p2('jump_cut_possible').set(0), _p2('jump_buffer').set(0),
-        when(_p2('vy') > RISE_CAP, [_p2('vy').set(RISE_CAP)]), V.s3k_assist_trigger.set(0),
+        when(_p2_vertical(c, _p2('vy')) > RISE_CAP, [_p2('vy').set(_p2_vertical(c, RISE_CAP))]),
+        V.s3k_assist_trigger.set(0),
     ]
 
 
 # a fresh call: an airborne (jumping) tails flies at once, a grounded one jumps on this tick's press & holds the jump
 # TRIGGER more ticks
-def _resolve_call():
-    return when(_p2('grounded'), [V.s3k_assist_trigger.set(TRIGGER + 1)], else_=_start_flight())
+def _resolve_call(c):
+    return when(_p2('grounded'), [V.s3k_assist_trigger.set(TRIGGER + 1)], else_=_start_flight(c))
 
 
 # the fly-to's pad: 16 ticks ahead on both speeds, an arrow outside +-$C of sonic's x, and a flap while tails sits
@@ -93,7 +114,7 @@ def _fly_to(c):
     dx, dy = V.s3k_assist_dx, V.s3k_assist_dy
     return [
         dx.set(V.player_x - _p2('player_x') + (V.vx - _p2('vx')) * LOOK),
-        dy.set(_carrier_y(c) - V.player_y + _p2('vy') * LOOK),
+        dy.set(_vertical(c, _carrier_y(c) - V.player_y) + _p2_vertical(c, _p2('vy')) * LOOK),
         when(held('down'), [dy.change(HOVER)], else_=[
             when(abs_(V.vy) * LOOK < HOVER, [dy.change(abs_(V.vy) * LOOK - HOVER)]),
         ]),
@@ -111,9 +132,9 @@ def _give_up(c):
 def _calling_pad(c):
     trigger = V.s3k_assist_trigger
     return [
-        when(trigger.eq(-1), [_resolve_call()]),
+        when(trigger.eq(-1), [_resolve_call(c)]),
         when(trigger > 0, [
-            *_pad(jump=1), trigger.change(-1), when(trigger.eq(0), _start_flight()),
+            *_pad(jump=1), trigger.change(-1), when(trigger.eq(0), _start_flight(c)),
         ], else_=[when(_give_up(c), [V.s3k_assist.set(0)], else_=_fly_to(c))]),
     ]
 
@@ -125,12 +146,23 @@ def _carry_pad():
     return _pad(left=held('left'), right=held('right'), jump=flap)
 
 
+# Tails_Check_Screen_Boundaries stops tails at the level's edge & sonic hangs from him. the port's zones bound sonic
+# alone, so where one just moved the hung sonic, tails stops there too
+def _level_edge(c):
+    if not super_forms.enabled(c['view'].get('zoneId')):
+        return []
+    x = _p2('player_x')
+    return when(V.obj_boss_controlled & ~x.eq(V.player_x), [
+        x.set(V.player_x), _p2('vx').set(0), _p2('ground_speed').set(0),
+    ])
+
+
 def pad(c):
     """The cpu pad while the assist runs, in place of Tails_CPU_Control's routines (sidekick_ai.tick, player 1 live).
 
     Calling, tails flies to sonic on the fly-to's pad; carrying, player 1's own keys fly him. c is engine/game.py's.
     """
-    return [when(V.s3k_assist.eq(CARRYING), _carry_pad(), else_=_calling_pad(c))]
+    return [when(V.s3k_assist.eq(CARRYING), [_level_edge(c), *_carry_pad()], else_=_calling_pad(c))]
 
 
 # the assist ends: tails back to the cpu (a carry's s3k_sidekick 4 -> 1, his routine still 6, still flying until he
@@ -175,12 +207,30 @@ def _grab(c):
     tx, ty = _p2('player_x'), _carrier_y(c)
     free = all_(V.obj_controlled.eq(0), V.obj_boss_controlled.eq(0), ~V.hurt_active, V.s3k_dead.eq(0),
                 V.spin_charge.eq(0))
+    # loc_1456C checks spin_dash_flag, which also holds the tunnel's forced roll between crossings
+    if c['view'].get('zoneId') == 'flying-battery':
+        free = free & V.fbz_forced_roll.eq(0)
+    if super_forms.enabled(c['view'].get('zoneId')):
+        free = free & V.s3k_ring_hold.eq(0) & V.s3k_transition_lock.eq(0)
+        if c['playerHold']:
+            free = free & V.s3k_player_hold.eq(0)
     return when(all_(_p2('s3k_char_state').eq(1), V.s3k_assist_cooldown.eq(0), free,
-                     *tails_carry.grab_box(V.player_x, V.player_y, tx, ty)), [
+                     *tails_carry.grab_box(V.player_x, _vertical(c, V.player_y), tx, _vertical(c, ty))), [
         V.obj_boss_controlled.set(1), V.s3k_jumping.set(0),
-        *tails_carry.grab(tx, ty, _p2('vx'), _p2('vy'), _p2('facing')),
+        *tails_carry.grab(tx, _hanging_origin(c), _p2('vx'), _p2('vy'), _p2('facing')),
+        V.s3k_last_gravity.set(V.s3k_gravity) if _reverse(c) else [],
         V.s3k_assist.set(CARRYING), V.s3k_sidekick.set(CARRY), broadcast('sfx_char_grab'), *_carried_pose(),
     ])
+
+
+def _touching(c):
+    if not _reverse(c):
+        return tails_carry.touching()
+    feet = V.player_y - _vertical(c, V.collision_radius + 2)
+    checks = [V.obj_ay.set(0)]
+    for x, y in ((V.player_x, feet), (V.player_x - 12, V.player_y), (V.player_x + 12, V.player_y)):
+        checks.extend([*tails_carry.probe_at(x, y), when(V.s3k_probe_solid, [V.obj_ay.set(1)])])
+    return checks
 
 
 # Tails_Carry_Sonic after his move: a hit, launch or kill let go from outside, as a giant ring's hold or the act's
@@ -188,15 +238,25 @@ def _grab(c):
 # cooldown); down+z jumps off; else sonic hangs under him & a floor or wall by him lets go w/ y_vel -$100 (loc_1445A)
 def _carrying(c):
     taken = ~V.obj_boss_controlled | (V.s3k_ring_hold > 0) | (V.s3k_transition_lock > 0)
+    if super_forms.enabled(c['view'].get('zoneId')) and c['playerHold']:
+        taken = taken | (V.s3k_player_hold > 0)
     tails_down = any_(_p2('grounded'), _p2('hurt_active'), ~_p2('s3k_char_state').eq(1))
-    hung = tails_carry.hang(_p2('player_x'), _carrier_y(c), _p2('vx'), _p2('vy'), _p2('facing'))
+    hung = tails_carry.hang(_p2('player_x'), _hanging_origin(c), _p2('vx'), _p2('vy'), _p2('facing'))
+    jump = tails_carry.jump_off()
+    if super_forms.enabled(c['view'].get('zoneId')):
+        # release before the remaining solids check the jump-off position this tick
+        jump.extend([V.obj_controlled.set(0), V.s3k_jumping.set(1)])
+    if _reverse(c):
+        # hang, jump-off & forced release write vy in the current gravity, like travel._leave
+        hung.append(V.s3k_last_gravity.set(V.s3k_gravity))
+        jump.extend([V.vy.set(_vertical(c, V.vy)), V.s3k_last_gravity.set(V.s3k_gravity)])
     return when(taken, [V.obj_boss_controlled.set(0), *_end(COOLDOWN)], else_=[when(tails_down, [
         V.obj_boss_controlled.set(0), *_end(0),
-    ], else_=[when(V.edge_z & held('down'), [*tails_carry.jump_off(), *_end(COOLDOWN)], else_=[
+    ], else_=[when(V.edge_z & held('down'), [*jump, *_end(COOLDOWN)], else_=[
         *hung, call('s3k_wrap_tick') if c['wraps'] else [],
         # sonic crosses switches below tails, with his own plane and trigger history, even on the grab tick
-        call('s3k_path_tick'), *tails_carry.touching(),
-        when(V.obj_ay, [V.obj_boss_controlled.set(0), V.vx.set(0), V.vy.set(1), *_end(COOLDOWN)]),
+        call('s3k_path_tick'), *_touching(c),
+        when(V.obj_ay, [V.obj_boss_controlled.set(0), V.vx.set(0), V.vy.set(_vertical(c, 1)), *_end(COOLDOWN)]),
     ])])])
 
 
@@ -205,11 +265,13 @@ def after_pass(c):
 
     Calling, the grab; carrying, the hang & its releases. c is engine/game.py's.
     """
-    return [
+    steps = [
         _guard(),
         when(V.s3k_assist.eq(CALLING), [_grab(c)]),
         when(V.s3k_assist.eq(CARRYING), [_carrying(c)]),
     ]
+    # an idle assist skips all three tests
+    return [when(V.s3k_assist > 0, steps)] if super_forms.enabled(c['view'].get('zoneId')) else steps
 
 
 # s3k_assist_hold's body, sonic's own tick while tails carries him (object_control 3: no moves, Sonic_Control's timers,

@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "description": "Fresh start with Sonic and Tails. Land from the carry, hold right over the first slope and run into the switch scene.",
+  "ticks": 520,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 0}},
+    {"key": "z", "from": 13, "to": 17},
+    {"key": "right", "from": 160, "to": 440}
+  ],
+  "expect": {
+    "40": {"mhz_intro_mode": "1", "mhz_intro_carry": "1"},
+    "160": {"mhz_intro_mode": "0", "s3k_sidekick": "1", "grounded": "1"},
+    "480": {"player_x": 905, "s3k_ctrl_locked": "1", "obj_checkpoint_number": "0"},
+    "520": {"mode": "play", "s3k_act": 1, "s3k_act_shown": 1, "lives": "3", "deaths": "0"}
+  }
+}

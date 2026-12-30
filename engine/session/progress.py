@@ -1,9 +1,11 @@
 # engine/session/progress.py
 # carry a run across acts & zones: lives, score lives, emeralds, game & time over, and the hand-off code
 
+from functools import reduce
 import math
 
-from engine.core.blocks import L, V, add, block, broadcast, call, floor, join, list_, mul, procedure, repeat, when
+from engine.core.blocks import L, V, add, block, broadcast, call, eq, floor, join, list_, mul, or_, procedure, repeat, when
+from engine.core.maps import BY_ID, zone_maps
 
 # the game's zone order (sonic's route); a code names its issuer by index, so entries are never reordered once codes ship
 ZONE_ORDER = [
@@ -17,7 +19,24 @@ ZONE_ORDER = [
 
 # a zone's place in ZONE_ORDER, or -1 for a zone outside it
 def _zone_index(zone_id):
-    return next((index for index, (id, _) in enumerate(ZONE_ORDER) if id == zone_id), -1)
+    return BY_ID[zone_id]['issuer'] if zone_id in BY_ID else -1
+
+
+if list(BY_ID) != [zone_id for zone_id, _ in ZONE_ORDER]:
+    raise ValueError('Campaign issuers must match the published code order')
+
+
+def _entry_modes(zone_id, available_maps=None):
+    return sorted({mode for entry in zone_maps(zone_id) if entry['shown'] == 1
+                   and (available_maps is None or f"{zone_id}/{entry['act']}" in available_maps)
+                   for mode in entry['modes']})
+
+
+# SaveGame (loc_C464..loc_C498): check the selected title mode & the run's emeralds at the destination
+def route_allowed(zone_id, character, emeralds, *, modes=None):
+    allowed = reduce(or_, (eq(character, mode) for mode in (_entry_modes(zone_id) if modes is None else modes)))
+    required = BY_ID[zone_id].get('requiredEmeralds')
+    return allowed if required is None else allowed & eq(emeralds, required)
 
 
 # a build takes a code (ENTER CODE on the title, the decode & the code screen) when it is not standalone and a zone it
@@ -54,18 +73,102 @@ def _number(n):
     return add(n, 0)
 
 
+def _clear_code():
+    return [V.s3k_code.set(''), L.s3k_code_out.clear()]
+
+
+# 40 bits msb first, packing version, issuer, lives, emeralds & score in 10,000s w/ an 8-bit checksum
+# * every step stays an integer below 2^40, exact in doubles (layout: engine/NOTES.md#create_progress)
+def _encode(zone_id):
+    successor = BY_ID[zone_id]['successor']
+    if successor is None:
+        return _clear_code()
+    header = CODE_VERSION * 32 + _zone_index(zone_id)
+    packed = ((mul(header, 128) + V.s3k_code_l) * 128 + V.s3k_emeralds) * 1024 + V.s3k_code_s
+    issue = [
+        V.s3k_code_l.set(V.lives),
+        when(V.s3k_code_l > 99, [V.s3k_code_l.set(99)]), when(V.s3k_code_l < 1, [V.s3k_code_l.set(1)]),
+        V.s3k_code_s.set(floor(V.score / CODE_SCORE_UNIT)), when(V.s3k_code_s > 1023, [V.s3k_code_s.set(1023)]),
+        V.s3k_code_n.set(packed),
+        V.s3k_code_n.set(V.s3k_code_n * 256 + V.s3k_code_n % 251),
+        repeat(CODE_LENGTH, [
+            V.s3k_code_d.set(V.s3k_code_n % BASE + 1), V.s3k_code_n.set(floor(V.s3k_code_n / BASE)),
+            L.s3k_code_out.insert(1, V.s3k_code_d), V.s3k_code.set(join(_letter(V.s3k_code_d), V.s3k_code)),
+        ]),
+    ]
+    if BY_ID[zone_id]['terminalModes']:
+        issue = [when(route_allowed(successor, V.s3k_character, V.s3k_emeralds), issue)]
+    return [*_clear_code(), *issue]
+
+
+# a valid issuer names the preceding campaign zone, even if this archive starts halfway through the campaign
+# * only the accepted handoff writes the pick, in the held project's 1-based order
+def _destinations(held, local, available_maps=None):
+    choices = []
+    for position, zone_id in enumerate(held, 1):
+        destination = _zone_index(zone_id)
+        if destination <= 0:
+            continue
+        accept = [V.s3k_code_ok.set(_number(1))] if zone_id == local else [
+            V.s3k_code_ok.set(2), V.s3k_zone_pick.set(_number(position)),
+        ]
+        modes = _entry_modes(zone_id, available_maps)
+        if not modes:
+            raise ValueError(f'No code entry map for {zone_id}')
+        if modes != [0, 1, 2, 3] or 'requiredEmeralds' in BY_ID[zone_id]:
+            allowed = route_allowed(zone_id, V.s3k_character, V.s3k_code_e, modes=modes)
+            accept = [when(allowed, accept, else_=[V.s3k_code_ok.set(0)])]
+        choices.append(when((V.s3k_code_n % 32).eq(destination - 1), accept))
+    return choices
+
+
+# s3k_code_ok: 1 local, 2 handoff, -1 another issuer, 0 invalid payload or route
+def _decode(held, local, available_maps=None):
+    glyph = V.s3k_code_d
+    valid_glyph = (glyph > 0) & (glyph < BASE + 1) & glyph.eq(floor(glyph))
+    valid = V.s3k_code_ok.eq(1) & floor(V.s3k_code_n / 32).eq(CODE_VERSION)
+    check_mode = []
+    # all &k campaigns have the character picker. older single-character archives have no mode variable
+    if any(_zone_index(zone) >= _zone_index('mushroom-hill') for zone in held):
+        selected = reduce(or_, (V.s3k_character.eq(mode) for mode in range(4)))
+        check_mode = [when(~selected, [V.s3k_code_ok.set(0)])]
+    return [
+        V.s3k_code_n.set(0), V.s3k_code_typed.set(''), V.s3k_code_k.set(1),
+        V.s3k_code_ok.set(_number(L.s3k_code_entry.length.eq(CODE_LENGTH))),
+        repeat(CODE_LENGTH, [
+            glyph.set(L.s3k_code_entry[V.s3k_code_k]),
+            when(~valid_glyph, [V.s3k_code_ok.set(0)]),
+            V.s3k_code_n.set(V.s3k_code_n * BASE + (glyph - 1)),
+            V.s3k_code_typed.set(join(V.s3k_code_typed, _letter(glyph))),
+            V.s3k_code_k.change(1),
+        ]),
+        V.s3k_code_d.set(V.s3k_code_n % 256), V.s3k_code_n.set(floor(V.s3k_code_n / 256)),
+        when(~V.s3k_code_d.eq(V.s3k_code_n % 251), [V.s3k_code_ok.set(0)]),
+        V.s3k_code_s.set(V.s3k_code_n % 1024), V.s3k_code_n.set(floor(V.s3k_code_n / 1024)),
+        V.s3k_code_e.set(V.s3k_code_n % 128), V.s3k_code_n.set(floor(V.s3k_code_n / 128)),
+        V.s3k_code_l.set(V.s3k_code_n % 128), V.s3k_code_n.set(floor(V.s3k_code_n / 128)),
+        when((V.s3k_code_l < 1) | (V.s3k_code_l > 99), [V.s3k_code_ok.set(0)]),
+        *check_mode,
+        when(valid, [V.s3k_code_ok.set(-1), *_destinations(held, local, available_maps)],
+             else_=[V.s3k_code_ok.set(_number(0))]),
+    ]
+
+
 # the code screen & act progress (opt-ins, hand-offs & returned fragments: engine/NOTES.md#create_progress)
 # engine/game.py's _GameBuilder calls it w/ these keywords, so the signature stays flat (noqa PLR0913)
 def create_progress(*, view, acts, manifest, both, to_title, input_, multi=None, standalone=False,  # noqa: PLR0913
                     checkpoint_act=False, star_post_hit=False):
-    own = _zone_index(manifest['id'])
+    local = manifest['id']
+    held = multi['zones'] if multi is not None else [local]
     # the menus' keys w/ their gamepad stand-ins (engine/game.py runs the poll & declares its values)
     edge, menu_key = input_['edge'], input_['menuKey']
-    if own < 0:
-        raise ValueError('The zone ' + manifest['id'] + ' is not in ZONE_ORDER')
+    if _zone_index(local) < 0:
+        raise ValueError('The zone ' + local + ' is not in ZONE_ORDER')
+    if multi is not None and (not 1 <= multi['index'] <= len(held) or held[multi['index'] - 1] != local):
+        raise ValueError('Held zone position does not match ' + local)
     # a build that takes no code (takes_code_for) has no ENTER CODE row (engine/presentation/menus.py title_rows_for), decode or code
     # screen
-    takes_code = takes_code_for(manifest['id'], standalone, multi)
+    takes_code = takes_code_for(local, standalone, multi)
     # s3k_code_n, _d, _k, _l, _e & _s are the encode's & decode's working values; s3k_code_hold counts the ticks up or
     # down has been held since its press on the code screen
     initial = {
@@ -85,7 +188,9 @@ def create_progress(*, view, acts, manifest, both, to_title, input_, multi=None,
     def proc(id, body):
         procedures.append(procedure(id, body))
 
+    # a retry, checkpoint or map reload never runs these resets, so taken rings stay taken
     new_game = [
+        *_clear_code(), V.s3k_ddz_entry.set(0) if 'doomsday' in held else [],
         V.score.set(0), V.lives.set(3), V.s3k_emeralds.set(0), V.s3k_emerald_count.set(0), V.s3k_zone_emerald.set(0),
         L.s3k_special_got.clear(), V.s3k_next_life.set(50000),
         V.s3k_star_post_hit.set(0) if star_post_hit else [],
@@ -135,57 +240,10 @@ def create_progress(*, view, acts, manifest, both, to_title, input_, multi=None,
         ]),
     ])
 
-    # the code: 40 bits, 8 base-32 characters MSB first, packing version, issuer, lives, emeralds & score in 10,000s
-    # w/ an 8-bit checksum (layout: engine/NOTES.md#create_progress); the last zone & standalone issue none
-    # * every step stays an integer below 2^40, exact in doubles
     if not standalone:
-        if own == len(ZONE_ORDER) - 1:
-            proc('s3k_code_encode', [V.s3k_code.set('')])
-        else:
-            # the version & issuer are build-time numbers, so their product is an explicit mul
-            packed = ((mul(CODE_VERSION * 32 + own, 128) + V.s3k_code_l) * 128 + V.s3k_emeralds) * 1024 + V.s3k_code_s
-            proc('s3k_code_encode', [
-                V.s3k_code_l.set(V.lives),
-                when(V.s3k_code_l > 99, [V.s3k_code_l.set(99)]), when(V.s3k_code_l < 1, [V.s3k_code_l.set(1)]),
-                V.s3k_code_s.set(floor(V.score / CODE_SCORE_UNIT)), when(V.s3k_code_s > 1023, [V.s3k_code_s.set(1023)]),
-                V.s3k_code_n.set(packed),
-                V.s3k_code_n.set(V.s3k_code_n * 256 + V.s3k_code_n % 251),
-                V.s3k_code.set(''), L.s3k_code_out.clear(),
-                repeat(CODE_LENGTH, [
-                    V.s3k_code_d.set(V.s3k_code_n % BASE + 1), V.s3k_code_n.set(floor(V.s3k_code_n / BASE)),
-                    L.s3k_code_out.insert(1, V.s3k_code_d), V.s3k_code.set(join(_letter(V.s3k_code_d), V.s3k_code)),
-                ]),
-            ])
-
-    # decoding reads the picker's glyph indices straight; s3k_code_ok is 1 for a well-formed code (checksum, version 2,
-    # lives 1..99) from the zone before this one, 2 in multi for one just before another held zone, -1 other, 0 malformed
-    # * the comparisons are stored through a sum so the trace reads a number
+        proc('s3k_code_encode', _encode(local))
     if takes_code:
-        well_formed = (V.s3k_code_ok.eq(1) & floor(V.s3k_code_n / 32).eq(CODE_VERSION)
-                       & (V.s3k_code_l > 0) & (V.s3k_code_l < 100))
-        other_issuers = []
-        if multi is not None:
-            for k, zone_id in enumerate(multi['zones']):
-                if k + 1 == multi['index']:
-                    continue
-                issued_before = V.s3k_code_ok.eq(-1) & (V.s3k_code_n % 32).eq(_zone_index(zone_id) - 1)
-                other_issuers.append(when(issued_before, [V.s3k_code_ok.set(2), V.s3k_zone_pick.set(_number(k + 1))]))
-        proc('s3k_code_decode', [
-            V.s3k_code_n.set(0), V.s3k_code_typed.set(''), V.s3k_code_k.set(1),
-            repeat(CODE_LENGTH, [
-                V.s3k_code_n.set(V.s3k_code_n * BASE + (L.s3k_code_entry[V.s3k_code_k] - 1)),
-                V.s3k_code_typed.set(join(V.s3k_code_typed, _letter(L.s3k_code_entry[V.s3k_code_k]))),
-                V.s3k_code_k.change(1),
-            ]),
-            V.s3k_code_d.set(V.s3k_code_n % 256), V.s3k_code_n.set(floor(V.s3k_code_n / 256)),
-            V.s3k_code_ok.set(_number(V.s3k_code_d.eq(V.s3k_code_n % 251))),
-            V.s3k_code_s.set(V.s3k_code_n % 1024), V.s3k_code_n.set(floor(V.s3k_code_n / 1024)),
-            V.s3k_code_e.set(V.s3k_code_n % 128), V.s3k_code_n.set(floor(V.s3k_code_n / 128)),
-            V.s3k_code_l.set(V.s3k_code_n % 128), V.s3k_code_n.set(floor(V.s3k_code_n / 128)),
-            V.s3k_code_ok.set(_number(well_formed)),
-            when(V.s3k_code_ok.eq(1) & ~(V.s3k_code_n % 32).eq(own - 1), [V.s3k_code_ok.set(-1)]),
-            other_issuers,
-        ])
+        proc('s3k_code_decode', _decode(held, local, view.get('codeEntryMaps')))
 
     # an accepted code starts a new game w/ its lives, emeralds & score, at the first act this build holds
     code_state = [
@@ -196,26 +254,25 @@ def create_progress(*, view, acts, manifest, both, to_title, input_, multi=None,
         V.score.set(V.s3k_code_s * CODE_SCORE_UNIT),
         V.s3k_next_life.set((floor(V.score / 50000) + 1) * 50000),
     ]
-    accept = [
-        *code_state, V.s3k_act.set(_number(acts[0])),
-        V.s3k_act_request.set(_number(acts[0])) if both else [],
+    if 'doomsday' in held:
+        issued_by_dez = (V.s3k_code_n % 32).eq(_zone_index('death-egg'))
+        code_state.append(when(issued_by_dez, [V.s3k_ddz_entry.set(1)]))
+    begin = [
+        V.s3k_act.set(_number(acts[0])),
+        V.s3k_act_request.set(_number(acts[0])) if both or multi is not None else [],
         call('begin_stage'),
     ]
-    # a code for another held zone enters that zone's first act w/ the code's run (engine/game.py's zone entry)
-    accept_other = None
     if multi is not None:
-        accept_other = [
-            *code_state, V.s3k_zone_index.set(V.s3k_zone_pick), V.s3k_zone_act.set(_number(acts[0])),
+        handoff = [
+            V.s3k_zone_index.set(V.s3k_zone_pick), V.s3k_zone_act.set(_number(1)),
             V.s3k_zone_carry.set(1), broadcast('s3k_zone_enter'),
         ]
+        begin = [when(V.s3k_code_ok.eq(1), begin, else_=handoff)]
     # the code screen: left & right pick a slot, up & down step its character (wrapping 1..32) on the press and, held
     # past 20 ticks, every 4th tick after; z or space tries the code (a bad one shakes for 20 ticks & keeps the slots),
     # x or q goes back to the title
     entry = L.s3k_code_entry[V.s3k_code_slot]
     repeating = (V.s3k_code_hold > 20) & (V.s3k_code_hold % 4).eq(1)
-    rejected = [V.s3k_code_shake.set(20)]
-    if multi is not None:
-        rejected = [when(V.s3k_code_ok.eq(2), accept_other, else_=rejected)]
     if takes_code:
         proc('s3k_code_tick', [
             when(V.s3k_code_shake > 0, [V.s3k_code_shake.change(-1)]),
@@ -237,7 +294,8 @@ def create_progress(*, view, acts, manifest, both, to_title, input_, multi=None,
                 L.s3k_code_entry.replace(V.s3k_code_slot, (entry + (BASE - 2)) % BASE + 1),
             ]),
             when(V.confirm_edge.eq(1), [
-                call('s3k_code_decode'), when(V.s3k_code_ok.eq(1), accept, else_=rejected),
+                call('s3k_code_decode'),
+                when(V.s3k_code_ok > 0, [*code_state, *begin], else_=[V.s3k_code_shake.set(20)]),
             ]),
             when(V.mode.eq('code') & (edge('x', 'menu_x_prev') | edge('q', 'menu_q_prev')), [V.mode.set('title')]),
         ])

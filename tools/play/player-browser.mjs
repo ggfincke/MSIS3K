@@ -24,8 +24,8 @@ function createScaffold (selected, embedded) {
   // * an engine swapped in after setup would leave scaffolding's own context behind, which its autoplay loop keeps resuming
   const {AudioEngine} = Packages
   if (selected.audioSampleRate) Packages.AudioEngine = function () { return new AudioEngine(new AudioContext({sampleRate:selected.audioSampleRate})) }
-  scaffold.setup()
-  Packages.AudioEngine = AudioEngine
+  try { scaffold.setup() }
+  finally { Packages.AudioEngine = AudioEngine }
   // a project may load only the allowlisted turbowarp extensions, unsandboxed from the server's vendored copies
   scaffold.setExtensionSecurityManager(securityManager(embedded?.extensions ?? EXTENSIONS))
   scaffold._startDragging = () => {}
@@ -44,7 +44,11 @@ function fillPicker (archives, selected, embedded) {
 
 // an embedded player's bytes, or the selected archive fetched from the play server
 async function fetchArchiveBytes (selected, embedded, signal) {
-  if (embedded?.bytes) return embedded.bytes
+  if (embedded?.bytes) {
+    const bytes = embedded.bytes
+    embedded.bytes = null
+    return bytes
+  }
   const response = await fetch('/archives/'+selected.id+'.sb3',{signal})
   if(!response.ok)throw new Error('Game archive failed to load: '+response.status)
   return response.arrayBuffer()
@@ -98,14 +102,27 @@ function timeSteps (vm) {
 // keys held down are released to the game when the page loses focus
 function releaseHeldKeysOnBlur (vm) {
   const held = new Set()
-  window.addEventListener('keydown', event => held.add(event.key))
-  window.addEventListener('keyup', event => held.delete(event.key))
+  const onDown = event => held.add(event.key)
+  const onUp = event => held.delete(event.key)
   const releaseKeys = () => {
+    const cancel = vm.runtime.getTargetForStage()?.lookupVariableByNameAndType('s3k_input_cancel', '')
+    // native blur leaves the gamepad held, unlike the web shell's full release (2)
+    if (cancel) cancel.value = 3
     for (const key of held) vm.postIOData('keyboard', {key,isDown:false})
     held.clear()
   }
-  window.addEventListener('blur',releaseKeys)
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseKeys()})
+  const onVisibility = () => { if (document.hidden) releaseKeys() }
+  window.addEventListener('keydown', onDown)
+  window.addEventListener('keyup', onUp)
+  window.addEventListener('blur', releaseKeys)
+  document.addEventListener('visibilitychange', onVisibility)
+  return () => {
+    window.removeEventListener('keydown', onDown)
+    window.removeEventListener('keyup', onUp)
+    window.removeEventListener('blur', releaseKeys)
+    document.removeEventListener('visibilitychange', onVisibility)
+    held.clear()
+  }
 }
 
 // start (resuming audio first) runs the green flag & becomes restart; stop halts every script
@@ -121,23 +138,38 @@ function wireStartStop (scaffold, vm) {
   document.getElementById('stop').addEventListener('click', () => vm.stopAll())
 }
 
+const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement || null
+
 // fullscreen toggles the player & relays out on every change; a refusal shows in the status line
 function wireFullscreen (scaffold, player, status) {
   const fullscreen = document.getElementById('fullscreen')
-  fullscreen.disabled = !document.fullscreenEnabled
+  fullscreen.disabled = !(document.fullscreenEnabled || document.webkitFullscreenEnabled)
   fullscreen.addEventListener('click',async()=>{
     try
     {
-      if(document.fullscreenElement)await document.exitFullscreen()
-      else await player.requestFullscreen()
+      if (fullscreenElement()) {
+        const exit = document.exitFullscreen ?? document.webkitExitFullscreen
+        if (!exit) throw new Error('Fullscreen exit unavailable')
+        await exit.call(document)
+      } else {
+        const enter = player.requestFullscreen ?? player.webkitRequestFullscreen
+        if (!enter) throw new Error('Fullscreen entry unavailable')
+        await enter.call(player)
+      }
       fullscreen.blur()
     }
     catch{status.textContent='Fullscreen unavailable in this browser'}
   })
-  document.addEventListener('fullscreenchange',()=>{
-    fullscreen.textContent=document.fullscreenElement?'Exit fullscreen':'Fullscreen'
+  const onChange = () => {
+    fullscreen.textContent = fullscreenElement() ? 'Exit fullscreen' : 'Fullscreen'
     scaffold.relayout()
-  })
+  }
+  document.addEventListener('fullscreenchange', onChange)
+  document.addEventListener('webkitfullscreenchange', onChange)
+  return () => {
+    document.removeEventListener('fullscreenchange', onChange)
+    document.removeEventListener('webkitfullscreenchange', onChange)
+  }
 }
 
 const stepQuantile = (sorted, p) => sorted.length ? Math.round(sorted[Math.floor(p * (sorted.length - 1))] * 100) / 100 : null
@@ -180,7 +212,7 @@ function readViewport (session) {
     logical:{width:vm.runtime.stageWidth,height:vm.runtime.stageHeight},native:[...scaffold.renderer.getNativeSize()],
     display:{x:rect.x,y:rect.y,width:rect.width,height:rect.height,scaleX:rect.width/vm.runtime.stageWidth,scaleY:rect.height/vm.runtime.stageHeight},
     canvas:{width:canvas.width,height:canvas.height},window:{width:innerWidth,height:innerHeight,devicePixelRatio},
-    fullscreen:document.fullscreenElement===player,fencing:vm.runtime.runtimeOptions.fencing,stepMs:vm.runtime.currentStepTime,cloneCounts:readCloneCounts(vm)}
+    fullscreen:fullscreenElement()===player,fencing:vm.runtime.runtimeOptions.fencing,stepMs:vm.runtime.currentStepTime,cloneCounts:readCloneCounts(vm)}
 }
 
 // expose read-only state for native scheduling acceptance and troubleshooting
@@ -198,14 +230,32 @@ function exposeProbes (session, steps) {
   }),writable:false,configurable:false})
 }
 
+const cleanups = []
+const dispose = () => {
+  while (cleanups.length) {
+    try { cleanups.pop()() } catch {}
+  }
+}
+
+async function fetchArchives (signal) {
+  const response = await fetch('/archives.json', {signal})
+  if (!response.ok) throw new Error('Archive list failed to load: ' + response.status)
+  return response.json()
+}
+
 async function runPlayer (signal) {
-const embedded = embeddedPlayer()
+const embedded = await embeddedPlayer()
+if (embedded) cleanups.push(() => embedded.revoke())
 // the server lists every archive it holds; ?archive=ID picks one and the first is the default
-const archives = embedded ? [embedded.archive] : await (await fetch('/archives.json',{signal})).json()
+const archives = embedded ? [embedded.archive] : await fetchArchives(signal)
 signal.throwIfAborted()
 const selected = archives.find(archive=>archive.id===new URL(location.href).searchParams.get('archive'))??archives[0]
 const scaffold = createScaffold(selected,embedded)
 const vm = scaffold.vm
+cleanups.push(() => {
+  vm.stopAll()
+  void scaffold.audioEngine?.audioContext?.close?.()
+})
 const viewportBeforeLoad = {width:vm.runtime.stageWidth,height:vm.runtime.stageHeight,native:[...scaffold.renderer.getNativeSize()],framerate:vm.runtime.frameLoop.framerate,stepMs:vm.runtime.currentStepTime,fencing:vm.runtime.runtimeOptions.fencing}
 vm.runtime.compilerOptions.enabled = true
 vm.setTurboMode(false)
@@ -222,15 +272,16 @@ const archivedSettings = archiveSettings(vm.runtime.getTargetForStage())
 checkArchiveSettings(vm,selected,archivedSettings)
 const steps = timeSteps(vm)
 vm.start()
-releaseHeldKeysOnBlur(vm)
+cleanups.push(releaseHeldKeysOnBlur(vm))
 const app = document.getElementById('app')
 const resize = new ResizeObserver(()=>scaffold.relayout())
 resize.observe(app)
+cleanups.push(() => resize.disconnect())
 wireStartStop(scaffold,vm)
 const player = document.getElementById('player')
 const status = document.getElementById('status')
 status.textContent = 'TurboWarp · '+(archivedSettings.framerate?archivedSettings.framerate+' Hz':'display rate')
-wireFullscreen(scaffold,player,status)
+cleanups.push(wireFullscreen(scaffold,player,status))
 exposeProbes({selected,scaffold,vm,app,player,archivedSettings,viewportBeforeLoad},steps)
 }
 function failLoad (error) {
@@ -239,11 +290,21 @@ function failLoad (error) {
   console.error(error)
 }
 const loading = new AbortController()
+// larger multi-zone offline exports unpack synchronously in the page and need more time than a single zone
+const timeoutMs = document.getElementById('msis3-payload') ? 300000 : 120000
 const loadingTimer = setTimeout(() => {
   const error = new Error('Loading timed out; reopen the player or try another browser')
   loading.abort(error)
+  dispose()
   failLoad(error)
-},120000)
+}, timeoutMs)
+window.addEventListener('pagehide', event => {
+  if (event.persisted) return
+  loading.abort()
+  clearTimeout(loadingTimer)
+  dispose()
+})
 runPlayer(loading.signal).catch(error => {
+  dispose()
   if (!loading.signal.aborted) failLoad(error)
 }).finally(()=>clearTimeout(loadingTimer))

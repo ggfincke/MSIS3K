@@ -11,7 +11,7 @@ const groups = {
   'tools/capacity':['capacity-browser','capacity-inputs'],
   'tools/certify':['verify-final'],
   'tools/compact':['compact-records-synthetic'],
-  'tools/gate':['gate-policy','gate-verification','archive-reuse','checkpoints'],
+  'tools/gate':['gate-policy','gate-verification','archive-reuse','checkpoints','sk-routes'],
   'tools/replay':['observe-core','web-parity-checkpoint'],
   'tools/verify':['plan'],
   'web':['archive-reader','flow','settings-controls','soundtrack','zone-art'],

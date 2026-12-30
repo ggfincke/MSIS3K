@@ -11,12 +11,14 @@ from pathlib import Path
 import re
 import stat
 import sys
+import tarfile
 
 if __package__:
-    from . import catalog, check_source, extensions, library
+    from . import catalog, check_source, evidence, extensions, library
 else:
     import catalog
     import check_source
+    import evidence
     import extensions
     import library
 
@@ -24,7 +26,8 @@ ROOT = Path(__file__).resolve().parents[2]
 REQUIRED_ROOT_FILES = frozenset({'assets.lock.json', '.nvmrc', 'package.json'})
 OPTIONAL_ROOT_FILES = frozenset({'.python-version', 'CREDITS.md'})
 ALLOWED_ROOT_DOTFILES = frozenset({'.nvmrc', '.python-version'})
-PROTECTED_SUBDIRS = ('zones', 'assets', 'reference', 'engine', 'tools', 'cache', '.git')
+PROTECTED_SUBDIRS = ('zones', 'assets', 'reference', 'engine', 'tools', 'scratch_edition', 'cache', '.git')
+SCOPES = ('runtime', 'zone', 'compact', 'scratch-sk', 'verification')
 COPY_CHUNK_BYTES = 256 * 1024
 FRAME_BUCKET_RE = re.compile(r'^[0-9a-f]{2}$')
 FRAME_ENTRY_RE = re.compile(r'^[0-9a-f]{64}$')
@@ -41,13 +44,37 @@ CFR_FALLBACK_ERRNOS = frozenset({
 
 
 @dataclass(frozen=True)
+class AssetItem:
+    # one asset entry to materialize into the stage, with optional hash verification & base-bundle fallback
+    path: str
+    size: int
+    sha256: str | None = None
+    group: str | None = None
+    must_match_disk: bool = False
+
+
+@dataclass(frozen=True)
 class StagePlan:
-    # validated file lists and pinned manifest payload ready to materialize into an empty stage
+    # validated file lists and pinned or candidate metadata ready to materialize into an empty stage
     source_files: tuple[str, ...]
     dependency_files: tuple[str, ...]
     asset_records: tuple[tuple[str, int], ...]
     manifest_rel: str
     manifest_bytes: bytes
+    mode: str = 'pinned'
+    scope: str = 'runtime'
+    groups: tuple[str, ...] = ()
+    asset_items: tuple[AssetItem, ...] = ()
+    candidate_source_files: tuple[str, ...] = ()
+    written_files: tuple[tuple[str, bytes, int], ...] = ()
+    base_bundles: dict[str, dict] | None = None
+    base_version: str | None = None
+    base_manifest: str | None = None
+    candidate_version: str | None = None
+    candidate_manifest_rel: str | None = None
+    excluded_local_edits: tuple[str, ...] = ()
+    source_hashes: dict[str, str] | None = None
+    evidence_entries: dict | None = None
 
 
 def _lstat_or_none(path: Path) -> os.stat_result | None:
@@ -174,15 +201,33 @@ def _read_regular_bytes(root: Path, rel: str, allow_root_dotfile: bool = False) 
         return stream.read()
 
 
+def _campaign_manifest(source_root: Path, runtime_zones: tuple[str, ...]) -> tuple[dict, bytes]:
+    data = _read_regular_bytes(source_root, 'zones/multi/manifest.json')
+    manifest = json.loads(data.decode('utf-8'))
+    zones = manifest.get('zones') if isinstance(manifest, dict) else None
+    if not isinstance(zones, list) or not zones:
+        raise ValueError('zones/multi/manifest.json must contain a non-empty zones array')
+    seen = set()
+    for entry in zones:
+        zone = entry.get('id') if isinstance(entry, dict) else None
+        if zone not in catalog.ZONES:
+            raise ValueError(f'Unapproved runtime zone id: {zone!r}')
+        if zone in seen:
+            raise ValueError(f'Duplicate runtime zone id: {zone}')
+        seen.add(zone)
+    # a six-zone release or compact stage must not ask the loader for a seventh zone
+    if not seen.issubset(runtime_zones):
+        manifest['zones'] = [entry for entry in zones if entry['id'] in runtime_zones]
+        if not manifest['zones']:
+            raise ValueError('No campaign zones available for this stage')
+        data = (json.dumps(manifest, indent=2) + '\n').encode('utf-8')
+    return manifest, data
+
+
 def _resolve_zone_ids(source_root: Path, zone_ids: list[str] | None, runtime_zones: tuple[str, ...]) -> tuple[str, ...]:
     if not zone_ids:
-        raw = json.loads(_read_regular_bytes(source_root, 'zones/multi/manifest.json').decode('utf-8'))
-        zones = raw.get('zones') if isinstance(raw, dict) else None
-        if not isinstance(zones, list) or not zones:
-            raise ValueError('zones/multi/manifest.json must contain a non-empty zones array')
-        zone_ids = [entry.get('id') for entry in zones if isinstance(entry, dict)]
-        if len(zone_ids) != len(zones):
-            raise ValueError('Invalid zone entry in zones/multi/manifest.json')
+        manifest, _ = _campaign_manifest(source_root, runtime_zones)
+        return tuple(entry['id'] for entry in manifest['zones'])
     seen: set[str] = set()
     allowed = set(runtime_zones)
     resolved: list[str] = []
@@ -194,6 +239,14 @@ def _resolve_zone_ids(source_root: Path, zone_ids: list[str] | None, runtime_zon
         seen.add(zone_id)
         resolved.append(zone_id)
     return tuple(resolved)
+
+
+def _require_campaign(root, zones):
+    manifest, _ = _campaign_manifest(root, zones)
+    maps = catalog.read(catalog.safe(root, 'engine/maps.json'))['zones']
+    if [entry['id'] for entry in manifest['zones']] != [zone['id'] for zone in maps] or {
+            zone['id'] for zone in maps} != set(zones):
+        raise ValueError('Incomplete or out-of-order combined campaign')
 
 
 def _load_pinned_manifest(source_root: Path, lock: dict, indexes: dict) -> tuple[str, bytes, dict]:
@@ -233,18 +286,30 @@ def _load_dependencies(source_root: Path) -> tuple[str, ...]:
 
 def _allowlisted_stage_path(
     path: str,
-    runtime_index_paths: frozenset[str],
+    index_paths: frozenset[str],
     zone_prefixes: tuple[str, ...],
+    scope: str = 'runtime',
+    include_index_files: bool = True,
 ) -> bool:
     if path in REQUIRED_ROOT_FILES or path in OPTIONAL_ROOT_FILES:
         return True
     if path.startswith('engine/'):
         return True
+    if scope == 'verification' and path.startswith(('web/', 'zones/multi/', *zone_prefixes)):
+        return True
     if path.startswith('tools/'):
         if path.startswith('tools/assets/paths/'):
-            return path in runtime_index_paths
+            return include_index_files and path in index_paths
+        if scope in ('compact', 'scratch-sk', 'verification'):
+            return True
         return not path.startswith('tools/compact/')
-    if path.startswith('zones/multi/'):
+    if scope == 'compact' and path.startswith('scratch_edition/'):
+        return not path.startswith(('scratch_edition/sk/', 'scratch_edition/media/', 'scratch_edition/records/'))
+    if scope in ('scratch-sk', 'verification') and path.startswith('scratch_edition/'):
+        if path.startswith('scratch_edition/sk/'):
+            return not path.startswith(('scratch_edition/sk/media/', 'scratch_edition/sk/records/'))
+        return path in catalog.SK_HELPERS
+    if scope in ('runtime', 'compact') and path.startswith('zones/multi/'):
         return not path.startswith('zones/multi/tapes/') and '/intake/' not in path
     for prefix in zone_prefixes:
         if path.startswith(prefix):
@@ -255,40 +320,185 @@ def _allowlisted_stage_path(
 def _select_allowlist_sources(
     source_root: Path,
     zone_ids: tuple[str, ...],
-    runtime_keys: tuple[str, ...],
-    runtime_zones: tuple[str, ...],
+    selected_keys: tuple[str, ...],
+    staged_zones: tuple[str, ...],
+    scope: str = 'runtime',
+    include_index_files: bool = True,
+    extra_sources: frozenset[str] = frozenset(),
 ) -> tuple[str, ...]:
     raw = _read_regular_bytes(source_root, check_source.ALLOWLIST_PATH).decode('utf-8')
     allowlist = check_source.parse_allowlist(raw)
-    runtime_index_paths = frozenset(catalog.index_path(key) for key in runtime_keys)
-    required = set(REQUIRED_ROOT_FILES) | runtime_index_paths | {
+    index_paths = frozenset(catalog.index_path(key) for key in selected_keys)
+    required = set(REQUIRED_ROOT_FILES) | {
         check_source.ALLOWLIST_PATH,
         'tools/assets/withheld.txt',
         'tools/assets/dependencies.txt',
         'tools/core/turbowarp-extensions.mjs',
-        'zones/multi/manifest.json',
         *(f'zones/{zone_id}/manifest.json' for zone_id in zone_ids),
     }
-    missing = sorted(required - allowlist)
+    if scope in ('runtime', 'compact', 'verification'):
+        required.add('zones/multi/manifest.json')
+    if scope == 'verification':
+        required.update(('web/index.html', 'engine/maps.json', 'tools/assets/quarantined.txt'))
+    if scope in ('scratch-sk', 'verification'):
+        required.update(catalog.SK_HELPERS)
+    if include_index_files:
+        required |= index_paths
+    available = allowlist | extra_sources
+    missing = sorted(required - available)
     if missing:
         raise ValueError(f'Required stage inputs missing from source-allowlist.txt: {missing[0]}')
-    zone_prefixes = tuple(f'zones/{zone_id}/' for zone_id in runtime_zones)
+    zone_prefixes = tuple(f'zones/{zone_id}/' for zone_id in staged_zones)
     selected = [
         _validate_stage_rel(path, allow_root_dotfile=True)
         for path in sorted(allowlist)
-        if _allowlisted_stage_path(path, runtime_index_paths, zone_prefixes)
+        if _allowlisted_stage_path(path, index_paths, zone_prefixes, scope=scope,
+                                   include_index_files=include_index_files)
     ]
     return tuple(selected)
+
+
+def source_digests(root, paths):
+    result = {}
+    for path in paths:
+        data = _read_regular_bytes(root, path, allow_root_dotfile=True)
+        if not path.startswith('reference/'):
+            check_source.check_path(path)
+            check_source.check_text(path, check_source.decode_text(path, data))
+        result[path] = hashlib.sha256(data).hexdigest()
+    return result
+
+
+def candidate_sources(root):
+    # one private manifest binds the public build and verification inputs plus the pinned extensions
+    paths = check_source.parse_allowlist(_read_regular_bytes(root, check_source.ALLOWLIST_PATH).decode())
+    public = [path for path in sorted(paths) if not path.startswith('tools/assets/paths/')
+              and (path in REQUIRED_ROOT_FILES | OPTIONAL_ROOT_FILES
+                   or path.startswith(('engine/', 'tools/', 'zones/', 'web/', 'scratch_edition/')))]
+    return source_digests(root, [*public, *_load_dependencies(root)])
+
+
+def check_sources(root, doc, paths, zones=(), *, staged=False):
+    records = doc['sourceDigests']
+    if type(records) is not dict:
+        raise ValueError('Invalid candidate source inventory')
+    # check the same owners as the media receipts without adding intake code to the copy list
+    selected = dict.fromkeys(paths)
+    for zone in zones:
+        if zone not in catalog.ZONES_SK:
+            continue
+        intake = f'zones/{zone}/intake'
+        omitted = staged and _lstat_or_none(catalog.safe(root, intake)) is None
+        for name in (f'{intake}/intake.py', *evidence.owner_modules(zone)):
+            if omitted and name.startswith(intake + '/'):
+                catalog.digest(records.get(name))
+            else:
+                selected[name] = None
+    for path, digest in source_digests(root, selected).items():
+        if records.get(path) != digest:
+            raise ValueError('Stale or missing candidate source digest: ' + path)
+
+
+def check_selected_sources(root, doc, keys, target):
+    zones = tuple(key.split('/')[1] for key in keys if key.startswith('zones/'))
+    if target == 'regeneration':
+        paths = check_source.parse_allowlist(_read_regular_bytes(root, check_source.ALLOWLIST_PATH).decode())
+        selected = [name for name in paths if '/intake/' in name or name.startswith('tools/media/')]
+        check_sources(root, doc, [*selected, 'engine/core/tables.py', check_source.ALLOWLIST_PATH])
+        return
+    if target in ('scratch-sk', 'compact', 'verification'):
+        scope = target
+    elif target is None or 'multi' in target.split(','):
+        scope = 'runtime'
+    else:
+        scope = 'zone'
+    if scope in ('runtime', 'verification'):
+        _require_campaign(root, zones)
+    selected = _select_allowlist_sources(root, zones, keys, zones, scope, include_index_files=False)
+    if scope == 'compact':
+        # staging projects the combined manifest down to the original six zones
+        selected = tuple(path for path in selected if path != 'zones/multi/manifest.json')
+    # only a materialized candidate can intentionally omit a whole intake directory
+    staged = scope != 'verification' and catalog.safe(root, 'candidate.json').is_file()
+    check_sources(root, doc, (*selected, *_load_dependencies(root)), zones, staged=staged)
+
+
+def _walk_candidate_source_root(source_root: Path, rel_dir: str, skip_dirs: frozenset[str]) -> list[str]:
+    base = source_root / rel_dir
+    info = _lstat_or_none(base)
+    if info is None:
+        return []
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+        raise ValueError(f'Unsafe candidate source directory: {rel_dir}')
+    found: list[str] = []
+    stack = [rel_dir]
+    while stack:
+        current_rel = stack.pop()
+        with os.scandir(source_root / current_rel) as entries:
+            for entry in sorted(entries, key=lambda item: item.name):
+                child_rel = f'{current_rel}/{entry.name}'
+                if entry.is_symlink():
+                    raise ValueError(f'Link in candidate source path: {child_rel}')
+                if entry.is_dir(follow_symlinks=False):
+                    if entry.name in skip_dirs or entry.name in check_source.DENIED_SEGMENTS:
+                        continue
+                    stack.append(child_rel)
+                elif entry.is_file(follow_symlinks=False):
+                    try:
+                        check_source.check_path(child_rel)
+                    except ValueError:
+                        continue
+                    found.append(child_rel)
+    return found
+
+
+def _collect_candidate_sources(
+    source_root: Path,
+    allowlist: frozenset[str],
+    staged_keys: tuple[str, ...],
+    base_groups: frozenset[str],
+    staged_zones: tuple[str, ...],
+    scope: str,
+    explicit_sources: tuple[str, ...] = (),
+) -> tuple[str, ...]:
+    index_paths = frozenset(catalog.index_path(key) for key in staged_keys)
+    zone_prefixes = tuple(f'zones/{zone_id}/' for zone_id in staged_zones)
+    candidates: set[str] = set()
+    # auto-discover public sources only under newly introduced candidate groups (not yet in base lock)
+    for key in staged_keys:
+        if key in base_groups:
+            continue
+        if key.startswith('zones/'):
+            skip = frozenset(check_source.DENIED_ZONE_DIRS) | {'tapes', 'intake'}
+            candidates.update(_walk_candidate_source_root(source_root, key, skip))
+        elif key == 'scratch-sk':
+            candidates.update(_walk_candidate_source_root(source_root, 'scratch_edition/sk', frozenset({'media', 'records'})))
+    for rel in explicit_sources:
+        _validate_stage_rel(rel)
+        check_source.check_path(rel)
+        if not _allowlisted_stage_path(rel, index_paths, zone_prefixes, scope=scope, include_index_files=False):
+            raise ValueError(f'Extra candidate source is outside scope {scope}: {rel}')
+        candidates.add(rel)
+    verified: list[str] = []
+    for rel in sorted(candidates - allowlist):
+        if not _allowlisted_stage_path(rel, index_paths, zone_prefixes, scope=scope, include_index_files=False):
+            continue
+        check_source.check_path(rel)
+        raw = _read_regular_bytes(source_root, rel)
+        text = check_source.decode_text(rel, raw)
+        check_source.check_text(rel, text)
+        verified.append(rel)
+    return tuple(verified)
 
 
 def _check_stage_collisions(
     source_files: tuple[str, ...],
     dependency_files: tuple[str, ...],
     asset_records: tuple[tuple[str, int], ...],
-    manifest_rel: str,
+    extra_written: tuple[str, ...],
 ) -> None:
     asset_folded = {name.casefold() for name, _ in asset_records}
-    extra_paths = (*source_files, *dependency_files, manifest_rel)
+    extra_paths = (*source_files, *dependency_files, *extra_written)
     seen = set(asset_folded)
     for path in extra_paths:
         folded = path.casefold()
@@ -311,30 +521,176 @@ def _check_stage_collisions(
                 raise ValueError('Stage directory conflicts with file: ' + path)
 
 
-def build_stage_plan(source_root: Path, zone_ids: list[str] | None = None) -> StagePlan:
-    runtime_keys = catalog.selection('multi')
-    runtime_zones = tuple(key.split('/', 1)[1] for key in runtime_keys if key.startswith('zones/'))
-    lock, indexes = catalog.descriptor(source_root, runtime_keys)
-    held = catalog.withheld(source_root, 'multi')
+def _scope_keys(scope: str, available_groups: tuple[str, ...], zone_ids: list[str] | None, fmt: int) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    if scope not in SCOPES:
+        raise ValueError(f'Unknown stage scope: {scope!r}')
+    if scope == 'runtime':
+        keys = catalog.FORMAT_RUNTIME[fmt]
+    elif scope == 'verification':
+        keys = catalog.selection(scope, fmt)
+    elif scope == 'zone':
+        if not zone_ids:
+            raise ValueError('--scope zone requires at least one --zone')
+        if len(zone_ids) != len(set(zone_ids)) or not set(zone_ids) <= set(catalog.FORMAT_ZONES[fmt]):
+            raise ValueError('Unknown or repeated stage zone')
+        keys = (*catalog.BASE, *tuple(f'zones/{z}' for z in zone_ids))
+    elif scope == 'compact':
+        keys = catalog.COMPACT
+    else:
+        keys = catalog.COMPACT_SK
+    missing = [key for key in keys if key not in available_groups]
+    if missing:
+        raise ValueError(f"Scope '{scope}' requires unavailable groups: {', '.join(missing)}")
+    staged_zones = tuple(key.split('/', 1)[1] for key in keys if key.startswith('zones/'))
+    return keys, staged_zones
+
+
+def _withheld_target(scope: str, staged_zones: tuple[str, ...]) -> str:
+    if scope == 'runtime':
+        return 'multi'
+    if scope == 'compact':
+        return 'compact'
+    if scope in ('scratch-sk', 'verification'):
+        return scope
+    return ','.join(staged_zones)
+
+
+def build_stage_plan(
+    source_root: Path,
+    zone_ids: list[str] | None = None,
+    scope: str = 'runtime',
+) -> StagePlan:
+    fmt = catalog.lock_format(source_root)
+    if fmt is None:
+        # trigger standard descriptor error for missing or invalid assets.lock.json
+        catalog.descriptor(source_root)
+    available = catalog.FORMATS[fmt][0]
+    selected_keys, staged_zones = _scope_keys(scope, available, zone_ids, fmt)
+    lock, indexes = catalog.descriptor(source_root, selected_keys)
+    held = catalog.withheld(source_root, _withheld_target(scope, staged_zones), fmt=lock['format'])
     if held:
-        raise ValueError(f'Withheld runtime source modules prevent staging ({len(held)}): {held[0]}')
-    resolved_zones = _resolve_zone_ids(source_root, zone_ids, runtime_zones)
+        raise ValueError(f'Withheld source modules prevent staging ({len(held)}): {held[0]}')
+    resolved_zones = (_resolve_zone_ids(source_root, zone_ids, staged_zones)
+                      if scope == 'runtime' else staged_zones)
     manifest_rel, manifest_bytes, doc = _load_pinned_manifest(source_root, lock, indexes)
     dependency_files = _load_dependencies(source_root)
-    source_files = _select_allowlist_sources(source_root, resolved_zones, runtime_keys, runtime_zones)
+    source_files = _select_allowlist_sources(source_root, resolved_zones, selected_keys, staged_zones, scope=scope)
     records = sorted(
         (name, size)
-        for key in runtime_keys
+        for key in selected_keys
         for name, (size, _) in doc['entries'][key].items()
     )
+    items = tuple(
+        AssetItem(path=name, size=size, sha256=(sha if fmt == 4 or scope != 'runtime' else None), group=key, must_match_disk=True)
+        for key in selected_keys
+        for name, (size, sha) in sorted(doc['entries'][key].items())
+    )
     asset_records = tuple(records)
-    _check_stage_collisions(source_files, dependency_files, asset_records, manifest_rel)
+    _check_stage_collisions(source_files, dependency_files, asset_records, (manifest_rel,))
     return StagePlan(
         source_files=source_files,
         dependency_files=dependency_files,
         asset_records=asset_records,
         manifest_rel=manifest_rel,
         manifest_bytes=manifest_bytes,
+        mode='pinned',
+        scope=scope,
+        groups=selected_keys,
+        asset_items=items,
+        written_files=((manifest_rel, manifest_bytes, 0o700),),
+        base_version=lock['version'],
+        base_manifest=lock['manifest'],
+        evidence_entries={key: doc['entries'][key] for key in selected_keys} if fmt == 4 else None,
+    )
+
+
+def build_candidate_stage_plan(
+    source_root: Path,
+    candidate_dir: Path,
+    zone_ids: list[str] | None = None,
+    scope: str = 'runtime',
+    extra_sources: tuple[str, ...] = (),
+) -> StagePlan:
+    cand_root = _safe_dir(Path(os.path.abspath(candidate_dir)), f'Refusing a linked or invalid candidate directory: {candidate_dir}')
+    if not cand_root.is_dir():
+        raise ValueError(f'Candidate directory does not exist: {candidate_dir}')
+    base_lock, base_indexes = catalog.descriptor(source_root)
+    base_manifest_rel, base_manifest_bytes, base_doc = _load_pinned_manifest(source_root, base_lock, base_indexes)
+    cand_meta, cand_doc, cand_indexes = catalog.validate_candidate(cand_root, base_lock)
+    cand_groups = tuple(cand_meta['groups'])
+    selected_keys, staged_zones = _scope_keys(scope, cand_groups, zone_ids, cand_meta['format'])
+    held = catalog.withheld(source_root, _withheld_target(scope, staged_zones), fmt=cand_meta['format'])
+    if held:
+        raise ValueError(f'Withheld source modules prevent staging ({len(held)}): {held[0]}')
+    resolved_zones = (_resolve_zone_ids(source_root, zone_ids, staged_zones)
+                      if scope == 'runtime' else staged_zones)
+    dependency_files = _load_dependencies(source_root)
+    raw_allowlist = _read_regular_bytes(source_root, check_source.ALLOWLIST_PATH).decode('utf-8')
+    allowlist = check_source.parse_allowlist(raw_allowlist)
+    cand_sources = _collect_candidate_sources(
+        source_root, allowlist, selected_keys, frozenset(base_lock['groups']),
+        staged_zones, scope, explicit_sources=extra_sources,
+    )
+    source_files = _select_allowlist_sources(
+        source_root, resolved_zones, selected_keys, staged_zones,
+        scope=scope, include_index_files=False, extra_sources=frozenset(cand_sources),
+    )
+    if cand_meta['format'] == 4:
+        if cand_sources:
+            raise ValueError('Source absent from the exact candidate allowlist: ' + cand_sources[0])
+        check_sources(source_root, cand_doc, (*source_files, *dependency_files), staged_zones)
+        if scope in ('runtime', 'verification'):
+            _require_campaign(source_root, staged_zones)
+    cand_manifest_bytes = _read_regular_bytes(cand_root, 'manifest.json')
+    cand_meta_bytes = _read_regular_bytes(cand_root, 'candidate.json')
+    cand_manifest_rel = f"cache/assets/{cand_meta['manifest']}.json"
+    written: list[tuple[str, bytes, int]] = [
+        (base_manifest_rel, base_manifest_bytes, 0o700),
+        (cand_manifest_rel, cand_manifest_bytes, 0o700),
+        ('candidate.json', cand_meta_bytes, 0o755),
+    ]
+    for key in selected_keys:
+        rel_idx = catalog.index_path(key)
+        written.append((rel_idx, ('\n'.join(cand_indexes[key]) + '\n').encode('utf-8'), 0o755))
+    changed_on_disk = set(cand_meta['added']) | set(cand_meta['updated'])
+    items = tuple(
+        AssetItem(
+            path=name,
+            size=size,
+            sha256=sha,
+            group=key,
+            must_match_disk=(name in changed_on_disk),
+        )
+        for key in selected_keys
+        for name, (size, sha) in sorted(cand_doc['entries'][key].items())
+    )
+    asset_records = tuple((item.path, item.size) for item in items)
+    _check_stage_collisions(
+        (*source_files, *cand_sources),
+        dependency_files,
+        asset_records,
+        tuple(rel for rel, _, _ in written),
+    )
+    return StagePlan(
+        source_files=source_files,
+        dependency_files=dependency_files,
+        asset_records=asset_records,
+        manifest_rel=base_manifest_rel,
+        manifest_bytes=base_manifest_bytes,
+        mode='candidate',
+        scope=scope,
+        groups=selected_keys,
+        asset_items=items,
+        candidate_source_files=cand_sources,
+        written_files=tuple(written),
+        base_bundles=base_doc['bundles'],
+        base_version=base_lock['version'],
+        base_manifest=base_lock['manifest'],
+        candidate_version=cand_meta['version'],
+        candidate_manifest_rel=cand_manifest_rel,
+        excluded_local_edits=tuple(cand_meta['excludedLocalEdits']),
+        source_hashes=cand_doc.get('sourceDigests'),
+        evidence_entries={key: cand_doc['entries'][key] for key in selected_keys} if cand_meta['format'] == 4 else None,
     )
 
 
@@ -390,12 +746,14 @@ class _Materializer:
                 raise ValueError(f'Unsafe stage directory: {prefix}')
             self.dst_dirs.add(prefix)
 
-    def _copy_buffered(self, src_fd: int, dst_fd: int, size: int, rel: str) -> None:
+    def _copy_buffered(self, src_fd: int, dst_fd: int, size: int, rel: str, hasher=None) -> None:
         written = 0
         while written < size:
             chunk = os.read(src_fd, min(COPY_CHUNK_BYTES, size - written))
             if not chunk:
                 raise ValueError(f'Source file truncated while copying: {rel}')
+            if hasher is not None:
+                hasher.update(chunk)
             view = memoryview(chunk)
             while view:
                 sent = os.write(dst_fd, view)
@@ -404,7 +762,13 @@ class _Materializer:
                 view = view[sent:]
                 written += sent
 
-    def _copy_fd_data(self, src_fd: int, dst_fd: int, size: int, rel: str) -> None:
+    def _copy_fd_data(self, src_fd: int, dst_fd: int, size: int, rel: str, expected_sha: str | None = None) -> None:
+        if expected_sha is not None:
+            hasher = hashlib.sha256()
+            self._copy_buffered(src_fd, dst_fd, size, rel, hasher=hasher)
+            if hasher.hexdigest() != expected_sha:
+                raise ValueError(f'Digest mismatch while staging: {rel}')
+            return
         if size == 0:
             return
         remaining = size
@@ -422,7 +786,13 @@ class _Materializer:
         if remaining > 0:
             self._copy_buffered(src_fd, dst_fd, remaining, rel)
 
-    def copy_file(self, rel: str, expected_size: int | None = None, preserve_exec: bool = False) -> None:
+    def copy_file(
+        self,
+        rel: str,
+        expected_size: int | None = None,
+        preserve_exec: bool = False,
+        expected_sha: str | None = None,
+    ) -> None:
         _verify_parent_chain(self.source_root, rel, self.src_dirs)
         parent = rel.rpartition('/')[0]
         if parent:
@@ -438,7 +808,7 @@ class _Materializer:
             dst_flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0)
             dst_fd = os.open(dst_path, dst_flags, mode)
             created = True
-            self._copy_fd_data(src_fd, dst_fd, src_info.st_size, rel)
+            self._copy_fd_data(src_fd, dst_fd, src_info.st_size, rel, expected_sha=expected_sha)
             end_src = os.fstat(src_fd)
             end_dst = os.fstat(dst_fd)
             if (end_src.st_size != src_info.st_size
@@ -504,15 +874,78 @@ class _Materializer:
         return copied
 
 
+def _stage_from_pinned_bundles(
+    writer: _Materializer,
+    source_root: Path,
+    base_bundles: dict[str, dict],
+    fallback_by_group: dict[str, dict[str, AssetItem]],
+) -> int:
+    # stream each needed cached base bundle once to materialize exact pinned bytes without promoting local edits
+    staged = 0
+    cache_assets = _safe_dir(source_root / 'cache' / 'assets', 'Refusing a linked asset cache directory')
+    for group, wanted in fallback_by_group.items():
+        meta = base_bundles.get(group)
+        if not meta:
+            first = next(iter(wanted))
+            raise ValueError(f'Unrelated local edit on {first} and no base bundle is available for {group}')
+        archive = cache_assets / (meta['sha256'] + '.tar.zst')
+        if not library._verify_cached_entry(archive, meta['size'], meta['sha256']):
+            first = next(iter(wanted))
+            raise ValueError(f'Unrelated local edit on {first} and pinned bundle {archive.name} is not cached')
+        found: set[str] = set()
+        with tarfile.open(archive, 'r|zst', stream=True) as stream:
+            for item in stream:
+                spec = wanted.get(item.name)
+                if spec is None:
+                    continue
+                if (item.type not in (tarfile.REGTYPE, tarfile.AREGTYPE) or item.sparse is not None
+                        or item.linkname or item.mode & 0o7111 or item.size != spec.size):
+                    raise ValueError(f'Unexpected archive member in cached bundle: {item.name}')
+                extracted = stream.extractfile(item)
+                if extracted is None:
+                    raise ValueError(f'Unexpected archive member in cached bundle: {item.name}')
+                payload = extracted.read()
+                if len(payload) != spec.size or hashlib.sha256(payload).hexdigest() != spec.sha256:
+                    raise ValueError(f'Corrupt pinned asset in cached bundle: {item.name}')
+                writer.write_bytes(spec.path, payload)
+                if (writer.stage_root / spec.path).suffix:
+                    catalog.check_content(writer.stage_root / spec.path)
+                found.add(item.name)
+                staged += 1
+        missing = sorted(set(wanted) - found)
+        if missing:
+            raise ValueError(f'Pinned asset missing from cached bundle {archive.name}: {missing[0]}')
+    return staged
+
+
+def _read_source_list(items: list[str] | None, files: list[str] | None) -> tuple[str, ...]:
+    result = list(items or ())
+    for path_arg in files or ():
+        for line in Path(path_arg).read_text(encoding='utf-8').splitlines():
+            if not line.strip() or line.lstrip().startswith('#'):
+                continue
+            result.append(line)
+    return tuple(dict.fromkeys(result))
+
+
 def stage_isolated(
     stage_dir: Path,
     zone_ids: list[str] | None = None,
     copy_frame_cache: bool = False,
     source_root: Path | None = None,
+    *,
+    scope: str = 'runtime',
+    candidate_dir: Path | None = None,
+    extra_sources: tuple[str, ...] = (),
 ) -> dict[str, object]:
     src = _validate_source_root(ROOT if source_root is None else source_root)
     dst, existed = _validate_stage_dir(stage_dir, src)
-    plan = build_stage_plan(src, zone_ids)
+    if candidate_dir is not None:
+        plan = build_candidate_stage_plan(src, candidate_dir, zone_ids, scope=scope, extra_sources=extra_sources)
+    else:
+        if extra_sources:
+            raise ValueError('--source / --source-from requires --candidate')
+        plan = build_stage_plan(src, zone_ids, scope=scope)
     src_frames = _check_frame_cache_root(src) if copy_frame_cache else None
     if not existed:
         dst.mkdir(parents=True, exist_ok=False)
@@ -520,17 +953,49 @@ def stage_isolated(
     _check_stage_capacity(dst, plan)
 
     writer = _Materializer(src, dst)
+    hashes = plan.source_hashes or {}
     for rel in plan.source_files:
+        if rel == 'zones/multi/manifest.json':
+            staged_zones = tuple(key.split('/', 1)[1] for key in plan.groups if key.startswith('zones/'))
+            _, data = _campaign_manifest(src, staged_zones)
+            writer.write_bytes(rel, data, dir_mode=0o755)
+        else:
+            writer.copy_file(rel, preserve_exec=True, expected_sha=hashes.get(rel))
+    for rel in plan.candidate_source_files:
         writer.copy_file(rel, preserve_exec=True)
     for rel in plan.dependency_files:
-        writer.copy_file(rel)
-    for rel, expected_size in plan.asset_records:
-        writer.copy_file(rel, expected_size=expected_size)
-    writer.write_bytes(plan.manifest_rel, plan.manifest_bytes, dir_mode=0o700)
+        writer.copy_file(rel, expected_sha=hashes.get(rel))
+
+    fallback_by_group: dict[str, dict[str, AssetItem]] = {}
+    items = plan.asset_items or tuple(AssetItem(path=rel, size=size) for rel, size in plan.asset_records)
+    for item in items:
+        if plan.mode == 'candidate' and not item.must_match_disk:
+            # avoid promoting unrelated local edits; copy from disk only when bytes match the pinned record
+            if library._matches_verified(src / item.path, item.size, item.sha256):
+                writer.copy_file(item.path, expected_size=item.size, expected_sha=item.sha256)
+            else:
+                assert item.group is not None
+                fallback_by_group.setdefault(item.group, {})[item.path] = item
+        else:
+            writer.copy_file(item.path, expected_size=item.size, expected_sha=item.sha256)
+
+    staged_from_bundle = 0
+    if fallback_by_group:
+        staged_from_bundle = _stage_from_pinned_bundles(writer, src, plan.base_bundles or {}, fallback_by_group)
+
+    written = plan.written_files or ((plan.manifest_rel, plan.manifest_bytes, 0o700),)
+    for rel, data, dir_mode in written:
+        writer.write_bytes(rel, data, dir_mode=dir_mode)
+    if plan.evidence_entries is not None:
+        evidence.check(dst, plan.evidence_entries, plan.source_hashes,
+                       development=plan.mode == 'candidate' and scope != 'verification')
     writer.ensure_dst_dir('cache/compiled')
     writer.ensure_dst_dir('cache/frames')
     frame_files = writer.copy_frame_cache(src_frames) if src_frames is not None else 0
-    return {
+    summary: dict[str, object] = {
+        'mode': plan.mode,
+        'scope': plan.scope,
+        'groups': list(plan.groups),
         'stageDir': str(dst),
         'sourceFiles': len(plan.source_files),
         'dependencyFiles': len(plan.dependency_files),
@@ -538,14 +1003,33 @@ def stage_isolated(
         'manifest': plan.manifest_rel,
         'frameCacheFiles': frame_files,
     }
+    if plan.mode == 'candidate':
+        summary.update({
+            'baseVersion': plan.base_version,
+            'baseManifest': plan.base_manifest,
+            'candidateVersion': plan.candidate_version,
+            'candidateManifest': plan.candidate_manifest_rel,
+            'candidateDescriptor': 'candidate.json',
+            'candidateSourceFiles': len(plan.candidate_source_files),
+            'stagedFromPinnedBundle': staged_from_bundle,
+            'excludedLocalEdits': list(plan.excluded_local_edits),
+        })
+    return summary
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description='Materialize an isolated MSIS3 runtime build stage without symlinks or hardlinks.'
+        description='Materialize an isolated MSIS3 build stage without symlinks or hardlinks.'
     )
     parser.add_argument('--stage', required=True, help='Empty or absent isolated stage directory')
-    parser.add_argument('--zone', action='append', dest='zones', help='Zone id from zones/multi/manifest.json')
+    parser.add_argument('--scope', choices=SCOPES, default='runtime',
+                        help='Build scope or verification (full runtime, scratch-sk, regeneration, web and tapes)')
+    parser.add_argument('--zone', action='append', dest='zones', help='Zone id from manifest or for --scope zone')
+    parser.add_argument('--candidate', type=Path, help='Validated local candidate directory from release.py candidate')
+    parser.add_argument('--source', action='append', default=[],
+                        help='Additional local public source path (not yet allowlisted) for --candidate staging')
+    parser.add_argument('--source-from', action='append', default=[],
+                        help='Newline-separated file of additional local public source paths for --candidate staging')
     parser.add_argument('--copy-frame-cache', action='store_true', help='Copy valid cached PNG frames safely')
     parser.add_argument('--json', action='store_true', help='Emit JSON staging summary on stdout')
     return parser
@@ -554,10 +1038,14 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
+        extra_sources = _read_source_list(args.source, args.source_from)
         summary = stage_isolated(
             Path(args.stage),
             zone_ids=args.zones,
             copy_frame_cache=args.copy_frame_cache,
+            scope=args.scope,
+            candidate_dir=args.candidate,
+            extra_sources=extra_sources,
         )
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f'Cannot materialize isolated stage: {error}', file=sys.stderr)

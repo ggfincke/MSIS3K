@@ -1,0 +1,60 @@
+{
+  "zones": [
+    {"id": "angel-island", "prefix": "aiz", "issuer": 0, "successor": "hydrocity", "terminalModes": [], "maps": [
+      {"act": 1, "shown": 1, "selectable": true, "modes": [0, 1, 2, 3], "stage": 1, "sourceRow": 0, "preview": 1, "audio": "angel-island-act1", "musicId": "01", "checkpoint": 1, "terrain": 1, "nextAct": 2},
+      {"act": 2, "shown": 2, "selectable": true, "modes": [0, 1, 2, 3], "stage": 2, "sourceRow": 1, "preview": 2, "audio": "angel-island-act2", "musicId": "02", "checkpoint": 2, "terrain": 2, "nextAct": null}
+    ]},
+    {"id": "hydrocity", "prefix": "hcz", "issuer": 1, "successor": "marble-garden", "terminalModes": [], "maps": [
+      {"act": 1, "shown": 1, "selectable": true, "modes": [0, 1, 2, 3], "stage": 3, "sourceRow": 2, "preview": 1, "audio": "hydrocity-act1", "musicId": "03", "checkpoint": 1, "terrain": 1, "nextAct": 2},
+      {"act": 2, "shown": 2, "selectable": true, "modes": [0, 1, 2, 3], "stage": 4, "sourceRow": 3, "preview": 2, "audio": "hydrocity-act2", "musicId": "04", "checkpoint": 2, "terrain": 2, "nextAct": null}
+    ]},
+    {"id": "marble-garden", "prefix": "mgz", "issuer": 2, "successor": "carnival-night", "terminalModes": [], "maps": [
+      {"act": 1, "shown": 1, "selectable": true, "modes": [0, 1, 2, 3], "stage": 5, "sourceRow": 4, "preview": 1, "audio": "marble-garden-act1", "musicId": "05", "checkpoint": 1, "terrain": 1, "nextAct": 2},
+      {"act": 2, "shown": 2, "selectable": true, "modes": [0, 1, 2, 3], "stage": 6, "sourceRow": 5, "preview": 2, "audio": "marble-garden-act2", "musicId": "06", "checkpoint": 2, "terrain": 2, "nextAct": null}
+    ]},
+    {"id": "carnival-night", "prefix": "cnz", "issuer": 3, "successor": "icecap", "terminalModes": [], "maps": [
+      {"act": 1, "shown": 1, "selectable": true, "modes": [0, 1, 2, 3], "stage": 7, "sourceRow": 6, "preview": 1, "audio": "carnival-night-act1", "musicId": "07", "checkpoint": 1, "terrain": 1, "nextAct": 2},
+      {"act": 2, "shown": 2, "selectable": true, "modes": [0, 1, 2, 3], "stage": 8, "sourceRow": 7, "preview": 2, "audio": "carnival-night-act2", "musicId": "08", "checkpoint": 2, "terrain": 2, "nextAct": null}
+    ]},
+    {"id": "icecap", "prefix": "icz", "issuer": 4, "successor": "launch-base", "terminalModes": [], "maps": [
+      {"act": 1, "shown": 1, "selectable": true, "modes": [0, 1, 2, 3], "stage": 9, "sourceRow": 10, "preview": 1, "audio": "icecap-act1", "musicId": "0b", "checkpoint": 1, "terrain": 1, "nextAct": 2},
+      {"act": 2, "shown": 2, "selectable": true, "modes": [0, 1, 2, 3], "stage": 10, "sourceRow": 11, "preview": 2, "audio": "icecap-act2", "musicId": "0c", "checkpoint": 2, "terrain": 2, "nextAct": null}
+    ]},
+    {"id": "launch-base", "prefix": "lbz", "issuer": 5, "successor": "mushroom-hill", "terminalModes": [], "maps": [
+      {"act": 1, "shown": 1, "selectable": true, "modes": [0, 1, 2, 3], "stage": 11, "sourceRow": 12, "preview": 1, "audio": "launch-base-act1", "musicId": "0d", "checkpoint": 1, "terrain": 1, "nextAct": 2},
+      {"act": 2, "shown": 2, "selectable": true, "modes": [0, 1, 2, 3], "stage": 12, "sourceRow": 13, "preview": 2, "audio": "launch-base-act2", "musicId": "0e", "checkpoint": 2, "terrain": 2, "nextAct": null}
+    ]},
+    {"id": "mushroom-hill", "prefix": "mhz", "issuer": 6, "successor": "flying-battery", "terminalModes": [], "maps": [
+      {"act": 1, "shown": 1, "selectable": true, "modes": [0, 1, 2, 3], "stage": 13, "sourceRow": 14, "preview": 1, "audio": "mushroom-hill-act1", "musicId": "0f", "checkpoint": 1, "terrain": 1, "nextAct": 2},
+      {"act": 2, "shown": 2, "selectable": true, "modes": [0, 1, 2, 3], "stage": 14, "sourceRow": 15, "preview": 2, "audio": "mushroom-hill-act2", "musicId": "10", "checkpoint": 2, "terrain": 2, "nextAct": null}
+    ]},
+    {"id": "flying-battery", "prefix": "fbz", "issuer": 7, "successor": "sandopolis", "terminalModes": [], "maps": [
+      {"act": 1, "shown": 1, "selectable": true, "modes": [0, 1, 2, 3], "stage": 15, "sourceRow": 8, "preview": 1, "audio": "flying-battery-act1", "musicId": "09", "checkpoint": 1, "terrain": 1, "nextAct": 2},
+      {"act": 2, "shown": 2, "selectable": true, "modes": [0, 1, 2, 3], "stage": 16, "sourceRow": 9, "preview": 2, "audio": "flying-battery-act2", "musicId": "0a", "checkpoint": 2, "terrain": 2, "nextAct": null}
+    ]},
+    {"id": "sandopolis", "prefix": "soz", "issuer": 8, "successor": "lava-reef", "terminalModes": [], "maps": [
+      {"act": 1, "shown": 1, "selectable": true, "modes": [0, 1, 2, 3], "stage": 17, "sourceRow": 16, "preview": 1, "audio": "sandopolis-act1", "musicId": "11", "checkpoint": 1, "terrain": 1, "nextAct": 2},
+      {"act": 2, "shown": 2, "selectable": true, "modes": [0, 1, 2, 3], "stage": 18, "sourceRow": 17, "preview": 2, "audio": "sandopolis-act2", "musicId": "12", "checkpoint": 2, "terrain": 2, "nextAct": null}
+    ]},
+    {"id": "lava-reef", "prefix": "lrz", "issuer": 9, "successor": "hidden-palace", "terminalModes": [], "maps": [
+      {"act": 1, "shown": 1, "selectable": true, "modes": [0, 1, 2, 3], "stage": 19, "sourceRow": 18, "preview": 1, "audio": "lava-reef-act1", "musicId": "13", "checkpoint": 1, "terrain": 1, "nextAct": 2},
+      {"act": 2, "shown": 2, "selectable": true, "modes": [0, 1, 2, 3], "stage": 20, "sourceRow": 19, "preview": 2, "audio": "lava-reef-act2", "musicId": "14", "checkpoint": 2, "terrain": 2, "nextAct": 3},
+      {"act": 3, "shown": 2, "selectable": false, "modes": [0, 1, 2], "stage": 20, "sourceRow": 44, "preview": 2, "audio": "end-boss", "musicId": "19", "checkpoint": 3, "terrain": 3, "nextAct": null}
+    ]},
+    {"id": "hidden-palace", "prefix": "hpz", "issuer": 10, "successor": "sky-sanctuary", "terminalModes": [], "maps": [
+      {"act": 1, "shown": 1, "selectable": true, "modes": [0, 1, 2, 3], "stage": 21, "sourceRow": 45, "preview": 1, "audio": "lava-reef-act2", "musicId": "14", "checkpoint": 1, "terrain": 1, "nextAct": null}
+    ]},
+    {"id": "sky-sanctuary", "prefix": "ssz", "issuer": 11, "successor": "death-egg", "terminalModes": [3], "maps": [
+      {"act": 1, "shown": 1, "selectable": true, "modes": [0, 1, 2], "stage": 22, "sourceRow": 20, "preview": 1, "audio": "sky-sanctuary-act1", "musicId": "15", "checkpoint": 1, "terrain": 1, "nextAct": null},
+      {"act": 2, "shown": 1, "selectable": false, "modes": [3], "stage": 22, "sourceRow": 21, "preview": 1, "audio": "sky-sanctuary-act1", "musicId": "15", "checkpoint": 2, "terrain": 2, "nextAct": null}
+    ]},
+    {"id": "death-egg", "prefix": "dez", "issuer": 12, "successor": "doomsday", "terminalModes": [2], "maps": [
+      {"act": 1, "shown": 1, "selectable": true, "modes": [0, 1, 2], "stage": 23, "sourceRow": 22, "preview": 1, "audio": "death-egg-act1", "musicId": "16", "checkpoint": 1, "terrain": 1, "nextAct": 2},
+      {"act": 2, "shown": 2, "selectable": true, "modes": [0, 1, 2], "stage": 24, "sourceRow": 23, "preview": 2, "audio": "death-egg-act2", "musicId": "17", "checkpoint": 2, "terrain": 2, "nextAct": 3},
+      {"act": 3, "shown": 2, "selectable": false, "modes": [0, 1, 2], "stage": 24, "sourceRow": 46, "preview": 2, "audio": "death-egg-act2", "musicId": "17", "checkpoint": 3, "terrain": 3, "nextAct": null}
+    ]},
+    {"id": "doomsday", "prefix": "ddz", "issuer": 13, "successor": null, "terminalModes": [0, 1], "requiredEmeralds": 127, "maps": [
+      {"act": 1, "shown": 1, "selectable": false, "modes": [0, 1], "stage": 25, "sourceRow": 24, "preview": 1, "audio": "doomsday-act1", "musicId": "1a", "checkpoint": 1, "terrain": 1, "nextAct": null}
+    ]}
+  ]
+}

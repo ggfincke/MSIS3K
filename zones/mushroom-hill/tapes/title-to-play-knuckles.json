@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "description": "Unverified input-only route. Choose knuckles on the native title, then play the opening and jump. Start with empty character storage.",
+  "ticks": 340,
+  "inputs": [
+    {"key": "up", "from": 9, "to": 11},
+    {"key": "right", "from": 13, "to": 15},
+    {"key": "right", "from": 17, "to": 19},
+    {"key": "right", "from": 21, "to": 23},
+    {"key": "down", "from": 25, "to": 27},
+    {"key": "z", "from": 33, "to": 37},
+    {"key": "right", "from": 240, "to": 280},
+    {"key": "z", "from": 255, "to": 259}
+  ],
+  "expect": {
+    "28": {"s3k_character": 3, "mode": "title"},
+    "60": {"checkpoint_x": "128", "checkpoint_y": -1664, "mhz_intro_mode": "0", "mhz_intro_carry": "0", "mhz_tails_alone_glide": "0", "s3k_sidekick": "0", "grounded": "0", "s3k_character": 3},
+    "220": {"grounded": "1"},
+    "258": {"s3k_jumping": "1", "grounded": "0"},
+    "340": {"mode": "play", "s3k_act": 1, "s3k_act_shown": 1, "deaths": "0", "lives": "3", "mhz_intro_mode": "0", "mhz_intro_carry": "0", "obj_checkpoint_number": "0"}
+  }
+}

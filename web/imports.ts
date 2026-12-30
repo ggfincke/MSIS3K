@@ -2,11 +2,12 @@
 // open the player's own music, voice & sprite files for this session
 
 import type {HfrAudio} from './audio.ts'
+import {stages} from './maps.ts'
 import type {Values} from './settings.ts'
 import {openSoundtrack} from './soundtrack.ts'
 import type {SpritesController} from './sprites.ts'
 
-const ACT_TRACKS=['01','02','03','04','05','06','07','08','0b','0c','0d','0e']
+const ACT_TRACKS=stages.map(stage=>stage.musicId)
 
 function filesFor(key:string) {
   const input=document.createElement('input')
@@ -22,6 +23,7 @@ function filesFor(key:string) {
 
 export function createImports(values:Values,audio:HfrAudio) {
   const packs=new Set<string>()
+  let trackLoad=0
   let sprites:SpritesController|null=null, poses:File[]=[]
 
   /** Ask for a pack's files & use them. Returns what to tell the player, or nothing if they picked none. */
@@ -29,7 +31,9 @@ export function createImports(values:Values,audio:HfrAudio) {
     const files=await filesFor(key)
     if(!files.length) return ''
     if(key==='tracks') {
+      const load=++trackLoad
       const tracks=await openSoundtrack(files[0])
+      if(load!==trackLoad) return ''
       if(!ACT_TRACKS.some(id=>tracks.has(id))) throw Error('No matching act music in this package.')
       audio.setTracks(tracks)
       values.soundtrack='remastered'

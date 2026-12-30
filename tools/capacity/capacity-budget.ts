@@ -13,14 +13,21 @@ import {pngPixels, textureBytes} from '../core/costs.mjs'
 import {archiveSettings} from '../core/archive-settings.mjs'
 import {createVanillaVm, loadQuietly} from '../replay/vanilla-vm.ts'
 import {
+  assertArchiveClones,
   assertReceiptsMatchArchive,
   assertReceiptsMatchWorkspace,
+  assertSimulationReceivers,
   assertWorkspaceRelativePath,
   assertZoneReceivers,
   assertZonesMatchTargets,
+  hasKnownZonePrefixes,
   loadValidatedReceipts,
+  normalizeScratchId,
+  parsePositiveIntLiteral,
   readBoundedFile,
   resolveContainedFile,
+  type SimulationGuard,
+  type SimulationReceiver,
   type ValidatedCompileSourceFile,
   type ValidatedReceipts,
 } from './capacity-inputs.ts'
@@ -59,6 +66,162 @@ const CORRUPT_ADMISSION_CODES = new Set([
   'SB3_ENTRY_CRC_MISMATCH',
 ])
 
+// the compile plan's costs beside the limit each was charged against (the toolkit's workspace-compiler.ts)
+const COMPILE_COST_LIMITS: [cost: string, limit: string, unit: BudgetEntry['unit']][] = [
+  ['targets', 'maximumTargets', 'count'],
+  ['blockRecords', 'maximumBlocks', 'count'],
+  ['scriptRoots', 'maximumScripts', 'count'],
+  ['declarations', 'maximumDeclarations', 'count'],
+  ['costumes', 'maximumCostumes', 'count'],
+  ['sounds', 'maximumSounds', 'count'],
+  ['runtimeScalarSlots', 'maximumRuntimeScalarSlots', 'count'],
+  ['indexedSemanticRecords', 'maximumIndexedSemanticRecords', 'count'],
+  ['sourceFiles', 'maximumSourceFiles', 'count'],
+  ['preparedAssets', 'maximumPreparedAssets', 'count'],
+  ['sourceBytes', 'maximumSourceBytes', 'bytes'],
+  ['projectJsonBytes', 'maximumProjectJsonBytes', 'bytes'],
+  ['assetBytes', 'maximumAssetBytes', 'bytes'],
+  ['sb3Bytes', 'maximumSb3Bytes', 'bytes'],
+  ['decodedCostumeBytes', 'maximumDecodedCostumeBytes', 'bytes'],
+  ['referencePixels', 'maximumDecodedCostumeBytes', 'pixels'],
+]
+// workspace-compiler.ts records every limit cost in plan.costs except sourceFiles and preparedAssets (arrays on plan)
+const RECORDED_COMPILE_COSTS = new Set(
+  COMPILE_COST_LIMITS.map(([cost]) => cost).filter(cost => cost !== 'sourceFiles' && cost !== 'preparedAssets'),
+)
+
+function mergeKnownCosts(base: Record<string, number>, extra?: Partial<Record<string, number>>): Record<string, number> {
+  if (!extra) return base
+  const merged = {...base}
+  for (const [key, value] of Object.entries(extra)) {
+    if (typeof value !== 'number' || !Number.isFinite(value)) continue
+    merged[key] = merged[key] === undefined ? value : Math.max(merged[key], value)
+  }
+  return merged
+}
+
+// derive authoritative or lower-bound compile costs from validated receipts and optional workspace/archive measurements
+function knownCompileCosts(
+  receipts: ValidatedReceipts,
+  extra?: Partial<Record<string, number>>,
+): Record<string, number> {
+  const {plan} = receipts.compile
+  const known: Record<string, number> = {
+    sourceFiles: plan.sourceFiles.length,
+    sourceBytes: plan.sourceFiles.reduce((sum, file) => sum + file.byteLength, 0),
+    sb3Bytes: receipts.settings.inputByteLength,
+  }
+  if (plan.preparedAssets !== undefined) known.preparedAssets = plan.preparedAssets
+  return mergeKnownCosts(known, extra)
+}
+
+// only compare like quantities. listItems, for example, is a project total and has no project-wide limit.
+function compileOverruns(receipts: ValidatedReceipts, extra?: Partial<Record<string, number>>): BudgetEntry[] {
+  const {plan} = receipts.compile
+  const known = knownCompileCosts(receipts, extra)
+  return COMPILE_COST_LIMITS.flatMap(([cost, limit, unit]) => {
+    const configured = plan.limits[limit]
+    const recorded = plan.costs[cost]
+    const derived = known[cost]
+    const observed = recorded === undefined ? derived : derived === undefined ? recorded : Math.max(recorded, derived)
+    if (configured === undefined || observed === undefined) return []
+    // workspaceEditAdmissionLimitsV2 charges one reference pixel per four decoded bytes
+    const ceiling = unit === 'pixels' ? Math.floor(configured / 4) : configured
+    return observed > ceiling ? [budgetEntry('compileReceipt.' + cost, observed, ceiling, null, unit)] : []
+  })
+}
+
+function workspaceCompileCosts(workspace: {
+  targets: number
+  scripts: number
+  procedures: number
+  declarations: number
+  preparedAssets: number
+}): Partial<Record<string, number>> {
+  const scriptRoots = workspace.scripts + workspace.procedures
+  return {
+    targets: workspace.targets,
+    scriptRoots,
+    declarations: workspace.declarations,
+    preparedAssets: workspace.preparedAssets,
+    indexedSemanticRecords: workspace.targets + workspace.declarations + scriptRoots,
+  }
+}
+
+// derive compile-cost bounds from archive counts; final json/sb3 bytes only match compiled bytes when hashes are identical
+function archiveCompileCosts(
+  receipts: ValidatedReceipts,
+  archive: {
+    archiveBytes: number
+    projectJsonBytes: number
+    counts: {
+      targets: number
+      blockRecords: number
+      scriptRoots: number
+      declarations: number
+      comments: number
+      costumes: number
+      sounds: number
+      runtimeScalarSlots: number
+      indexedSemanticRecords: number
+      assetBytes: number
+      decodedCostumeBytes: number
+      referencePixels: number
+    }
+  },
+): Partial<Record<string, number>> {
+  const identicalToCompiled = receipts.finalSha256 === receipts.compile.sha256
+  const {counts} = archive
+  return {
+    targets: counts.targets,
+    blockRecords: counts.blockRecords,
+    scriptRoots: counts.scriptRoots,
+    declarations: counts.declarations,
+    costumes: counts.costumes,
+    sounds: counts.sounds,
+    runtimeScalarSlots: counts.runtimeScalarSlots,
+    // settings can add comments without removing non-comment records, so subtracting comments stays a sound lower bound
+    indexedSemanticRecords: identicalToCompiled
+      ? counts.indexedSemanticRecords
+      : Math.max(0, counts.indexedSemanticRecords - counts.comments),
+    ...(identicalToCompiled ? {projectJsonBytes: archive.projectJsonBytes, sb3Bytes: archive.archiveBytes} : {}),
+    assetBytes: counts.assetBytes,
+    decodedCostumeBytes: counts.decodedCostumeBytes,
+    referencePixels: counts.referencePixels,
+  }
+}
+
+// report missing compile limits or missing/understated compile receipt costs so gaps stay explicit in missingEvidence
+export function compileEvidenceNotes(
+  receipts: ValidatedReceipts | null,
+  workspace: WorkspaceBudgetReport | null,
+  archive: ArchiveBudgetReport | null,
+): string[] {
+  if (!receipts) return []
+  let known = knownCompileCosts(receipts)
+  if (workspace) known = mergeKnownCosts(known, workspaceCompileCosts(workspace))
+  if (archive) known = mergeKnownCosts(known, archiveCompileCosts(receipts, archive))
+  const {plan} = receipts.compile
+  const missingLimits = new Set<string>()
+  const missingCosts: string[] = []
+  const omittedCosts: string[] = []
+  const understatedCosts: string[] = []
+  for (const [cost, limit] of COMPILE_COST_LIMITS) {
+    if (plan.limits[limit] === undefined) missingLimits.add(limit)
+    const recorded = plan.costs[cost]
+    const derived = known[cost]
+    if (recorded === undefined && derived === undefined) missingCosts.push(cost)
+    else if (recorded === undefined && RECORDED_COMPILE_COSTS.has(cost)) omittedCosts.push(cost)
+    else if (recorded !== undefined && derived !== undefined && recorded < derived) understatedCosts.push(cost)
+  }
+  return [
+    ...(missingLimits.size ? [`compile receipt limits (missing ${[...missingLimits].join(', ')})`] : []),
+    ...(missingCosts.length ? [`compile receipt costs (missing ${missingCosts.join(', ')})`] : []),
+    ...(omittedCosts.length ? [`compile receipt costs (omitted from plan.costs: ${omittedCosts.join(', ')})`] : []),
+    ...(understatedCosts.length ? [`compile receipt costs (understated in plan.costs: ${understatedCosts.join(', ')})`] : []),
+  ]
+}
+
 export interface CapacityReadLimits {
   maxArchiveBytes: number
   maxEntries: number
@@ -94,6 +257,9 @@ export interface MeasureWorkspaceOptions {
 }
 
 export interface MeasureArchiveOptions {
+  workspaceMeasured?: boolean
+  workspaceCompileMetrics?: ReadonlySet<string>
+  workspaceCompileObserved?: ReadonlyMap<string, number>
   receiptsDir?: string | null
   runAdmission?: boolean
   measureVmHeap?: boolean
@@ -276,13 +442,19 @@ function summarizeWorkspaceTargets(targets: unknown[]) {
   let stageCount = 0
   const sourcePaths = new Set<string>()
   const targetNames: string[] = []
+  const scriptOwners = new Map<string, {name: string; isStage: boolean}[]>()
+  const broadcasts = new Map<string, string>()
+  const stageZoneIndexIds: string[] = []
+  const stageAllDeclIds: {kind: string; id: string; name: unknown}[] = []
+  const spriteDecls: {targetName: string; kind: string; id: unknown; name: unknown}[] = []
 
   for (const [ti, rawTarget] of targets.entries()) {
     if (!isPlainObject(rawTarget)) throw new Error(`workspace manifest targets[${ti}] must be an object`)
     if (rawTarget.kind !== 'stage' && rawTarget.kind !== 'sprite') {
       throw new Error(`workspace manifest targets[${ti}].kind must be "stage" or "sprite"`)
     }
-    if (rawTarget.kind === 'stage') stageCount++
+    const isStage = rawTarget.kind === 'stage'
+    if (isStage) stageCount++
     const targetName = typeof rawTarget.name === 'string' && rawTarget.name.length > 0 ? rawTarget.name : null
     if (!targetName) throw new Error(`workspace manifest targets[${ti}].name must be a non-empty string`)
     targetNames.push(targetName)
@@ -293,7 +465,11 @@ function summarizeWorkspaceTargets(targets: unknown[]) {
     for (const [si, script] of ((rawTarget.scripts as unknown[]) ?? []).entries()) {
       if (!isPlainObject(script)) throw new Error(`workspace manifest targets[${ti}].scripts[${si}] must be an object`)
       scripts++
-      sourcePaths.add(assertWorkspaceRelativePath(script.path, `targets[${ti}].scripts[${si}].path`))
+      const path = assertWorkspaceRelativePath(script.path, `targets[${ti}].scripts[${si}].path`)
+      sourcePaths.add(path)
+      const owners = scriptOwners.get(path) ?? []
+      owners.push({name: targetName, isStage})
+      scriptOwners.set(path, owners)
     }
 
     if (rawTarget.procedures !== undefined && !Array.isArray(rawTarget.procedures)) {
@@ -311,10 +487,29 @@ function summarizeWorkspaceTargets(targets: unknown[]) {
     for (const [di, decl] of ((rawTarget.declarations as unknown[]) ?? []).entries()) {
       if (!isPlainObject(decl)) throw new Error(`workspace manifest targets[${ti}].declarations[${di}] must be an object`)
       declarations++
-      if (decl.kind === 'variable') variableDeclarations++
-      else if (decl.kind === 'broadcast') broadcastDeclarations++
-      else if (decl.kind === 'list') {
+      if (decl.kind === 'variable') {
+        variableDeclarations++
+        if (isStage && typeof decl.id === 'string') {
+          stageAllDeclIds.push({kind: 'variable', id: decl.id, name: decl.name})
+          if (decl.name === 's3k_zone_index') stageZoneIndexIds.push(decl.id)
+        } else if (!isStage) {
+          spriteDecls.push({targetName, kind: 'variable', id: decl.id, name: decl.name})
+        }
+      } else if (decl.kind === 'broadcast') {
+        broadcastDeclarations++
+        if (isStage && typeof decl.id === 'string') {
+          stageAllDeclIds.push({kind: 'broadcast', id: decl.id, name: decl.name})
+          if (typeof decl.name === 'string') broadcasts.set(decl.id, decl.name)
+        } else if (!isStage) {
+          spriteDecls.push({targetName, kind: 'broadcast', id: decl.id, name: decl.name})
+        }
+      } else if (decl.kind === 'list') {
         listDeclarations++
+        if (isStage && typeof decl.id === 'string') {
+          stageAllDeclIds.push({kind: 'list', id: decl.id, name: decl.name})
+        } else if (!isStage) {
+          spriteDecls.push({targetName, kind: 'list', id: decl.id, name: decl.name})
+        }
         if (decl.initialItems !== undefined && !Array.isArray(decl.initialItems)) {
           throw new Error(`workspace manifest targets[${ti}].declarations[${di}].initialItems must be an array`)
         }
@@ -329,6 +524,17 @@ function summarizeWorkspaceTargets(targets: unknown[]) {
     }
   }
   if (stageCount !== 1) throw new Error(`workspace manifest must declare exactly one stage target (got ${stageCount})`)
+  const stageZoneNormIds = new Set(stageZoneIndexIds.map(id => normalizeScratchId(id)))
+  const stageZoneIndexAmbiguous =
+    stageZoneIndexIds.length !== 1 ||
+    stageAllDeclIds.filter(entry => stageZoneNormIds.has(normalizeScratchId(entry.id))).length > 1
+  const localZoneIndexShadows = new Set<string>()
+  for (const entry of spriteDecls) {
+    if ((entry.kind === 'variable' && entry.name === 's3k_zone_index') ||
+        (typeof entry.id === 'string' && stageZoneNormIds.has(normalizeScratchId(entry.id)))) {
+      localZoneIndexShadows.add(entry.targetName)
+    }
+  }
   return {
     scripts,
     procedures,
@@ -339,8 +545,204 @@ function summarizeWorkspaceTargets(targets: unknown[]) {
     maxListItems,
     maxList,
     targetNames,
+    scriptOwners,
+    broadcasts,
+    stageZoneIndexIds,
+    stageZoneIndexAmbiguous,
+    localZoneIndexShadows,
     sourcePaths,
   }
+}
+
+function workspaceNodeEntries(raw: unknown): Record<string, unknown>[] | null {
+  if (raw === undefined) return []
+  if (!Array.isArray(raw)) return null
+  const out: Record<string, unknown>[] = []
+  for (const item of raw) {
+    if (!isPlainObject(item) || typeof item.name !== 'string') return null
+    out.push(item)
+  }
+  return out
+}
+
+function workspaceDeclId(value: unknown): string | null {
+  if (!isPlainObject(value) || value.valueKind !== 'entity' || !isPlainObject(value.value)) return null
+  return value.value.entityKind === 'declaration' && typeof value.value.id === 'string' ? value.value.id : null
+}
+
+function isWorkspaceZoneIndexOperand(value: unknown, stageZoneIndexId: string): boolean {
+  if (!isPlainObject(value) || value.valueKind !== 'block' || !isPlainObject(value.value)) return false
+  const node = value.value
+  if (node.nodeKind !== 'ordinary' || node.opcode !== 'data_variable') return false
+  const inputs = workspaceNodeEntries(node.inputs)
+  const fields = workspaceNodeEntries(node.fields)
+  if (!inputs || inputs.length !== 0 || !fields || fields.length !== 1 || fields[0].name !== 'VARIABLE') return false
+  return workspaceDeclId(fields[0].value) === stageZoneIndexId
+}
+
+function readWorkspaceGuardLiteral(value: unknown): number | null {
+  if (!isPlainObject(value) || value.valueKind !== 'literal') return null
+  return parsePositiveIntLiteral(value.value)
+}
+
+function readWorkspaceZoneLiveCondition(value: unknown, stageZoneIndexId: string | null): number | null {
+  if (!stageZoneIndexId || !isPlainObject(value) || value.valueKind !== 'block' || !isPlainObject(value.value)) return null
+  const node = value.value
+  if (node.nodeKind !== 'ordinary' || node.opcode !== 'operator_equals') return null
+  const fields = workspaceNodeEntries(node.fields)
+  const inputs = workspaceNodeEntries(node.inputs)
+  if (!fields || fields.length !== 0 || !inputs || inputs.length !== 2) return null
+  const byName = new Map(inputs.map(entry => [entry.name as string, entry.value]))
+  if (byName.size !== 2 || !byName.has('OPERAND1') || !byName.has('OPERAND2')) return null
+  const op1 = byName.get('OPERAND1')
+  const op2 = byName.get('OPERAND2')
+  if (isWorkspaceZoneIndexOperand(op1, stageZoneIndexId)) return readWorkspaceGuardLiteral(op2)
+  if (isWorkspaceZoneIndexOperand(op2, stageZoneIndexId)) return readWorkspaceGuardLiteral(op1)
+  return null
+}
+
+function workspaceSingleStatement(value: unknown): Record<string, unknown> | null {
+  if (!isPlainObject(value) || value.valueKind !== 'statementSequence' || !isPlainObject(value.value)) return null
+  const blocks = value.value.blocks
+  if (!Array.isArray(blocks) || blocks.length !== 1 || !isPlainObject(blocks[0])) return null
+  return blocks[0]
+}
+
+function readWorkspaceBroadcastStmt(stmt: Record<string, unknown> | null, broadcasts: Map<string, string>): string | null {
+  if (!stmt || stmt.nodeKind !== 'ordinary' || stmt.opcode !== 'event_broadcast') return null
+  const fields = workspaceNodeEntries(stmt.fields)
+  const inputs = workspaceNodeEntries(stmt.inputs)
+  if (!fields || fields.length !== 0 || !inputs || inputs.length !== 1 || inputs[0].name !== 'BROADCAST_INPUT') return null
+  const id = workspaceDeclId(inputs[0].value)
+  return id ? broadcasts.get(id) ?? null : null
+}
+
+function isWorkspaceStopOtherScripts(stmt: Record<string, unknown> | null): boolean {
+  if (!stmt || stmt.nodeKind !== 'ordinary' || stmt.opcode !== 'control_stop') return false
+  const inputs = workspaceNodeEntries(stmt.inputs)
+  const fields = workspaceNodeEntries(stmt.fields)
+  if (!inputs || inputs.length !== 0 || !fields || fields.length !== 1 || fields[0].name !== 'STOP_OPTION') return false
+  const val = fields[0].value
+  return isPlainObject(val) && (val.valueKind === 'enum' || val.valueKind === 'text') &&
+    val.value === 'other scripts in sprite'
+}
+
+// parse engine/game.py _zone_entry or _scripts s3k_clock guard from a workspace v2 script json
+function readWorkspaceGuard(
+  body: unknown,
+  kind: 'entry' | 'clock',
+  broadcasts: Map<string, string>,
+  stageZoneIndexId: string | null,
+): SimulationGuard | null {
+  if (!isPlainObject(body) || !Array.isArray(body.blocks) || body.blocks.length !== 1 || !isPlainObject(body.blocks[0])) {
+    return null
+  }
+  const stmt = body.blocks[0]
+  if (stmt.nodeKind !== 'ordinary' || stmt.opcode !== (kind === 'entry' ? 'control_if_else' : 'control_if')) return null
+  const fields = workspaceNodeEntries(stmt.fields)
+  const inputs = workspaceNodeEntries(stmt.inputs)
+  if (!fields || fields.length !== 0 || !inputs || inputs.length !== (kind === 'entry' ? 3 : 2)) return null
+  const byName = new Map(inputs.map(entry => [entry.name as string, entry.value]))
+  const position = readWorkspaceZoneLiveCondition(byName.get('CONDITION'), stageZoneIndexId)
+  const message = readWorkspaceBroadcastStmt(workspaceSingleStatement(byName.get('SUBSTACK')), broadcasts)
+  if (position === null || !message) return null
+  if (kind === 'entry') {
+    if (!isWorkspaceStopOtherScripts(workspaceSingleStatement(byName.get('SUBSTACK2')))) return null
+    return {position, message}
+  }
+  return message.endsWith(':s3k_clock_start') ? {position, message} : null
+}
+
+function workspaceFlagReferencesClock(body: unknown, broadcasts: Map<string, string>): boolean {
+  if (!isPlainObject(body) || !Array.isArray(body.blocks) || !isPlainObject(body.blocks[0])) return false
+  const first = body.blocks[0]
+  const sendsClock = (stmt: Record<string, unknown> | null): boolean => {
+    if (!stmt || stmt.nodeKind !== 'ordinary' ||
+        (stmt.opcode !== 'event_broadcast' && stmt.opcode !== 'event_broadcastandwait')) {
+      return false
+    }
+    const inputs = workspaceNodeEntries(stmt.inputs)
+    const id = inputs ? workspaceDeclId(inputs.find(entry => entry.name === 'BROADCAST_INPUT')?.value) : null
+    const msg = id ? broadcasts.get(id)?.toLowerCase() : null
+    return msg === 's3k_clock_start' || Boolean(msg?.endsWith(':s3k_clock_start')) ||
+      msg === 's3k_zone_start' || Boolean(msg?.endsWith(':s3k_zone_start'))
+  }
+  if (sendsClock(first)) return true
+  if (first.opcode !== 'control_if' && first.opcode !== 'control_if_else') return false
+  const inputs = workspaceNodeEntries(first.inputs)
+  if (!inputs) return false
+  const byName = new Map(inputs.map(entry => [entry.name as string, entry.value]))
+  return sendsClock(workspaceSingleStatement(byName.get('SUBSTACK'))) ||
+    sendsClock(workspaceSingleStatement(byName.get('SUBSTACK2')))
+}
+
+function isWorkspaceStatementBlock(block: unknown): boolean {
+  if (!isPlainObject(block)) return false
+  if (block.nodeKind === 'ordinary') return typeof block.opcode === 'string' && block.opcode.length > 0
+  if (block.nodeKind === 'procedureCall') return typeof block.procedureId === 'string' && block.procedureId.length > 0
+  return false
+}
+
+function hasWorkspaceReceiverBody(body: unknown): boolean {
+  return isPlainObject(body) && Array.isArray(body.blocks) && body.blocks.length > 0 &&
+    body.blocks.every(isWorkspaceStatementBlock)
+}
+
+// resolve a workspace script hat and its zone/clock selection guard against the stage declarations
+function workspaceSimulationReceiver(
+  source: unknown,
+  owner: {name: string; isStage: boolean},
+  broadcasts: Map<string, string>,
+  stageZoneIndexId: string | null,
+  shadowed: boolean,
+): SimulationReceiver | null {
+  if (!isPlainObject(source) || source.kind !== 'script' || !isPlainObject(source.root)) return null
+  const {hat, rootKind, body} = source.root
+  if (rootKind !== 'eventScript' || !isPlainObject(hat)) return null
+  if (hat.opcode === 'event_whenbroadcastreceived') {
+    const fields = workspaceNodeEntries(hat.fields)
+    const inputs = workspaceNodeEntries(hat.inputs)
+    const declId = fields ? workspaceDeclId(fields.find(entry => entry.name === 'BROADCAST_OPTION')?.value) : null
+    const message = declId ? broadcasts.get(declId) : undefined
+    if (!message) return null
+    const lower = message.toLowerCase()
+    const isZoneMsg =
+      lower === 's3k_zone_enter' ||
+      lower === 's3k_zone_start' ||
+      lower === 's3k_clock_start' ||
+      lower.endsWith(':s3k_zone_start') ||
+      lower.endsWith(':s3k_clock_start')
+    if (!isZoneMsg) return null
+    if (owner.isStage) throw new Error(`Unexpected stage workspace zone receiver "${message}"`)
+    if (message !== lower || hat.nodeKind !== 'ordinary' || !inputs || inputs.length !== 0 || !fields || fields.length !== 1) {
+      throw new Error(`Malformed workspace zone receiver "${message}" on ${owner.name}`)
+    }
+    if (shadowed) throw new Error(`Local s3k_zone_index shadows stage guard on ${owner.name}`)
+    if (message === 's3k_zone_enter') {
+      return {name: owner.name, message, kind: 'entry', guard: readWorkspaceGuard(body, 'entry', broadcasts, stageZoneIndexId)}
+    }
+    if (message === 's3k_zone_start' || message.endsWith(':s3k_zone_start')) {
+      const hasBody = hasWorkspaceReceiverBody(body)
+      if (!hasBody) throw new Error(`Malformed workspace zone receiver "${message}" on ${owner.name}: missing body`)
+      return {name: owner.name, message, kind: 'start', hasBody}
+    }
+    const hasBody = hasWorkspaceReceiverBody(body)
+    if (!hasBody) throw new Error(`Malformed workspace zone receiver "${message}" on ${owner.name}: missing body`)
+    return {name: owner.name, message, kind: 'clockStart', hasBody}
+  }
+  if (hat.opcode === 'event_whenflagclicked') {
+    const fields = workspaceNodeEntries(hat.fields)
+    const inputs = workspaceNodeEntries(hat.inputs)
+    const cleanHat = hat.nodeKind === 'ordinary' && Boolean(fields && fields.length === 0 && inputs && inputs.length === 0)
+    const guard = cleanHat && !owner.isStage && !shadowed ? readWorkspaceGuard(body, 'clock', broadcasts, stageZoneIndexId) : null
+    if (guard || workspaceFlagReferencesClock(body, broadcasts) || /Simulation$/i.test(owner.name)) {
+      if (owner.isStage) throw new Error('Unexpected stage workspace simulation clock flag')
+      if (shadowed) throw new Error(`Local s3k_zone_index shadows stage guard on ${owner.name}`)
+      if (!cleanHat) throw new Error(`Malformed workspace simulation clock flag on ${owner.name}`)
+      return {name: owner.name, message: 'event_whenflagclicked', kind: 'clock', guard}
+    }
+  }
+  return null
 }
 
 // inspect a generated workspace directory (scratch-workspace.json, baseline.sb3, editorSourcePath & target source files)
@@ -460,6 +862,7 @@ export async function measureWorkspace(
   let sourceBytes = 0
   let largestSourceFile: {path: string; bytes: number} | null = null
   const measuredSourceFiles: ValidatedCompileSourceFile[] = []
+  const scriptSources: {owner: {name: string; isStage: boolean}; source: unknown}[] = []
 
   for (const relPath of sourcePaths) {
     const file = await resolveContainedFile(workspaceDir, physicalWorkspaceDir, relPath, `workspace source ${relPath}`)
@@ -507,6 +910,10 @@ export async function measureWorkspace(
       }
       const scan = scanJsonTree(parsedSource, readLimits)
       if (scan.maxStringCodeUnits > maxStringCodeUnits) maxStringCodeUnits = scan.maxStringCodeUnits
+      const owners = summary.scriptOwners.get(relPath)
+      if (owners) {
+        for (const owner of owners) scriptSources.push({owner, source: parsedSource})
+      }
     }
   }
 
@@ -522,8 +929,32 @@ export async function measureWorkspace(
     })
     if (validatedReceipts.zones) {
       assertZonesMatchTargets(validatedReceipts.zones, summary.targetNames, 'workspace manifest')
+      if (hasKnownZonePrefixes(validatedReceipts.zones)) {
+        if (summary.stageZoneIndexAmbiguous || summary.stageZoneIndexIds.length !== 1) {
+          throw new Error('Workspace stage must declare a unique s3k_zone_index variable')
+        }
+        const stageZoneIndexId = summary.stageZoneIndexIds[0]
+        const receivers: SimulationReceiver[] = []
+        for (const {owner, source} of scriptSources) {
+          const receiver = workspaceSimulationReceiver(
+            source,
+            owner,
+            summary.broadcasts,
+            stageZoneIndexId,
+            summary.localZoneIndexShadows.has(owner.name),
+          )
+          if (receiver) receivers.push(receiver)
+        }
+        assertSimulationReceivers(validatedReceipts.zones, receivers, 'workspace')
+      }
     }
   }
+
+  const compiled = validatedReceipts?.compile.plan ?? null
+  const compileLimitChanges = Object.entries(COMPILE_LIMITS).flatMap(([limit, current]) =>
+    compiled && compiled.limits[limit] !== undefined && compiled.limits[limit] !== current
+      ? [{limit, compiled: compiled.limits[limit], current}]
+      : [])
 
   const disk = await directoryFootprint(physicalWorkspaceDir)
   const hard = authoring.workspaceBuildLimitTablesV2(RESOURCE_PROFILE).ceilings as Record<string, number>
@@ -551,6 +982,16 @@ export async function measureWorkspace(
       hard.maximumStringCodeUnits,
       'code-units',
     ),
+    // the compiler refuses a plan over its own limits, so any row here comes from an edited or broken receipt
+    ...(validatedReceipts
+      ? compileOverruns(validatedReceipts, workspaceCompileCosts({
+          targets: manifest.targets.length,
+          scripts: summary.scripts,
+          procedures: summary.procedures,
+          declarations: summary.declarations,
+          preparedAssets,
+        }))
+      : []),
   ]
 
   return {
@@ -578,6 +1019,7 @@ export async function measureWorkspace(
     workspaceDirBytes: disk.bytes,
     compileReceiptCosts: validatedReceipts?.compile.plan.costs ?? null,
     compileReceiptLimits: validatedReceipts?.compile.plan.limits ?? null,
+    compileLimitChanges,
     budgets,
   }
 }
@@ -1022,6 +1464,7 @@ export async function measureArchive(
       'archive project.json',
     )
   }
+  if (validatedReceipts) assertArchiveClones(validatedReceipts, project)
 
   const owners = validatedReceipts?.owners ?? null
   const tier = validatedReceipts?.tier ?? null
@@ -1075,11 +1518,42 @@ export async function measureArchive(
   }
 
   const budgets = buildArchiveBudgets(bytes.byteLength, entryCount, projectJsonByteLength, counts, jsonScan)
+  if (validatedReceipts) {
+    const archiveOverruns = compileOverruns(validatedReceipts, archiveCompileCosts(validatedReceipts, {
+      archiveBytes: bytes.byteLength,
+      projectJsonBytes: sized.projectJsonBytes,
+      counts,
+    }))
+    if (!options.workspaceMeasured) budgets.push(...archiveOverruns)
+    else if (options.workspaceCompileObserved) {
+      for (const entry of archiveOverruns) {
+        const wsObserved = options.workspaceCompileObserved.get(entry.metric)
+        if (wsObserved === undefined || entry.observed > wsObserved) budgets.push(entry)
+      }
+    } else {
+      const receiptOverruns = new Map(compileOverruns(validatedReceipts).map(entry => [entry.metric, entry.observed]))
+      for (const entry of archiveOverruns) {
+        const receiptObserved = receiptOverruns.get(entry.metric)
+        const inWorkspace = options.workspaceCompileMetrics
+          ? options.workspaceCompileMetrics.has(entry.metric)
+          : receiptObserved !== undefined
+        if (!inWorkspace || (receiptObserved !== undefined && entry.observed > receiptObserved)) {
+          budgets.push(entry)
+        }
+      }
+    }
+  }
+  const clones = validatedReceipts?.clones
+  // a build-time reserve against scratch's clone ceiling. there is no toolkit limit for it
+  if (clones?.status === 'checked' && clones.peak !== null) {
+    budgets.push(budgetEntry('clones', clones.peak, BUILD_LIMITS.clones, null, 'count'))
+  }
   return {
     archivePath,
     sha256: archiveHash,
     // report zoneCount only when backed by a validated zones.json receipt; standalone relationships stay null
     zoneCount: validatedReceipts?.zoneCount ?? null,
+    ...(clones ? {clones} : {}),
     tier,
     settings,
     archiveBytes: bytes.byteLength,
@@ -1143,6 +1617,16 @@ function deltaRow(metric: string, base: number | null | undefined, target: numbe
   return {metric, base: b, target: t, delta, ratio, unit}
 }
 
+function cloneDelta(base: CapacityReport, target: CapacityReport): MetricDelta {
+  const left = base.archive?.clones, right = target.archive?.clones
+  const row = deltaRow('archive.clonePeak', left?.peak, right?.peak, 'count')
+  const cloneStatus = {base: left?.status ?? 'missing', target: right?.status ?? 'missing'}
+  if (cloneStatus.base !== 'checked' || cloneStatus.target !== 'checked') {
+    row.delta = row.ratio = null
+  }
+  return {...row, cloneStatus}
+}
+
 // compare two saved capacity reports (e.g. 6-zone baseline vs 14-zone isolated build)
 export function compareReports(base: CapacityReport, target: CapacityReport): ComparisonReport {
   const workspaceDeltas: MetricDelta[] = [
@@ -1168,6 +1652,7 @@ export function compareReports(base: CapacityReport, target: CapacityReport): Co
     deltaRow('archive.runtimeScalarSlots', base.archive?.counts.runtimeScalarSlots, target.archive?.counts.runtimeScalarSlots, 'count'),
     deltaRow('archive.indexedRecords', base.archive?.counts.indexedSemanticRecords, target.archive?.counts.indexedSemanticRecords, 'count'),
     deltaRow('archive.jsonNodes', base.archive?.counts.jsonNodes, target.archive?.counts.jsonNodes, 'count'),
+    cloneDelta(base, target),
   ]
   const mediaDeltas: MetricDelta[] = [
     deltaRow('media.costumeRecords', base.archive?.distinctMedia.costumeRecords, target.archive?.distinctMedia.costumeRecords, 'count'),
@@ -1224,6 +1709,11 @@ export function compareReports(base: CapacityReport, target: CapacityReport): Co
     targetLabel: target.label,
     baseZoneCount: base.zoneCount,
     targetZoneCount: target.zoneCount,
+    // reports saved before these existed stay null, so an old zone count never reads as a full campaign
+    baseComposition: base.composition ?? null,
+    targetComposition: target.composition ?? null,
+    baseAssets: base.assets ?? null,
+    targetAssets: target.assets ?? null,
     workspaceDeltas,
     archiveDeltas,
     mediaDeltas,

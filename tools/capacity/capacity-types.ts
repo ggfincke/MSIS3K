@@ -24,6 +24,37 @@ export interface BudgetEntry {
   status: BudgetStatus
 }
 
+// what an archive's held zones are, read from its receipts & never guessed from the zone count
+export interface ZoneComposition {
+  // campaign holds every real zone once in order, partial only some of them, replicated any synthetic copy
+  kind: 'campaign' | 'partial' | 'replicated' | 'unverified'
+  realZones: string[]
+  copies: {id: string; source: string; index: number}[]
+  // times the real zones are held, 1 when nothing is copied
+  replicate: number
+  // campaign zones the archive does not hold
+  missingZones: string[]
+  // why a composition is unverified, or what else its evidence lacks
+  notes: string[]
+}
+
+// the asset release or private candidate a capacity stage was built from
+export interface AssetBaseline {
+  source: 'release' | 'candidate'
+  version: string
+  manifestSha256: string
+}
+
+// the clones the build reserved for its worst map. nothing here was counted at runtime
+export interface CloneReserve {
+  // checked matches the profile and every held map, unverified lacks that evidence, missing has no budget
+  status: 'checked' | 'unverified' | 'missing'
+  peak: number | null
+  acts: Record<string, number>
+  worstMap: string | null
+  note: string | null
+}
+
 export interface WorkspaceBudgetReport {
   workspaceDir: string
   manifestPath: string
@@ -53,6 +84,8 @@ export interface WorkspaceBudgetReport {
   // authoritative compiler plan costs when receipts/compile.json is present
   compileReceiptCosts: Record<string, number> | null
   compileReceiptLimits: Record<string, number> | null
+  // limits the receipt was compiled under that differ from today's COMPILE_LIMITS
+  compileLimitChanges?: {limit: string; compiled: number; current: number}[]
   budgets: BudgetEntry[]
 }
 
@@ -139,6 +172,7 @@ export interface ArchiveBudgetReport {
   archivePath: string
   sha256: string
   zoneCount: number | null
+  clones?: CloneReserve
   tier: string | null
   settings: Record<string, unknown> | null
   archiveBytes: number
@@ -238,7 +272,7 @@ export interface GpuProbeMeta {
 
 export interface DisplayEnvironment {
   // derived from the completed trials, including synthetic fallback
-  mode: DisplayMode | 'mixed'
+  mode: DisplayMode | 'mixed' | 'incomplete'
   headless: boolean
   backend: RenderBackend
   glRenderer: string | null
@@ -346,6 +380,42 @@ export interface LoadPhaseReport {
   deserializeDiagnostics?: DeserializeDiagnostics | null
 }
 
+export interface Handoff {
+  frame: number
+  fromZone: number
+  fromMap: number
+  zone: number
+  map: number | null
+  previousLiveMs: number | null
+  changedMs: number
+  endMs: number | null
+  elapsedMs: number | null
+  status: 'pending' | 'resumed' | 'superseded' | 'timeout' | 'censored'
+}
+
+export interface PhysicalMonitor {
+  pid: number
+  window: string
+  monitor: number
+  name: string
+  connector: string
+  driver: string
+  edidSha256: string
+  width: number
+  height: number
+  refreshRate: number
+}
+
+export interface PhysicalEvidence {
+  monitor: PhysicalMonitor
+  focusChecks: number
+  controlHz: number
+  controlMs: number
+  controlMissedPercent: number
+  renderer: string
+  visible: boolean
+}
+
 export interface RateRunReport {
   targetHz: number
   effectiveHz: number
@@ -373,6 +443,10 @@ export interface RateRunReport {
   overBudgetSteps: number
   overBudgetShare: number
   droppedIntervals: number
+  handoffs?: Handoff[]
+  progress?: ReturnType<typeof import('./capacity-rates.ts').simulationProgress>
+  physical?: PhysicalEvidence
+  tickResets?: number
   simTicks: number
   simTicksPerSec: number
   maxCatchupTicks: number
@@ -405,13 +479,17 @@ export interface HfrReport {
   warmLoads: LoadPhaseReport[]
   warmLoadMedianMs: number | null
   rates: RateRunReport[]
+  physicalFailures?: {targetHz: number; reason: string}[]
   caveats: string[]
 }
 
 export interface IsolatedBuildResult {
   stageDir: string
   zoneCount: number
+  // the factor the held zones use, 1 for a real build
   replicate: number
+  composition?: ZoneComposition
+  assets?: AssetBaseline
   archiveId: string
   archivePath: string
   workspaceDir: string
@@ -428,6 +506,9 @@ export interface CapacityReport {
   generatedAt: string
   label: string
   zoneCount: number | null
+  // null when no zones.json describes the archive. absent in reports saved before it was recorded
+  composition?: ZoneComposition | null
+  assets?: AssetBaseline | null
   isolatedInputs: {
     isolatedRoot: string | null
     workspaceDir: string | null
@@ -440,11 +521,14 @@ export interface CapacityReport {
   summary: {
     overBudgetMetrics: string[]
     warnBudgetMetrics: string[]
+    // budgets & identities this run had no evidence for
+    missingEvidence?: string[]
     displayMode: DisplayEnvironment['mode'] | null
   }
 }
 
 export interface MetricDelta {
+  cloneStatus?: {base: CloneReserve['status']; target: CloneReserve['status']}
   metric: string
   base: number | null
   target: number | null
@@ -458,6 +542,10 @@ export interface ComparisonReport {
   targetLabel: string
   baseZoneCount: number | null
   targetZoneCount: number | null
+  baseComposition?: ZoneComposition | null
+  targetComposition?: ZoneComposition | null
+  baseAssets?: AssetBaseline | null
+  targetAssets?: AssetBaseline | null
   workspaceDeltas: MetricDelta[]
   archiveDeltas: MetricDelta[]
   mediaDeltas: MetricDelta[]

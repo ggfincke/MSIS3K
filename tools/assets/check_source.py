@@ -70,6 +70,8 @@ DENIED_PREFIXES = (
     'web/art/',
     'scratch_edition/media/',
     'scratch_edition/records/',
+    'scratch_edition/sk/media/',
+    'scratch_edition/sk/records/',
     'dev-docs/',
     'cache/',
     'output/',
@@ -88,7 +90,7 @@ DENIED_BASENAMES = frozenset({
     'id_ecdsa',
     'id_dsa',
 })
-DENIED_ZONE_DIRS = frozenset({'assets', 'builds', 'generated', 'evidence'})
+DENIED_ZONE_DIRS = frozenset({'assets', 'decoded', 'builds', 'generated', 'evidence'})
 
 DENIED_EXTENSIONS = frozenset({
     '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico', '.tif', '.tiff',
@@ -97,7 +99,7 @@ DENIED_EXTENSIONS = frozenset({
     '.mid', '.midi', '.vgm', '.vgz', '.spc', '.nsf',
     '.mp4', '.webm', '.mov', '.avi', '.mkv',
     '.ttf', '.otf', '.woff', '.woff2',
-    '.sb3', '.sb2', '.bin', '.rom', '.smd', '.gen', '.32x', '.iso',
+    '.sb3', '.sb2', '.bin', '.unc', '.rom', '.smd', '.gen', '.32x', '.iso',
     '.zip', '.gz', '.zst', '.tar', '.tgz', '.xz', '.bz2', '.7z', '.rar',
     '.pyc', '.pyo', '.so', '.dll', '.dylib', '.exe', '.wasm',
     '.pem', '.key', '.p12', '.pfx', '.jks', '.kdbx',

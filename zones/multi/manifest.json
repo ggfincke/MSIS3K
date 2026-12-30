@@ -7,7 +7,15 @@
     {"id": "marble-garden"},
     {"id": "carnival-night"},
     {"id": "icecap"},
-    {"id": "launch-base"}
+    {"id": "launch-base"},
+    {"id": "mushroom-hill"},
+    {"id": "flying-battery"},
+    {"id": "sandopolis"},
+    {"id": "lava-reef"},
+    {"id": "hidden-palace"},
+    {"id": "sky-sanctuary"},
+    {"id": "death-egg"},
+    {"id": "doomsday"}
   ],
   "archives": [
     {"profile": "turbowarp", "acts": [1, 2], "tier": "max"},

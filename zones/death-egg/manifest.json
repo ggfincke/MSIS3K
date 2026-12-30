@@ -1,0 +1,21 @@
+{
+  "id": "death-egg",
+  "name": "Death Egg Zone",
+  "prefix": "dez",
+  "label": "Death Egg",
+  "source": "Sonic 3 & Knuckles lock-on",
+  "acts": {
+    "1": {"widthChunks": 122, "heightChunks": 32, "start": [48, -2476], "water": null},
+    "2": {"widthChunks": 112, "heightChunks": 32, "start": [320, -940], "water": null},
+    "3": {"widthChunks": 20, "heightChunks": 4, "start": [96, -112], "water": null}
+  },
+  "actShift": {"x": -13824, "y": -1024},
+  "archives": [
+    {"profile": "turbowarp", "acts": [1, 2], "tier": "max"},
+    {"profile": "turbowarpHfr", "acts": [1, 2], "tier": "max"}
+  ],
+  "simulation": {"id": "dez_simulation", "name": "Death Egg Simulation"},
+  "backdrop": "Death Egg backdrop",
+  "catalogs": ["media-catalog.json.gz", "polish-assets.json", "../../assets/player-catalog.json", "../../assets/characters-catalog.json"],
+  "decoded": "reference/death-egg/decoded"
+}

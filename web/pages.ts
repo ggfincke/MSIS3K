@@ -3,6 +3,7 @@
 
 import type {MenuCommand} from './controls.ts'
 import {firstFlow,next,type Effect,type FlowEvent} from './flow.ts'
+import {stages} from './maps.ts'
 import {renderMenu} from './menus.ts'
 import {createOptions,type OptionsHooks} from './options.ts'
 
@@ -14,20 +15,34 @@ interface PageHooks {
   status:()=>{lives:number, percent:number, fault:string}
   run:(effect:GameEffect)=>void
   // the act the player is looking at has changed, so its art should come first
-  want:(act:number)=>void
+  want:(act:number,character:number,code:boolean)=>void
+}
+
+function updateCreditsPrompts(root:HTMLElement,pad:boolean) {
+  const keys=root.querySelectorAll('.credits .mm-footer kbd')
+  if(keys.length<2) return
+  keys[0].textContent=pad?'D-pad':'↑ ↓'
+  keys[1].textContent=pad?'B':'Esc'
 }
 
 function showCredits(root:HTMLElement,back:()=>void,pad:boolean) {
-  root.innerHTML='<section class="credits"><header>Credits</header><pre>Loading credits…</pre><footer class="mm-footer"><span><kbd></kbd>Scroll</span><button><kbd></kbd>Back</button></footer></section>'
-  root.querySelector('button')!.onclick=back
-  const [scroll,exit]=root.querySelectorAll('kbd')
-  scroll.textContent=pad?'D-pad':'↑ ↓'
-  exit.textContent=pad?'B':'Esc'
+  root.innerHTML='<section class="credits" role="dialog" aria-modal="true" aria-labelledby="mm-credits-title"><header><h1 id="mm-credits-title">Credits</h1></header><pre tabindex="0" aria-label="Credits" aria-busy="true">Loading credits…</pre><footer class="mm-footer"><span aria-hidden="true"><kbd></kbd> Scroll</span><button type="button" class="mm-back" aria-label="Back"><kbd aria-hidden="true"></kbd>Back</button></footer></section>'
+  root.querySelector<HTMLButtonElement>('.mm-back')!.onclick=back
+  updateCreditsPrompts(root,pad)
   const body=root.querySelector('pre')!
+  body.focus({preventScroll:true})
   fetch('./credits.txt').then(response=>{
     if(!response.ok) throw Error()
     return response.text()
-  }).then(text=>body.textContent=text).catch(()=>body.textContent='Credits are unavailable. Please try again.')
+  }).then(text=>{
+    if(!body.isConnected) return
+    body.textContent=text
+    body.setAttribute('aria-busy','false')
+  }).catch(()=>{
+    if(!body.isConnected) return
+    body.textContent='Credits are unavailable. Please try again.'
+    body.setAttribute('aria-busy','false')
+  })
 }
 
 export function createPages(root:HTMLElement,hooks:PageHooks) {
@@ -36,15 +51,23 @@ export function createPages(root:HTMLElement,hooks:PageHooks) {
 
   function draw() {
     if(flow.over==='options') return options.draw()
+    if(flow.over==='credits') return updateCreditsPrompts(root,pad)
     if(flow.over) return
     renderMenu(root,{...flow,pad,...hooks.status()},index=>{
       if(!hooks.busy()) send(index<0 ? {type:'back'} : {type:'select',index})
     })
   }
   function send(event:FlowEvent) {
-    const [state,effect]=next(flow,event), {act}=flow
+    // a pointer can pick a different map from the keyboard cursor's preview
+    const stage=stages[flow.act-1]
+    if(event.type==='select'&&flow.page==='characters'&&!flow.over&&!flow.starting&&
+      stage?.selectable&&stage.modes.includes(event.index)&&!(flow.fromCode&&flow.act!==1)) {
+      hooks.want(flow.act,event.index,flow.fromCode)
+    }
+    const [state,effect]=next(flow,event)
+    const entering=state.page==='characters'&&flow.page!=='characters'
     flow=state
-    if(flow.act!==act) hooks.want(flow.act)
+    if(entering) hooks.want(flow.act,flow.index,flow.fromCode)
     if(effect==='options'||effect==='controls') return options.open(effect==='controls' ? 4 : 0)
     if(effect==='credits') return showCredits(root,()=>send({type:'back'}),pad)
     // a load that ends mustn't disturb the page the player is on
@@ -58,13 +81,24 @@ export function createPages(root:HTMLElement,hooks:PageHooks) {
     if(key==='back'||key==='pause') return send({type:'back'})
     if(flow.over==='credits') {
       if(key==='accept') return send({type:'back'})
-      root.querySelector('pre')!.scrollBy(0,key==='down' ? 80 : key==='up' ? -80 : 0)
+      const body=root.querySelector('pre')
+      if(!body) return
+      const step=Math.max(80,Math.round(body.clientHeight*0.85))
+      const dy=key==='down'?80:key==='up'?-80:key==='tabNext'?step:key==='tabPrev'?-step:0
+      if(dy) body.scrollBy(0,dy)
       return
     }
-    if(key==='accept') return send({type:'select',index:flow.index})
+    if(key==='accept') {
+      const focused=typeof document!=='undefined' ? document.activeElement : null
+      if(focused instanceof Element&&focused.closest('.mm-back')) return send({type:'back'})
+      return send({type:'select',index:flow.index})
+    }
     if(key==='restart'||key==='quit') {
       if(flow.page==='pause') send({type:'ask',confirm:key})
       return
+    }
+    if(flow.page==='acts'&&(key==='tabPrev'||key==='tabNext')) {
+      return send({type:'move',to:key==='tabPrev'?'pageUp':'pageDown'})
     }
     if(key==='up'||key==='down'||key==='left'||key==='right') send({type:'move',to:key})
   }

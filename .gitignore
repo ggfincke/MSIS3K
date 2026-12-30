@@ -5,6 +5,8 @@
 /web/art/
 /scratch_edition/media/
 /scratch_edition/records/
+/scratch_edition/sk/media/
+/scratch_edition/sk/records/
 /zones/*/assets/
 /zones/*/decoded/
 /zones/*/builds/
@@ -25,4 +27,5 @@ __pycache__/
 *.sb3
 *.tar.zst
 *.bin
+*.unc
 *.rom

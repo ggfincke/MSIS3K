@@ -47,7 +47,9 @@ sys.addaudithook(_record_open)
 from engine.player.characters import finish as finish_characters
 from engine.core.fence import fence_costume
 from engine.core.js_compat import js_dumps, js_entries, js_loads, node_path_join, ordered_unique
+from engine.core.maps import BY_ID, map_ids, selectable_acts, zone_maps
 from engine.objects.runtime import row_pin_text
+from engine.presentation.audio import sk_sound_index
 from engine.presentation.stage import BLANK_COSTUME, HELD_COSTUME_TARGETS, PRESERVED_TARGETS
 from engine.session.progress import ZONE_ORDER
 from engine.presentation.raster import read_png
@@ -108,8 +110,10 @@ def load_zone_inputs(zone):
     if zone not in _zone_inputs:
         loaded = zone_entry(zone).load_catalog(str(ROOT / 'zones' / zone))
         engine_catalog, spin_dash = (load_json(ROOT / path) for path in ENGINE_CATALOGS)
-        _zone_inputs[zone] = ({**loaded['catalog'], 'engine': engine_catalog, 'spinDash': spin_dash},
-                              [*loaded['sounds'], *engine_catalog['sounds']])
+        sounds = [*loaded['sounds'], *engine_catalog['sounds']]
+        if BY_ID[zone]['issuer'] >= BY_ID['mushroom-hill']['issuer']:
+            sk_sound_index(sounds, catalog=loaded['catalog'])
+        _zone_inputs[zone] = ({**loaded['catalog'], 'engine': engine_catalog, 'spinDash': spin_dash}, sounds)
     return _zone_inputs[zone]
 
 
@@ -516,16 +520,40 @@ def check_references(parts, multi):
         raise ValueError('Unresolved references: ' + '; '.join(problems[:12]) + ('; ...' if len(problems) > 12 else ''))
 
 
+def archive_maps(zone, acts, *, combined=False):
+    """Expand a public archive selection once, before any zone factory sees it."""
+    maps = zone_maps(zone)
+    declared = zone_entry(zone).manifest['acts']
+    if sorted(map(int, declared)) != [entry['act'] for entry in maps]:
+        raise ValueError(f'{zone} manifest maps differ from engine/maps.json')
+    if combined:
+        acts = [act for act in acts if any(entry['shown'] == act for entry in maps)]
+    return map_ids(zone, acts)
+
+
+# a missing private map can otherwise compile cleanly when both the declarations and the lookup skip it
+def check_map_tables(zone, acts, physics):
+    tables = {d['id'] for d in physics['declarations'] if d['kind'] == 'list'
+              and re.fullmatch(r'act\d+_(layout|chunk_tiles|collision_indices)', d['id'])}
+    expected = {f'act{act}_{table}' for act in acts for table in ('layout', 'chunk_tiles', 'collision_indices')}
+    if tables != expected:
+        raise ValueError(f'{zone} collision tables differ from the selected maps: {sorted(tables ^ expected)}')
+
+
 # one zone composed as tools/build/build.mjs composeZone composes it; the options (standalone, pin) are compose-input.json's
 # fields past zone & profile, w/ the catalog, sounds & donor helpers filled in, and pin=None composes unpinned
 # * audio.sounds is the sound catalog list the compose took, which the build imports each sound from by name
 def compose_zone(zone, view, acts, tier, ui_root, *, multi=None, **options):
     entry = zone_entry(zone)
+    acts = archive_maps(zone, acts, combined=multi is not None)
+    if BY_ID[zone]['issuer'] >= BY_ID['mushroom-hill']['issuer']:
+        view = {**view, 'zoneId': zone, 'mhzCharacters': True}
     catalog, sounds = load_zone_inputs(zone)
     archive = donor_archive()
     parts = entry.compose(view=view, acts=acts, tier=tier, catalog=catalog, sounds=sounds,
                           ui_root=ui_root, donor=donor_for(archive), donor_names=donor_names_for(archive),
                           multi=multi, **options)
+    check_map_tables(zone, acts, parts['physics'])
     parts['audio'] = {**parts['audio'], 'sounds': sounds}
     # a characters build (turbowarp) checks the player record & adds its swap (engine/player/characters.py finish)
     finish_characters(parts, view)
@@ -600,7 +628,8 @@ def compose_input(input_path, out_dir):
     parts = compose_zone(request['zone'], view, request['acts'], request['tier'], request['uiRoot'],
                          multi=request.get('multi'), standalone=request.get('standalone', False), **pin)
     plan = assembly(parts, zone_entry(request['zone']).manifest['simulation'])
-    write_composed({**parts, 'assembly': plan}, out_dir, 'composition.json')
+    maps = archive_maps(request['zone'], request['acts'], combined=request.get('multi') is not None)
+    write_composed({**parts, 'assembly': plan, 'mapIds': maps}, out_dir, 'composition.json')
     write_reads(out_dir, load_zone_inputs(request['zone'])[0])
 
 
@@ -609,9 +638,19 @@ def menu_shot(zone):
     return lambda act: node_path_join(str(ROOT / 'zones' / zone), 'assets', 'menu', 'act' + str(act) + '.png')
 
 
+def selector_zones(held):
+    picks = []
+    for index, item in enumerate(held, 1):
+        zone = item['zone']
+        acts = selectable_acts(zone)
+        if acts:
+            picks.append({'id': zone, 'index': index, 'title': item['title'], 'acts': acts, 'shot': menu_shot(zone)})
+    return picks
+
+
 def compose_zone_select(input_path, out_dir):
     request = load_json(input_path)
-    zones = [{'title': zone['title'], 'shot': menu_shot(zone['zone'])} for zone in request['zones']]
+    zones = selector_zones(request['zones'])
     zone_select = create_zone_select(view=PROFILES[request['profile']], zones=zones, ui_root=request['uiRoot'])
     write_composed(zone_select, out_dir, 'zone-select.json')
     write_reads(out_dir)
@@ -655,7 +694,7 @@ def multi_archive(held, view, acts, tier, ui_root):
         earlier.append(held_names(view, zones[zone]))
 
     # each zone's act cards come from the start pngs its own act select shows
-    picks = [{'title': zone_entry(zone).manifest['name'].upper(), 'shot': menu_shot(zone)} for zone in held]
+    picks = selector_zones([{'title': zone_entry(zone).manifest['name'].upper(), 'zone': zone} for zone in held])
     zone_select = create_zone_select(view=view, zones=picks, ui_root=node_path_join(ui_root, 'multi'))
     return {'zones': zones, 'zoneSelect': zone_select}
 
@@ -746,7 +785,7 @@ def compare(a_path, b_path):
     return not differences
 
 
-# every archive of the zone holding both acts composed unpinned must hold the same rows, which the pin then names
+# every full archive composed unpinned must hold the same rows, including character variants and private arenas
 def write_pin(zone):
     zone_root = ROOT / 'zones' / zone
     manifest = load_json(zone_root / 'manifest.json')
@@ -756,17 +795,18 @@ def write_pin(zone):
     tiers = load_tiers()
     texts = set()
     for archive in manifest['archives']:
-        if len(archive['acts']) < 2:
+        maps = archive_maps(zone, archive['acts'])
+        if len(maps) != len(manifest['acts']):
             continue
         view, acts, tier = PROFILES[archive['profile']], archive['acts'], archive.get('tier', 'max')
         standalone = archive.get('standalone', False)
         id = archive_id(view, acts, tier, standalone)
         ui_root = node_path_join(str(zone_root), 'generated', 'compose-snapshot', id, 'ui')
         parts = compose_zone(zone, view, acts, tiers[tier], ui_root, standalone=standalone, pin=None)
-        texts.add(row_pin_text(parts['objects']['metadata']['rows'], acts))
+        texts.add(row_pin_text(parts['objects']['metadata']['rows'], maps))
     if len(texts) != 1:
-        raise ValueError(zone + ' holds ' + ('different rows in its archives holding both acts' if texts
-                                             else 'no archive holding both acts'))
+        raise ValueError(zone + ' holds ' + ('different rows in its full archives' if texts
+                                             else 'no archive holding every map'))
     text = texts.pop()
     path = zone_root / 'rows.pin.json'
     path.write_text(text, encoding='utf-8')

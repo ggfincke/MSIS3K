@@ -1,6 +1,6 @@
 # MSIS3 HFR Edition
 
-Use the web player to get the new menus, input mapping and optional media. Opening the SB3 directly uses the built-in menus. Both use the same six-zone campaign.
+Use the web player to get the new menus, input mapping and optional media. Opening the SB3 directly uses the built-in menus. Both use the same 14-zone campaign.
 
 ## Playing
 
@@ -8,7 +8,7 @@ For local play, run `node play.ts` with Node 24 or newer in the exported directo
 
 The menus work while the game loads. If you pick an act before it is ready, a loading screen shows until it is. Back cancels the pick.
 
-Choose **Start** for Angel Island or **Act Select** for any of the 12 acts, then choose Sonic & Tails, Sonic, Tails or Knuckles. **Enter Code** uses the game's existing code screen. Restart spends a life. Restart and Quit both open on Cancel.
+Choose **Start** for Angel Island or **Act Select** for one of 24 stages, then pick an available character. Sky Sanctuary uses the route for your character. Knuckles finishes there. **Enter Code** asks for a character before opening the game's code screen. Doomsday requires Sonic or Sonic & Tails with all seven emeralds and a Death Egg clear or valid Death Egg code. Restart spends a life. Restart and Quit both open on Cancel.
 
 | Action | Keyboard | Standard gamepad |
 | --- | --- | --- |
@@ -49,4 +49,4 @@ npm run build -- --zone multi --archive turbowarp-hfr
 npm run export:hfr -- --artifact "$archive" --out "$new_directory"
 ```
 
-The exporter checks the display profile, web controls, extension URLs, act music and referenced files. It creates a small web shell under `public/` and a separate SHA-256-named campaign in `archives/`. The browser verifies that digest before loading the project. Use HTTPS or localhost with the archive route served from the same origin. See the staged README for hosting. Opening index.html as a local file cannot serve this package.
+The exporter checks the display profile, web controls, extension URLs, map music and referenced files. It uses local web previews where available and the corresponding zone menu shots for the remaining stages. It creates a small web shell under `public/` and a separate SHA-256-named campaign in `archives/`. The browser verifies that digest before loading the project. Use HTTPS or localhost with the archive route served from the same origin. See the staged README for hosting. Opening index.html as a local file cannot serve this package.

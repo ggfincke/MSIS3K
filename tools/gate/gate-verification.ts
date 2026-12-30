@@ -37,6 +37,7 @@ export function observedDigestProblem(summary:Json|undefined,digests:string[]) {
 }
 
 const TOOLKIT_CHANGE='certified under another toolkit'
+const TOOLCHAIN_CHANGE='certified under another toolchain'
 
 // the toolkit record keys a certification's toolkit differs in from the live one; no record at all is one change
 export function toolkitChanges(recorded:Json|undefined,live:Json) {
@@ -49,25 +50,50 @@ export type CertificationRules={
   certificationPolicyHash:()=>Promise<string>
   // throws unless the latest receipt's run root is the zone's own & its retained receipt.json equals bytes
   checkCertificationReceipt:(zoneRoot:string,latest:Json,bytes:Buffer)=>Promise<unknown>
-  profileReplaysMatch:(zoneRoot:string,names:string[],latest:Json,policySha256:string)=>Promise<boolean>
+  profileReplaysMatch:(zoneRoot:string,names:string[],latest:Json,policySha256:string,opts?:Json)=>Promise<boolean>
 }
 // a zone's latest certification as read (its parsed json & raw bytes), its pointer file names & the toolkit live now
-export type CertificationInputs={zoneRoot:string;names:string[];latest:Json;bytes:Buffer;liveToolkit:Json}
+export type CertificationInputs={
+  zoneRoot:string
+  names:string[]
+  latest:Json
+  bytes:Buffer
+  liveToolkit:Json
+  liveToolchain?:Json
+  liveAssetManifest?:Json
+  released?:boolean
+}
 
 /**
  * Why a structurally certified latest receipt no longer covers the zone's build, or null when it does.
  *
- * It needs the same policy, an owned retained receipt equal to the latest one, the toolkit live now & unchanged replay
- * inputs, so a toolkit-only change reads apart from a source change. A receipt outside its owner throws.
+ * It needs the same policy, an owned retained receipt equal to the latest one, the toolkit & optional toolchain/manifest
+ * live now & unchanged replay inputs, so a toolkit/toolchain change reads apart from a source change. Throws on escape.
  */
-export async function certificationProblem({zoneRoot,names,latest,bytes,liveToolkit}:CertificationInputs,rules:CertificationRules) {
+export async function certificationProblem({zoneRoot,names,latest,bytes,liveToolkit,liveToolchain,liveAssetManifest,released}:CertificationInputs,rules:CertificationRules) {
   const policy=await rules.certificationPolicyHash()
   if(latest.policySha256!==policy)return 'certification policy has changed'
   // * the receipt's owner is checked before anything reads under its run root
   await rules.checkCertificationReceipt(zoneRoot,latest,bytes)
   const changes=toolkitChanges(latest.toolkitIdentity,liveToolkit)
   if(changes.length)return TOOLKIT_CHANGE+' ('+changes.join(', ')+')'
-  if(!await rules.profileReplaysMatch(zoneRoot,names,latest,policy))return 'stale certification inputs'
+  if(liveToolchain!==undefined) {
+    const tcChanges=toolkitChanges(latest.toolchain,liveToolchain)
+    if(tcChanges.length)return TOOLCHAIN_CHANGE+' ('+tcChanges.join(', ')+')'
+  }
+  if(released&&(!latest.assetManifest||latest.assetManifest.mode!=='pinned'||latest.assetManifest.released!==true)) {
+    return 'certification is not bound to a pinned private asset release'
+  }
+  if(liveAssetManifest!==undefined&&!isDeepStrictEqual(latest.assetManifest,liveAssetManifest)) {
+    return 'certified under another private asset manifest'
+  }
+  const replayOpts=liveToolchain!==undefined||liveAssetManifest!==undefined||released
+    ?{...(liveToolchain!==undefined?{toolchain:liveToolchain}:{}),...(liveAssetManifest!==undefined?{assetManifest:liveAssetManifest}:{}),...(released?{released:true}:{})}
+    :undefined
+  const matched=replayOpts
+    ?await rules.profileReplaysMatch(zoneRoot,names,latest,policy,replayOpts)
+    :await rules.profileReplaysMatch(zoneRoot,names,latest,policy)
+  if(!matched)return 'stale certification inputs'
   return null
 }
 
@@ -89,11 +115,11 @@ export function lateProblem(selected:Selected,reread:Selected|{error:Error},fres
   return selectionProblem(selected,reread)??(fresh?null:INPUT_CHANGE+cut(selected.runId))
 }
 
-// a moved pointer always takes precedence. the toolkit also contributes to the run id,
-// so report a known toolkit mismatch ahead of a generic freshness failure
+// a moved pointer always takes precedence. the toolkit & toolchain also contribute to the run id,
+// so report a known toolkit or toolchain mismatch ahead of a generic freshness failure
 export function structuralVerdict(late:string|null|undefined,structural:Json|undefined,required:boolean) {
-  const toolkitChanged=late?.startsWith(INPUT_CHANGE)&&structural?.problem?.startsWith(TOOLKIT_CHANGE)
-  const entry=late&&!toolkitChanged?{problem:late}:structural??{problem:'not checked (an archive folder)'}
+  const toolChanged=late?.startsWith(INPUT_CHANGE)&&(structural?.problem?.startsWith(TOOLKIT_CHANGE)||structural?.problem?.startsWith(TOOLCHAIN_CHANGE))
+  const entry=late&&!toolChanged?{problem:late}:structural??{problem:'not checked (an archive folder)'}
   return {structural:entry,failed:required&&Boolean(entry.problem)}
 }
 

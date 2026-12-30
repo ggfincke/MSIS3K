@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "From Angel Island, wrap up to Launch Base, step up to IceCap, and start Act 1 with menu inputs.",
+  "description": "From Angel Island, wrap up to Mushroom Hill, step up twice to IceCap, and start Act 1 with menu inputs.",
   "ticks": 71,
   "inputs": [
     {
@@ -29,6 +29,11 @@
       "to": 29
     },
     {
+      "key": "up",
+      "from": 31,
+      "to": 33
+    },
+    {
       "key": "z",
       "from": 45,
       "to": 47
@@ -40,9 +45,12 @@
       "s3k_zone_pick": "1"
     },
     "23": {
-      "s3k_zone_pick": "6"
+      "s3k_zone_pick": "7"
     },
     "27": {
+      "s3k_zone_pick": 6
+    },
+    "31": {
       "s3k_zone_pick": 5
     },
     "45": {

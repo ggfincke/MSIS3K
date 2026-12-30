@@ -24,6 +24,7 @@ import {STORAGE_NAMESPACE,scratchExtensionProblems,turboWarpExtensionProblems,ex
 import {BUILD_LIMITS,COMPILE_LIMITS,ARCHIVE_LIMITS,RESOURCE_PROFILE,admissionLimitsOf} from '../core/limits.mjs'
 import {TIERS} from '../core/tiers.mjs'
 import {mergeZones,heldCostumes} from './multi-zone.mjs'
+import {checkArchiveClones,mapBudget} from './map-budget.ts'
 import {ENGINE_CATALOGS,loadProject,composePython,composeZoneSelect,assemble} from './zone-host.mjs'
 import {archiveId,receiptRoot as receiptRootOf,sourceRoot as sourceRootOf,writePointer} from '../core/archives.mjs'
 
@@ -399,12 +400,8 @@ async function composeZone(z,{profile,view,acts,tier,standalone},sourceRoot,uiRo
   const preserved=addPreservedTargets(baseline,content,view)
   // the zone's python entry composes in generated/<id>/compose/<zone>/ & may draw new art from a preserved donor costume,
   // numbered in the order addPreservedTargets adds them (tools/build/zone-host.mjs composePython)
-  const {objects,physics,game,presentation,audio,reads}=await composePython(z,{profile,acts,tier:TIERS[tier],uiRoot,multi:multiOpt,standalone},join(sourceRoot,'compose',heldId(z))).catch(explainIntake)
+  const {objects,physics,game,presentation,audio,reads,mapIds}=await composePython(z,{profile,acts,tier:TIERS[tier],uiRoot,multi:multiOpt,standalone},join(sourceRoot,'compose',heldId(z))).catch(explainIntake)
   checkReads(reads,'zones/'+z.name)
-  for(const act of acts) {
-    if(presentation.cloneBudget?.['act'+act]?.total===undefined)throw new Error(zone.manifest.name+'\'s presentation returned no clone budget for act '+act+' (cloneBudget.act'+act+'.total)')
-    if(!(presentation.cloneBudget['act'+act].total<=BUILD_LIMITS.clones))throw new Error(zone.manifest.name+' act '+act+' exceeds the native clone budget')
-  }
   const {simulation,definitions}=assemble({physics,game,presentation,objects,audio,manifest:zone.manifest})
   // simulation columns (tools/build/layout.mjs simulationColumns); other targets stack scripts above procedures
   layoutColumns(simulationColumns({game,presentation,physics,objects}),[],{native})
@@ -432,7 +429,7 @@ async function composeZone(z,{profile,view,acts,tier,standalone},sourceRoot,uiRo
   shortenCostumeNames(baseline,imports,compactTargets)
   // the factory that emitted each simulation procedure, which size.mjs attributes the simulation's blocks to
   const owners=Object.fromEntries(Object.entries({physics,game,presentation,objects}).flatMap(([owner,factory])=>factory.procedures.map(p=>[p.id,owner])))
-  return {baseline,definitions,simulation,imports,preserved,compactTargets,objects,audio,presentation,owners}
+  return {baseline,definitions,simulation,imports,preserved,compactTargets,objects,audio,presentation,owners,mapIds}
 }
 
 // each target's logic source files under sourceRoot, and the compile manifest's entry for each target
@@ -568,7 +565,7 @@ async function writeReceipts(receiptRoot,{compiled,compiledSha,compiledPath,conf
 // pointer
 // * a compile whose every input matches the archive's last one (tools/build/build-cache.mjs compileKey) reuses that compile's
 // baseline, compiled & final archives, plan & settings receipt instead of packing, compiling & configuring again
-async function finish({id,view,acts,tier,sourceRoot,baseline,definitions,imports,preserved,compactTargets,receipts,originalMap,cloneBudget,pointerExtra={}}) {
+async function finish({id,view,acts,tier,sourceRoot,baseline,definitions,imports,preserved,compactTargets,receipts,originalMap,cloneBudget,standalone=false,pointerExtra={}}) {
   reportStage('sources')
   const {files,targets,editorNotes}=await writeTargetSources(baseline,definitions,sourceRoot,view.settings)
   // turbowarp profiles opt into the toolkit's turbowarp extension profile (gamepad & local storage); the compiler lists an
@@ -590,6 +587,8 @@ async function finish({id,view,acts,tier,sourceRoot,baseline,definitions,imports
   const archive=await ir.ProjectIR.fromSb3(configured.candidateBytes,{limits:ARCHIVE_LIMITS})
   // the plan names each hat by its compiled id, which a capped tier's compaction shortens w/o moving a block
   checkHatOrder(definitions,compiled.plan,compact?(await ir.ProjectIR.fromSb3(compiled.candidateBytes,{limits:ARCHIVE_LIMITS})).json:archive.json)
+  const cloneZones=multi?held.map(z=>({id:heldId(z),prefix:heldPrefix(z),source:z.source})):undefined
+  checkArchiveClones(archive.json,{zones:cloneZones,zoneId:zone.manifest.id,acts,profile:view.name,standalone})
   checkMediaNames(archive)
   await checkExtensions(archive,id,tw)
   checkShortenedNames(archive,compactTargets)
@@ -619,9 +618,10 @@ const actSizes=(manifest,acts)=>Object.entries(manifest.acts).map(([act,a])=>({a
 async function buildProfile(archive) {
   const {view,acts,tier,standalone}=archive,id=archiveId(view,acts,tier,standalone),sourceRoot=sourceRootOf(zoneRoot,id)
   const part=await composeZone(held[0],archive,sourceRoot,join(sourceRoot,'ui'),null)
-  return finish({id,view,acts,tier,sourceRoot,...part,
+  return finish({id,view,acts,tier,sourceRoot,standalone,...part,
     receipts:{'objects.json':part.objects.metadata,'audio.json':part.audio.mapping,'owners.json':part.owners},
-    originalMap:{source:zone.manifest.source,acts:actSizes(zone.manifest,acts)},cloneBudget:part.presentation.cloneBudget})
+    originalMap:{source:zone.manifest.source,acts:actSizes(zone.manifest,part.mapIds)},
+    cloneBudget:mapBudget([{...part,zone:{id:zone.manifest.id}}],acts,false,view.name,standalone)})
 }
 
 // the multi-zone project: each zone composed as its own archive composes it, w/ the multi opt-in (held: the costumes of
@@ -630,11 +630,13 @@ async function buildProfile(archive) {
 async function buildMulti(archive) {
   const {view,acts,tier}=archive,id=archiveId(view,acts,tier),sourceRoot=sourceRootOf(zoneRoot,id),parts=[]
   for(const [i,z] of held.entries()) {
-    const part=await composeZone(z,archive,sourceRoot,join(sourceRoot,'ui',heldId(z)),{index:i+1,count:held.length,zones:held.map(heldId),held:heldCostumes(parts)})
+    // a synthetic copy has a build namespace but no issuer. keep it out of the original routes and pick list.
+    const zones=held.slice(0,z.copy?held.length:multi.length).map(source=>source.name)
+    const part=await composeZone(z,archive,sourceRoot,join(sourceRoot,'ui',heldId(z)),{index:i+1,count:zones.length,zones,held:heldCostumes(parts)})
     parts.push({...part,zone:{id:heldId(z),prefix:heldPrefix(z),label:heldLabel(z),...(z.copy?{source:z.source,copy:z.copy}:{})},simulation:part.simulation.name})
   }
   // the zone select draws each zone's act cards from the start pngs its own act select shows (its presentation's menuShot)
-  const picks=held.map(z=>({title:(z.copy?heldLabel(z):z.zone.manifest.name).toUpperCase(),zone:z.name}))
+  const picks=held.slice(0,multi.length).map(z=>({title:z.zone.manifest.name.toUpperCase(),zone:z.name}))
   const zoneSelect=await composeZoneSelect({zoneRoot:manifestRoot},{profile:archive.profile,zones:picks,uiRoot:join(sourceRoot,'ui','multi')},join(sourceRoot,'compose','multi'))
   checkReads(zoneSelect.reads,'the zone select')
   reportStage('merge')
@@ -643,9 +645,7 @@ async function buildMulti(archive) {
   // each zone's imports name its own archive's sprites, so the receipt adds the zone & the sprite's name in this project
   const imports=parts.flatMap(part=>part.imports.map(entry=>({...entry,zone:part.zone.id,finalTarget:merged.renamed[part.zone.id]?.[entry.target]??entry.target})))
   await importArt(merged.baseline,merged.definitions,[zoneSelect.media],imports)
-  // a zone's world clones exist only while it plays, so each act's budget is the largest zone's
-  const cloneBudget=Object.fromEntries(acts.map(act=>['act'+act,{total:Math.max(...parts.map(part=>part.presentation.cloneBudget['act'+act].total))}]))
-  cloneBudget.peak=Math.max(...acts.map(act=>cloneBudget['act'+act].total))
+  const cloneBudget=mapBudget(parts,acts,true,view.name)
   const byZone=value=>Object.fromEntries(parts.map(part=>[part.zone.id,value(part)]))
   const compareEntries=parts.map(part=>{
     const file='compare-'+part.zone.id+'.json',value=merged.compare[part.zone.id],bytes=Buffer.from(JSON.stringify(value,null,2)+'\n')
@@ -656,7 +656,7 @@ async function buildMulti(archive) {
     receipts:{'objects.json':byZone(part=>part.objects.metadata),'audio.json':byZone(part=>part.audio.mapping),
       'owners.json':Object.assign({},...parts.map(part=>part.owners),merged.owners),
       'zones.json':{zones,shared:merged.shared,renamed:merged.renamed,costumes:merged.costumes},...Object.fromEntries(compareEntries.map(({file,value})=>[file,value]))},
-    originalMap:{zones:held.map(z=>({id:heldId(z),source:z.zone.manifest.source,acts:actSizes(z.zone.manifest,acts)}))},cloneBudget,pointerExtra:{zones}})
+    originalMap:{zones:held.map((z,i)=>({id:heldId(z),source:z.zone.manifest.source,acts:actSizes(z.zone.manifest,parts[i].mapIds)}))},cloneBudget,pointerExtra:{zones}})
 }
 
 // keep the active archive inside the shared four-core allocation

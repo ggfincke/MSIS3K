@@ -34,3 +34,54 @@ def matches_blob(root, commit, relative, data):
     digest = hashlib.new('sha1' if len(oid) == 40 else 'sha256', f'blob {len(data)}\0'.encode())
     digest.update(data)
     return digest.hexdigest() == oid
+
+
+def nemesis(data):
+    header = int.from_bytes(data[:2], 'big')
+    expected = (header & 0x7FFF) * 64
+    pos = 2
+    table = {}
+    nibble = 0
+    while data[pos] != 255:
+        value = data[pos]
+        pos += 1
+        if value & 128:
+            nibble = value & 15
+            value = data[pos]
+            pos += 1
+        length = value & 15
+        count = ((value >> 4) & 7) + 1
+        code = data[pos]
+        pos += 1
+        table[(length, code)] = (nibble, count)
+    pos += 1
+    bitpos = pos * 8
+
+    def bits(count):
+        nonlocal bitpos
+        result = 0
+        for _ in range(count):
+            result = result * 2 + ((data[bitpos // 8] >> (7 - bitpos % 8)) & 1)
+            bitpos += 1
+        return result
+
+    nibbles = []
+    while len(nibbles) < expected:
+        code = 0
+        for length in range(1, 9):
+            code = code * 2 + bits(1)
+            if length == 6 and code == 63:
+                count, nibble = bits(3) + 1, bits(4)
+                break
+            if (length, code) in table:
+                nibble, count = table[(length, code)]
+                break
+        else:
+            raise ValueError('invalid nemesis code')
+        nibbles.extend([nibble] * count)
+    assert len(nibbles) == expected
+    output = bytearray(nibbles[i] * 16 + nibbles[i + 1] for i in range(0, expected, 2))
+    if header & 0x8000:
+        for i in range(4, len(output)):
+            output[i] ^= output[i - 4]
+    return bytes(output)

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "description": "Launch Base Act 2: Knuckles glides off the launch site and enters Mushroom Hill Act 1. Lives, both emeralds and the score plus the 100-point tally carry over. No code screen appears. Idle on the lower route until the Butterdroid hits, then check the respawn.",
+  "ticks": 2000,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2, "s3k_character": 3, "s3k_zone_index": 6}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 81, "set": {"camera_x": 17312, "camera_y": -920, "camera_native_x": 17312, "camera_native_y": -920, "s3k_cam_min_x": 17312, "s3k_cam_max_x": 17312, "s3k_cam_min_y": -920, "s3k_cam_max_y": -920, "player_x": 17312, "player_y": -964, "previous_x": 17312, "previous_y": -964, "vx": 0, "vy": 0, "ground_speed": 0, "obj_standing": 0, "lbz_final_phase": 30, "lbz_boss_y": 744, "lbz_knux_arena_top": 808, "lives": 6, "score": 63547, "s3k_emeralds": 5, "s3k_timer_ticks": 12600, "rings": 0, "grounded": 0, "s3k_camera_follow_y": -920, "s3k_boss_camera_lock": 1, "lbz_final_arena_locked": 1, "lbz_upper_lock_x": 1, "lbz_upper_lock_y": 1, "lbz_final_root": 2800, "lbz_boss_x": 17312, "obj_boss_started": 1, "obj_boss_defeated": 1, "lbz_final_kill_off": 1, "lbz_final_prev_kill": -3200, "kill_y": -1000000, "s3k_next_life": 100000, "s3k_emerald_count": 2, "s3k_zone_emerald": 1}},
+    {"tick": 87, "set": {"player_x": 17318, "player_y": -795, "previous_x": 17318, "previous_y": -795, "vx": 0, "vy": 3, "ground_speed": 0, "obj_standing": 0, "grounded": 0, "rolling": 1, "s3k_jumping": 1}}
+  ],
+  "expect": {
+    "85": {"s3k_zone_index": 6, "lbz_final_end": "10"},
+    "1027": {"mode": "play", "s3k_zone_index": 6, "s3k_zone_emerald": 1, "lives": 6, "score": 63647, "s3k_next_life": 100000, "s3k_emeralds": 5, "s3k_emerald_count": 2},
+    "1250": {"mode": "play", "s3k_zone_index": 7, "s3k_act": 1, "s3k_act_shown": 1, "rings": "0", "deaths": "0", "s3k_zone_emerald": 0, "s3k_code": "", "obj_checkpoint_number": "0", "lives": 6, "score": 63647, "s3k_next_life": 100000, "s3k_emeralds": 5, "s3k_emerald_count": 2},
+    "1608": {"s3k_death_object": "butterdroid", "deaths": 1},
+    "2000": {"mode": "play", "s3k_zone_index": 7, "s3k_act": 1, "grounded": "1", "s3k_respawns": 1, "lives": 5, "score": 63647, "s3k_emeralds": 5, "s3k_emerald_count": 2}
+  }
+}

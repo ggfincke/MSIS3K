@@ -3,7 +3,7 @@
 
 from typing import NotRequired, TypedDict
 
-from engine.player import assist, knuckles as knux, sidekick, sidekick_ai, tails
+from engine.player import assist, knuckles as knux, sidekick, sidekick_ai, super_forms, tails
 from engine.core.blocks import V, call, chunked, list_, named, procedure, stop, when
 from engine.core.js_compat import flatten_truthy
 from engine.objects.dispatch import list_writes, statement_nodes
@@ -30,6 +30,8 @@ class CharacterAnimation(TypedDict):
     left: list[str]
     right: list[str]
     ticksPerFrame: int
+    # the first right/left pair in the compact sprite's local frame list
+    firstFrame: NotRequired[int]
 
 
 # one character's section of assets/characters-catalog.json, catalog['polish']['characters'][name] (engine/zone_entry.py)
@@ -71,9 +73,11 @@ OBJECT_POSES = {
 
 # OBJECT_POSES by stand-in for a character (0 tails, 1 knuckles): each animation w/ the test that rec holds one of its
 # poses, as (animation, test) pairs
-def object_pose_tests(rec, character):
+def object_pose_tests(rec, character, enabled=None):
     by_animation = {}
     for pose, names in OBJECT_POSES.items():
+        if enabled is not None and pose not in enabled:
+            continue
         by_animation.setdefault(names[character], []).append(pose)
     tests = []
     for animation, poses in by_animation.items():
@@ -109,13 +113,13 @@ SHARED = frozenset([
     'rings', 'lives', 'score', 'deaths', 's3k_respawns', 's3k_life_flags', 'ring_loss', 'checkpoint_x', 'checkpoint_y',
     'checkpoint_facing', 's3k_checkpoint_plane', 's3k_death_x', 's3k_death_y', 's3k_death_cause', 's3k_death_object',
     's3k_death_plane', *_OBJECT_SCRATCH, 's3k_character', *SIDEKICK_STATE, *sidekick.STATE, *sidekick_ai.STATE,
-    *assist.STATE,
+    *assist.STATE, 's3k_gravity', 's3k_super_chord',
 ])
 
 
-# only turbowarp tiers carry the characters; scratch archives stay sonic alone, byte for byte
+# the separate &k campaign opts into the same roster on stock scratch
 def characters_live(view):
-    return view['runtimeTarget']['runtime'] == 'turbowarp'
+    return view['runtimeTarget']['runtime'] == 'turbowarp' or view.get('mhzCharacters') is True
 
 
 # the live player's y_radius in the source: $13 standing, tails $F, & $E in a roll. the engine's collision_radius is one
@@ -225,6 +229,8 @@ def physics_part(view, shared=()):
 def game_part(c):
     state = {'s3k_character': MODE_DEFAULT, 's3k_character_raw': '', **SIDEKICK_STATE, **sidekick.STATE,
              **sidekick_ai.STATE, **assist.STATE}
+    if c['view']['runtimeTarget']['runtime'] != 'turbowarp':
+        del state['s3k_character_raw']
     return {
         'declarations': [*(named(id, value) for id, value in state.items()),
                          *(list_(id, items) for id, items in sidekick_ai.LISTS.items())],
@@ -347,6 +353,11 @@ def finish(parts, view):
         return parts
     if 'characters' not in parts['physics']:
         raise ValueError('A characters build composes its physics w/ its view (engine/player/collision.py create_player_physics)')
+    # game fragments own optional control locks. build the form check only once those declarations are known
+    zone_id = parts['physics']['characters'].get('zoneId')
+    if super_forms.enabled(zone_id) and zone_id != 'doomsday':
+        declared = {entry['id'] for entry in parts['game']['declarations']}
+        parts['physics']['procedures'].append(super_forms.tick(zone_id, declared))
     composed = _Composed(parts)
     record = composed.record()
     composed.check(record)

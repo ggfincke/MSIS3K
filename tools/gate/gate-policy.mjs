@@ -3,6 +3,7 @@
 
 import {createHash} from 'node:crypto'
 import {isDeepStrictEqual} from 'node:util'
+import campaign from '../../engine/maps.json' with {type: 'json'}
 
 export const MAX_DIFFERENCES = 400
 export const POLICY_DEFAULTS = {
@@ -535,6 +536,457 @@ export function bindCompareMap (entry, compareBytes, zonesReceipt = null) {
     shared: zonesReceipt?.shared ?? null,
   }))
   return {problems, map, bytes: raw, sha256: digest, byteLength: raw.length}
+}
+
+const FIRST_SK_ISSUER = campaign.zones.find(zone => zone.id === 'mushroom-hill').issuer
+// engine/presentation/audio.py & zones/*/world/audio.py tables, so a short or mutated mapping can't define its own
+// coverage: bosses, phase tracks, required intros, wet acts & each create_audio zone's streamedTracks(has)
+// * a change there must be made here too; until then the new mapping is rejected
+const BOSS_MUSIC = ['miniboss', 'end-boss']
+const SK_BOSSES = {
+  'lava-reef': [...BOSS_MUSIC, 'end-boss'],
+  'hidden-palace': ['knuckles'],
+  'sky-sanctuary': ['end-boss', 'end-boss'],
+  'death-egg': [...BOSS_MUSIC, 'final-boss'],
+  doomsday: ['doomsday-act1'],
+}
+const SK_PHASES = {
+  'flying-battery': ['miniboss'],
+  'lava-reef': ['knuckles', 'lava-reef-act2'],
+  'hidden-palace': ['miniboss', 'end-boss'],
+  'sky-sanctuary': ['final-boss', 'doomsday-act1', 'credits'],
+  'death-egg': ['credits'],
+  doomsday: ['credits'],
+}
+const JINGLES = ['1-up', 'game-over', 'emerald']
+const ONCE_TRACKS = new Set([...JINGLES, 'act-complete', 'credits'])
+const ENGINE_INTROS = {miniboss: 'miniboss-intro', invincibility: 'invincibility-intro'}
+const REQUIRED_INTROS = {
+  ...ENGINE_INTROS,
+  'end-boss': 'end-boss-intro',
+  knuckles: 'knuckles-intro',
+  'hydrocity-act2': 'hydrocity-act2-intro',
+  'marble-garden-act1': 'marble-garden-act1-intro',
+  'marble-garden-act2': 'marble-garden-act2-intro',
+  'launch-base-act1': 'launch-base-act1-intro',
+  'launch-base-act2': 'launch-base-act2-intro',
+  'mushroom-hill-act1': 'mushroom-hill-act1-intro',
+  'mushroom-hill-act2': 'mushroom-hill-act2-intro',
+}
+const WET_ACTS = {'angel-island': [1, 2], hydrocity: [1, 2], 'carnival-night': [2], icecap: [2], 'launch-base': [2]}
+const STREAMED_TRACKS = {
+  'angel-island': has => ['act-complete', ...(has(2) ? ['angel-island-act2', 'end-boss-intro', 'end-boss'] : []),
+    ...(has(1) ? ['knuckles-intro', 'knuckles'] : [])],
+  hydrocity: has => has(2)
+    ? ['hydrocity-act2-intro', 'hydrocity-act2', 'end-boss-intro', 'end-boss', 'knuckles-intro', 'knuckles', 'act-complete']
+    : ['act-complete'],
+  'marble-garden': has => ['act-complete', ...(has(1) ? ['miniboss', 'marble-garden-act1-intro'] : []),
+    ...(has(2) ? ['marble-garden-act2-intro', 'marble-garden-act2', 'end-boss-intro', 'end-boss'] : [])],
+  'carnival-night': has => ['act-complete', ...(has(1) ? ['miniboss'] : []),
+    ...(has(2) ? ['carnival-night-act2', 'knuckles-intro', 'knuckles', 'end-boss-intro', 'end-boss'] : [])],
+  icecap: has => ['act-complete', ...(has(2) ? ['icecap-act2', 'end-boss-intro', 'end-boss'] : [])],
+  'launch-base': has => ['act-complete', ...(has(1) ? ['miniboss', 'launch-base-act1-intro'] : []),
+    ...(has(2) ? ['launch-base-act2-intro', 'launch-base-act2', 'end-boss-intro', 'end-boss'] : []),
+    'knuckles-intro', 'knuckles'],
+  'mushroom-hill': has => ['act-complete', ...(has(1) ? ['miniboss', 'mushroom-hill-act1-intro', 'mushroom-hill-act1'] : []),
+    ...(has(2) ? ['mushroom-hill-act2-intro', 'mushroom-hill-act2', 'end-boss-intro', 'end-boss'] : []),
+    'knuckles-intro', 'knuckles'],
+}
+const SK_ONLY_AUDIO_FIELDS = ['maps', 'phases', 'super']
+const isPositiveInt = value => Number.isSafeInteger(value) && value > 0
+const isValidActs = acts => Array.isArray(acts) && acts.length > 0 &&
+  acts.every(isPositiveInt) && new Set(acts).size === acts.length
+const isLoopTrack = name => !name.endsWith('-intro') && !ONCE_TRACKS.has(name)
+const phasesOf = zone => SK_PHASES[zone.id] ?? []
+const bossOf = (zone, map) => (SK_BOSSES[zone.id] ?? BOSS_MUSIC)[map.act - 1]
+const jinglesOf = zone => phasesOf(zone).includes('credits') ? [...JINGLES, 'credits'] : JINGLES
+
+// expand public acts for one zone; solo rejects unknown acts, combined keeps the zone's shown acts
+function selectedMaps (zone, acts, combined = false) {
+  if (acts === null || acts === undefined) return zone.maps
+  if (!isValidActs(acts)) return []
+  const shown = new Set(zone.maps.map(map => map.shown))
+  if (!combined && acts.some(act => !shown.has(act))) return []
+  return zone.maps.filter(map => acts.includes(map.shown))
+}
+
+function combinedActsProblem (zoneIds, acts, label) {
+  if (acts === null || acts === undefined) return null
+  if (!isValidActs(acts)) return label + ' has invalid acts ' + String(acts)
+  const shown = new Set(zoneIds.flatMap(id => campaign.zones.find(entry => entry.id === id)?.maps.map(map => map.shown) ?? []))
+  if (!shown.size) return null
+  const invalid = acts.filter(act => !shown.has(act))
+  return invalid.length ? label + ' names acts ' + invalid.join(', ') + ' not shown by any selected zone' : null
+}
+
+const isTrack = track => isObject(track) && isNonEmptyString(track.name) && track.targetName === 'S3K Music'
+
+// a development placeholder keeps its name & target but has no measured span; optional fields must stay consistent
+function isRecorded (track, {sk = false, isMusic = false, isStreamed = false, defaultRate = null} = {}) {
+  if (!isTrack(track) || !Number.isSafeInteger(track.loopStartSample) || track.loopStartSample < 0 ||
+      !Number.isSafeInteger(track.loopEndSample) || track.loopEndSample <= track.loopStartSample) return false
+  const loops = isLoopTrack(track.name)
+  if ((sk || !loops) && track.loopStartSample !== 0) return false
+  if (Object.hasOwn(track, 'sampleRate') && !(isPositiveInt(track.sampleRate) && (!sk || track.sampleRate === 44100))) return false
+  if (Object.hasOwn(track, 'sampleCount') && !(isPositiveInt(track.sampleCount) &&
+      (track.loopStartSample === 0 ? track.sampleCount === track.loopEndSample : track.sampleCount >= track.loopEndSample))) return false
+  if (isMusic && Object.hasOwn(track, 'sampleRate') !== Object.hasOwn(track, 'sampleCount')) return false
+  if (Object.hasOwn(track, 'durationSeconds')) {
+    if (typeof track.durationSeconds !== 'number' || !Number.isFinite(track.durationSeconds) || track.durationSeconds <= 0) return false
+    const rate = Object.hasOwn(track, 'sampleRate') ? track.sampleRate : (defaultRate ?? (sk ? 44100 : null))
+    const samples = Object.hasOwn(track, 'sampleCount') ? track.sampleCount : track.loopEndSample
+    if (rate !== null && Math.abs(track.durationSeconds - samples / rate) > 1 / rate) return false
+  }
+  if (isStreamed && Object.hasOwn(track, 'loop') && (typeof track.loop !== 'boolean' || track.loop !== loops)) return false
+  return true
+}
+
+function trackMeta (track, defaultRate = null) {
+  const sampleCount = Object.hasOwn(track, 'sampleCount') ? track.sampleCount : track.loopEndSample
+  const durationSeconds = Object.hasOwn(track, 'durationSeconds') ? track.durationSeconds : null
+  const inferred = durationSeconds !== null ? Math.round(sampleCount / durationSeconds) : null
+  const sampleRate = Object.hasOwn(track, 'sampleRate') ? track.sampleRate
+    : (defaultRate !== null && (durationSeconds === null || Math.abs(durationSeconds - sampleCount / defaultRate) <= 1 / defaultRate)
+      ? defaultRate
+      : (isPositiveInt(inferred) ? inferred : null))
+  return {
+    name: track.name,
+    loopStartSample: track.loopStartSample,
+    loopEndSample: track.loopEndSample,
+    sampleCount,
+    sampleRate: isPositiveInt(sampleRate) ? sampleRate : null,
+    durationSeconds,
+    loop: Object.hasOwn(track, 'loop') ? track.loop : null,
+  }
+}
+
+function mergeTrackMeta (seen, meta) {
+  const prev = seen.get(meta.name)
+  if (!prev) { seen.set(meta.name, {...meta}); return true }
+  if (prev.loopStartSample !== meta.loopStartSample || prev.loopEndSample !== meta.loopEndSample ||
+      prev.sampleCount !== meta.sampleCount) return false
+  if (prev.sampleRate !== null && meta.sampleRate !== null && prev.sampleRate !== meta.sampleRate) return false
+  if (prev.durationSeconds !== null && meta.durationSeconds !== null &&
+      Math.abs(prev.durationSeconds - meta.durationSeconds) > 1e-6) return false
+  if (prev.loop !== null && meta.loop !== null && prev.loop !== meta.loop) return false
+  if (prev.sampleRate === null) prev.sampleRate = meta.sampleRate
+  if (prev.durationSeconds === null) prev.durationSeconds = meta.durationSeconds
+  if (prev.loop === null) prev.loop = meta.loop
+  return true
+}
+
+// what engine/presentation/audio.py emits for one zone & selected maps: receipt slots, streamed act2Music & archive sounds
+function zoneAudioSpec (zone, maps) {
+  const has = act => maps.some(map => map.act === act)
+  const music = maps[0].audio
+  // sonic 3's zones & mushroom hill name only act 1's miniboss here (_boss_track), the rest their first map's boss
+  const boss = zone.issuer <= FIRST_SK_ISSUER && !has(1) ? null : bossOf(zone, maps[0])
+  const engineIntros = [boss, 'invincibility'].map(name => ENGINE_INTROS[name]).filter(Boolean)
+  let streamed, optionalStreamed = []
+  if (zone.issuer > FIRST_SK_ISSUER) {
+    // create_sk_audio streams map tracks, bosses, phases, act-complete, invincibility, jingles & each track's intro
+    const base = [...new Set([...maps.map(map => map.audio), ...maps.map(map => bossOf(zone, map)),
+      ...phasesOf(zone), 'act-complete', 'invincibility', ...JINGLES])]
+    streamed = base.flatMap(name => REQUIRED_INTROS[name] ? [REQUIRED_INTROS[name], name] : [name])
+    optionalStreamed = base.filter(name => !REQUIRED_INTROS[name] && !ONCE_TRACKS.has(name)).map(name => name + '-intro')
+  } else {
+    streamed = STREAMED_TRACKS[zone.id](has)
+  }
+  const air = maps.some(map => (WET_ACTS[zone.id] ?? []).includes(map.act))
+  const archive = [...new Set([music, ...(boss ? [boss] : []), 'invincibility', ...engineIntros,
+    ...streamed, ...JINGLES, ...(air ? ['drowning'] : [])])]
+  return {music, boss, streamed, optionalStreamed, archive}
+}
+
+/**
+ * Return every track name one zone's mapping lists (engine/presentation/audio.py _mapping), skipping malformed fields.
+ * @param {unknown} record
+ * @param {{zoneId?: string | null}} [options]
+ */
+export function audioReceiptTracks (record, {zoneId = null} = {}) {
+  if (!isObject(record)) return []
+  const zone = zoneId === null ? null : campaign.zones.find(entry => entry.id === zoneId)
+  const sk = zone ? zone.issuer >= FIRST_SK_ISSUER : true
+  const list = value => Array.isArray(value) ? value : []
+  const skNames = sk
+    ? [...list(record.maps).flatMap(map => [map?.track, map?.boss]), ...list(record.phases), record.super]
+    : []
+  const names = [record.music?.name, record.bossMusic?.name, record.invincibilityMusic?.name,
+    ...list(record.act2Music).map(track => track?.name), ...list(record.jingles), ...skNames]
+  return [...new Set(names.filter(isNonEmptyString))]
+}
+
+// the intro piece the generator always pairs w/ this track when present, or null
+export const audioRequiredIntro = track => Object.hasOwn(REQUIRED_INTROS, track) ? REQUIRED_INTROS[track] : null
+
+/**
+ * Return every recording the generator puts on S3K Music for a zone's selected acts (null selects all maps).
+ * @param {string} zoneId
+ * @param {number[] | null} [acts]
+ * @param {{combined?: boolean}} [options]
+ */
+export function audioRequiredTracks (zoneId, acts = null, {combined = false} = {}) {
+  const zone = campaign.zones.find(entry => entry.id === zoneId), maps = zone ? selectedMaps(zone, acts, combined) : []
+  return maps.length ? zoneAudioSpec(zone, maps).archive : []
+}
+
+// why one zone's mapping isn't the generator's shape; only the lock-on zones list their maps, phases & super track
+function malformedAudioFields (record, sk) {
+  const valid = {
+    music: isTrack(record.music),
+    bossMusic: record.bossMusic === null || isTrack(record.bossMusic),
+    invincibilityMusic: isTrack(record.invincibilityMusic),
+    act2Music: Array.isArray(record.act2Music) && record.act2Music.every(isTrack),
+    jingles: Array.isArray(record.jingles) && record.jingles.length > 0 && record.jingles.every(isNonEmptyString),
+    effects: isObject(record.effects) && Object.keys(record.effects).length > 0 && Object.values(record.effects).every(isNonEmptyString),
+    ...(sk ? {
+      maps: Array.isArray(record.maps) && record.maps.every(map => isObject(map) && isNonEmptyString(map.boss)),
+      phases: Array.isArray(record.phases) && record.phases.every(isNonEmptyString),
+      super: isNonEmptyString(record.super),
+    } : {}),
+  }
+  return Object.keys(valid).filter(field => !valid[field])
+}
+
+// the fields whose tracks differ from the ones the generator gives these maps; recorded holds the measured track names
+function changedAudioFields (record, zone, boss, recorded) {
+  const same = {
+    // a boss w/o a recording is null, & zoneAudioProblems lists the recording
+    bossMusic: record.bossMusic === null ? !recorded.has(boss) : record.bossMusic.name === boss,
+    invincibilityMusic: record.invincibilityMusic.name === 'invincibility',
+    jingles: isDeepStrictEqual(record.jingles, jinglesOf(zone)),
+    ...(zone.issuer >= FIRST_SK_ISSUER ? {
+      phases: isDeepStrictEqual(record.phases, phasesOf(zone)),
+      super: record.super === (zone.id === 'doomsday' ? 'doomsday-act1' : 'invincibility'),
+    } : {}),
+  }
+  return Object.keys(same).filter(field => !same[field])
+}
+
+// measure & cross-check every track entry in one zone's mapping; optionally merges into shared multi-zone metadata
+function measureZoneTracks (record, sk, sharedTracks = null, sharedConflicts = null) {
+  const defaultRate = isPositiveInt(record.music.sampleRate) && (!sk || record.music.sampleRate === 44100)
+    ? record.music.sampleRate : (sk ? 44100 : null)
+  const entries = [
+    {track: record.music, isMusic: true, isStreamed: false},
+    ...(record.bossMusic ? [{track: record.bossMusic, isMusic: false, isStreamed: false}] : []),
+    {track: record.invincibilityMusic, isMusic: false, isStreamed: false},
+    ...record.act2Music.map(track => ({track, isMusic: false, isStreamed: true})),
+  ]
+  const unmeasured = [], localTracks = new Map(), conflicts = new Set()
+  for (const {track, isMusic, isStreamed} of entries) {
+    if (!isRecorded(track, {sk, isMusic, isStreamed, defaultRate})) { unmeasured.push(track.name); continue }
+    const meta = trackMeta(track, defaultRate)
+    if (!mergeTrackMeta(localTracks, meta)) conflicts.add(track.name)
+    if (sharedTracks && !mergeTrackMeta(sharedTracks, meta)) sharedConflicts?.add(track.name)
+  }
+  return {entries, unmeasured, conflicts}
+}
+
+// check one zone's mapping against its own engine/maps.json maps & the generator's tracks for them, each one measured
+function zoneAudioProblems (record, label, zoneId, acts, {combined = false, sharedTracks = null, sharedConflicts = null, optionalPresence = null} = {}) {
+  const zone = campaign.zones.find(entry => entry.id === zoneId)
+  if (!zone) return [label + ' has no campaign zone ' + String(zoneId)]
+  const sk = zone.issuer >= FIRST_SK_ISSUER
+  const unexpectedSk = !sk ? SK_ONLY_AUDIO_FIELDS.filter(field => Object.hasOwn(record, field)) : []
+  if (unexpectedSk.length) return [label + ' has unexpected lock-on fields: ' + unexpectedSk.join(', ')]
+  const malformed = malformedAudioFields(record, sk)
+  if (malformed.length) return [label + ' has missing or malformed ' + malformed.join(', ')]
+  const maps = selectedMaps(zone, acts, combined), problems = []
+  if (!maps.length) return [label + ' has no ' + zoneId + ' map for acts ' + String(acts)]
+  const spec = zoneAudioSpec(zone, maps)
+  const held = maps.map(map => ({act: map.act, stage: map.stage, track: map.audio, musicId: map.musicId, boss: bossOf(zone, map)}))
+  const marked = Array.isArray(record.missingMusic) ? record.missingMusic : []
+  const streamedNames = record.act2Music.map(track => track.name)
+  const duplicateStreamed = [...new Set(streamedNames.filter((name, index) => streamedNames.indexOf(name) !== index))].sort()
+  const allowedStreamed = new Set([
+    ...spec.streamed.filter(name => !marked.includes(name)),
+    ...spec.optionalStreamed.filter(name => !marked.includes(name.slice(0, -'-intro'.length))),
+  ])
+  const extraStreamed = [...new Set(streamedNames.filter(name => !allowedStreamed.has(name)))].sort()
+  if (record.music.name !== spec.music || extraStreamed.length || (sk && !isDeepStrictEqual(record.maps, held))) {
+    problems.push(label + ' does not describe the selected ' + zoneId + ' maps' +
+      (extraStreamed.length ? ' (unexpected streamed: ' + extraStreamed.join(', ') + ')' : ''))
+  }
+  if (duplicateStreamed.length) problems.push(label + ' lists duplicate streamed tracks: ' + duplicateStreamed.join(', '))
+  // * every record of a track must be measured: a good copy doesn't cover for a placeholder of the same name
+  const {entries, unmeasured, conflicts} = measureZoneTracks(record, sk, sharedTracks, sharedConflicts)
+  if (conflicts.size) problems.push(label + ' has conflicting metadata for: ' + [...conflicts].sort().join(', '))
+  const recorded = new Set(entries.map(({track}) => track.name).filter(name => !unmeasured.includes(name)))
+  const streamedRecorded = new Set(streamedNames.filter(name => !unmeasured.includes(name)))
+  const changed = changedAudioFields(record, zone, spec.boss, recorded)
+  if (changed.length) problems.push(label + ' differs from the ' + zoneId + ' tracks in ' + changed.join(', '))
+  // check required top-level slots & exact streamed inventory (create_sk_audio includes measured jingles in act2Music)
+  const requiredTop = [spec.music, ...(spec.boss ? [spec.boss] : []), 'invincibility']
+  const absent = [...new Set([
+    ...requiredTop.filter(name => !recorded.has(name)),
+    ...spec.streamed.filter(name => !streamedRecorded.has(name)),
+    ...unmeasured,
+  ])].filter(name => !marked.includes(name)).sort()
+  if (absent.length) problems.push(label + ' has no recording for: ' + absent.join(', '))
+  if (optionalPresence) {
+    for (const intro of spec.optionalStreamed) {
+      if (marked.includes(intro.slice(0, -'-intro'.length))) continue
+      const bucket = optionalPresence.get(intro) ?? {present: [], absent: []}
+      optionalPresence.set(intro, bucket)
+      ;(streamedNames.includes(intro) ? bucket.present : bucket.absent).push(zoneId)
+    }
+  }
+  return problems
+}
+
+/**
+ * Check audio.json for incomplete audio markers: a single zone's own mapping, or the combined project's map of them.
+ *
+ * Naming the zone or expectedZones also requires each one's complete mapping for the archive's acts; without
+ * either, only the markers are read, as older receipts are.
+ * @param {unknown} audioJson
+ * @param {{expectedZones?: string[] | null, zone?: string | null, acts?: number[] | null}} [options]
+ */
+export function audioReceiptMissingMusic (audioJson, {expectedZones = null, zone = null, acts = null} = {}) {
+  if (!isObject(audioJson)) return ['audio.json must be a JSON object']
+  const problems = []
+  const checkMarker = (record, label) => {
+    if (!Object.hasOwn(record, 'missingMusic')) return
+    const missing = record.missingMusic
+    if (Array.isArray(missing) && missing.length && missing.every(isNonEmptyString)) {
+      problems.push(label + ' has incomplete audio (missing recordings: ' + missing.join(', ') + ')')
+    } else {
+      problems.push(label + ' has invalid missingMusic marker')
+    }
+  }
+  checkMarker(audioJson, 'audio.json')
+  for (const [key, value] of Object.entries(audioJson)) {
+    if (isObject(value)) checkMarker(value, 'audio.json ' + key)
+  }
+  if (zone !== null) problems.push(...zoneAudioProblems(audioJson, 'audio.json', zone, acts, {combined: false}))
+  if (Array.isArray(expectedZones) && expectedZones.length) {
+    if (new Set(expectedZones).size !== expectedZones.length) problems.push('audio.json expectedZones lists duplicate zones')
+    const actsErr = combinedActsProblem(expectedZones, acts, 'audio.json')
+    if (actsErr) problems.push(actsErr)
+    const combined = expectedZones.length > 1
+    const sharedTracks = new Map(), sharedConflicts = new Set(), optionalPresence = new Map()
+    for (const id of expectedZones) {
+      if (isObject(audioJson[id])) {
+        if (!actsErr) {
+          problems.push(...zoneAudioProblems(audioJson[id], 'audio.json ' + id, id, acts,
+            {combined, sharedTracks, sharedConflicts, optionalPresence}))
+        }
+      } else {
+        problems.push('audio.json is missing zone entry ' + id)
+      }
+    }
+    for (const [intro, {present, absent}] of optionalPresence) {
+      if (present.length && absent.length) {
+        problems.push('audio.json disagrees on optional intro ' + intro +
+          ' (present in ' + present.join(', ') + '; absent from ' + absent.join(', ') + ')')
+      }
+    }
+    if (sharedConflicts.size) {
+      problems.push('audio.json has conflicting metadata across zones for: ' + [...sharedConflicts].sort().join(', '))
+    }
+    const extra = Object.keys(audioJson).filter(key => !expectedZones.includes(key))
+    if (extra.length) problems.push('audio.json has entries for no held zone: ' + extra.join(', '))
+  }
+  return problems
+}
+
+function collectReceiptMetadata (record, zoneId, trackMetadata, metaConflicts, receiptStreamed) {
+  if (!isObject(record)) return
+  const zone = zoneId ? campaign.zones.find(entry => entry.id === zoneId) : null
+  const sk = zone ? zone.issuer >= FIRST_SK_ISSUER : false
+  const defaultRate = isPositiveInt(record.music?.sampleRate) && (!sk || record.music.sampleRate === 44100)
+    ? record.music.sampleRate : (sk ? 44100 : null)
+  const entries = [
+    ...(isTrack(record.music) ? [{track: record.music, isMusic: true, isStreamed: false}] : []),
+    ...(isTrack(record.bossMusic) ? [{track: record.bossMusic, isMusic: false, isStreamed: false}] : []),
+    ...(isTrack(record.invincibilityMusic) ? [{track: record.invincibilityMusic, isMusic: false, isStreamed: false}] : []),
+    ...(Array.isArray(record.act2Music) ? record.act2Music.filter(isTrack).map(track => ({track, isMusic: false, isStreamed: true})) : []),
+  ]
+  for (const {track, isMusic, isStreamed} of entries) {
+    if (isStreamed) receiptStreamed.add(track.name)
+    if (!isRecorded(track, {sk, isMusic, isStreamed, defaultRate})) continue
+    if (!mergeTrackMeta(trackMetadata, trackMeta(track, defaultRate))) metaConflicts.add(track.name)
+  }
+}
+
+/**
+ * Collect receipt validation problems, measured track metadata & optional intro inventory for archive verification.
+ * @param {string[]} zoneIds
+ * @param {{acts?: number[] | null, receipts?: unknown[], combined?: boolean, requireFullCampaign?: boolean}} [options]
+ */
+export function audioArchiveContext (zoneIds, {acts = null, receipts = [], combined = false, requireFullCampaign = false} = {}) {
+  const problems = []
+  if (new Set(zoneIds).size !== zoneIds.length) problems.push('archive expectedZones lists duplicate zones')
+  const actsErr = zoneIds.length
+    ? combinedActsProblem(zoneIds, acts, 'archive')
+    : (acts !== null && acts !== undefined && !isValidActs(acts) ? 'archive has invalid acts ' + String(acts) : null)
+  if (actsErr) problems.push(actsErr)
+  if (!actsErr && requireFullCampaign && acts !== null && acts !== undefined) {
+    const incomplete = zoneIds.filter(id => {
+      const zone = campaign.zones.find(entry => entry.id === id)
+      return zone && selectedMaps(zone, acts, true).length !== zone.maps.length
+    })
+    if (incomplete.length) problems.push('full campaign requires all acts, not ' + acts.join(', '))
+  }
+  const aligned = zoneIds.length > 0 && receipts.length === zoneIds.length
+  if (receipts.length > 0 && zoneIds.length > 0 && !aligned) {
+    problems.push('archive audio receipts count ' + receipts.length + ' does not match expected zones count ' + zoneIds.length)
+  }
+  const receiptActs = requireFullCampaign ? null : acts
+  if (aligned && !actsErr) {
+    const audioProblems = zoneIds.length === 1
+      ? audioReceiptMissingMusic(receipts[0], {zone: zoneIds[0], acts: receiptActs})
+      : audioReceiptMissingMusic(Object.fromEntries(zoneIds.map((id, i) => [id, receipts[i]])), {expectedZones: zoneIds, acts: receiptActs})
+    problems.push(...audioProblems)
+  }
+  const trackMetadata = new Map(), metaConflicts = new Set(), receiptStreamed = new Set(), optionalIntros = new Set()
+  let hasNonCreateSkZone = false
+  if (aligned) {
+    for (const [i, id] of zoneIds.entries()) {
+      const zone = campaign.zones.find(entry => entry.id === id)
+      if (zone) {
+        if (zone.issuer <= FIRST_SK_ISSUER) hasNonCreateSkZone = true
+        const maps = selectedMaps(zone, receiptActs, combined)
+        const marked = Array.isArray(receipts[i]?.missingMusic) ? receipts[i].missingMusic : []
+        if (maps.length) {
+          for (const intro of zoneAudioSpec(zone, maps).optionalStreamed) {
+            if (!marked.includes(intro.slice(0, -'-intro'.length))) optionalIntros.add(intro)
+          }
+        }
+      }
+      collectReceiptMetadata(receipts[i], id, trackMetadata, metaConflicts, receiptStreamed)
+    }
+  } else {
+    for (const record of receipts) collectReceiptMetadata(record, null, trackMetadata, metaConflicts, receiptStreamed)
+    if (metaConflicts.size) problems.push('audio receipts have conflicting metadata for: ' + [...metaConflicts].sort().join(', '))
+  }
+  return {problems, aligned, actsErr, trackMetadata, receiptStreamed, optionalIntros, hasNonCreateSkZone, engineIntros: Object.values(ENGINE_INTROS)}
+}
+
+// validate combined campaign zone & profile coverage; rejects single zones, partial &K manifests & prototypes
+export function campaignMultiProblems ({zoneId, zoneIds, archiveIds, zoneOrder, skZones, requireFullSk = false}) {
+  const problems = []
+  const hasSk = Array.isArray(zoneIds) && zoneIds.some(id => skZones.includes(id))
+  if (requireFullSk && zoneId !== 'multi') {
+    problems.push('campaign release requires zones/multi, not single zone ' + String(zoneId))
+  }
+  if (requireFullSk || hasSk) {
+    if (!Array.isArray(zoneIds) || !isDeepStrictEqual(zoneIds, zoneOrder)) {
+      const missing = Array.isArray(zoneIds) ? zoneOrder.filter(id => !zoneIds.includes(id)) : zoneOrder
+      const detail = missing.length ? 'missing ' + missing.join(', ') : 'wrong zone order or extra zones'
+      problems.push('combined &K campaign requires all ' + zoneOrder.length + ' zones in order (' + detail + ')')
+    }
+    const ids = Array.isArray(archiveIds) ? archiveIds : []
+    for (const required of ['turbowarp', 'turbowarp-hfr']) {
+      if (!ids.includes(required)) problems.push('combined &K campaign requires archive profile ' + required)
+    }
+    const unsupported = ids.filter(id => id !== 'turbowarp' && id !== 'turbowarp-hfr')
+    if (requireFullSk && unsupported.length) {
+      problems.push('combined &K campaign release accepts only turbowarp and turbowarp-hfr, not ' + unsupported.join(', '))
+    }
+  }
+  return problems
 }
 
 // count zip entries & total uncompressed encoded asset bytes (excluding project.json), with zip64 support

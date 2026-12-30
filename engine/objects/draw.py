@@ -26,6 +26,8 @@ class DrawPolicy(TypedDict, total=False):
     drawAlias: dict[str, str]
     # row kind -> its sheet variant
     rowVariant: dict[str, str]
+    # raw pool row kind -> internal maps that use it (shared unless listed)
+    poolMaps: dict[str, list[int]]
     # (state, kind) -> a projectile state's sheet variant, or None
     stateVariant: Callable[[int, str], str | None]
     # costume frame suffixes in the order the debris sheet stores them
@@ -34,6 +36,8 @@ class DrawPolicy(TypedDict, total=False):
     stateKinds: Callable[..., dict[int | str, str]]
     # the kind a projectile state this build cannot reach draws as (default explosion)
     defaultShot: str
+    # internal maps that use states falling back to defaultShot (shared unless listed)
+    defaultShotMaps: list[int]
     # the boss flash rename: flashName(name, kind=, frame=, flash=, flash_of=, has=) -> name
     flashName: Callable[..., str]
     # the palette set labels, in selector order (default ['intro'])
@@ -149,6 +153,8 @@ class _ObjectDrawBuilder:
     policy: DrawPolicy | None = None
     flash_rows: dict | None = None
     animal_kinds: dict | None = None
+    # internal map -> art bank for the web loader, including private maps sharing a bank
+    map_banks: dict[int, int] | None = None
 
     # the name chain's lookups, from the catalog records & the zone's policy
     def __post_init__(self):
@@ -165,6 +171,10 @@ class _ObjectDrawBuilder:
                          if _is_base(record) and (record.get('paletteCycle') or {}).get('frames')}
         self.palette_sets = ['intro'] if self.policy.get('paletteSets') is None else self.policy['paletteSets']
         self.set_of = [_labelled(self.drawn, label) for label in self.palette_sets]
+        # the flash runs first, so a flipped mine needs the same palette switch on its lit frame
+        for names in self.set_of:
+            names.update({self.flash_of[base]: self.flash_of[twin] for base, twin in names.items()
+                          if base in self.flash_of and twin in self.flash_of})
         self.draw_alias = draw_alias_of(self.policy)
         # a projectile slot's drawn kind follows its state; the engine's effect states are the ring sparkle & the two
         # explosions, and a state this build cannot reach draws as the zone's default shot; an animal row's states
@@ -175,8 +185,9 @@ class _ObjectDrawBuilder:
         # * a zone state the animals' states would hide draws as an animal; a zone state past them extends the list
         if self.animal_kinds is not None and set(own_state_kinds) & set(_by_state(self.animal_kinds)):
             raise ValueError('Object projectile states ' + str(sorted(own_state_kinds)) + " take an animal's state")
-        self.state_kinds = {**own_state_kinds, 3: 'ring', 4: 'explosion', 5: 'boss-explosion',
-                            **_by_state(self.animal_kinds)}
+        shared = {3: 'ring', 4: 'explosion', 5: 'boss-explosion', **_by_state(self.animal_kinds)}
+        self.zone_states = own_state_kinds.keys() - shared.keys()
+        self.state_kinds = {**own_state_kinds, **shared}
         self.default_shot = 'explosion' if self.policy.get('defaultShot') is None else self.policy['defaultShot']
         # each flashing kind's flag, in flash_rows order
         self.flash_keys = list(self.flash_rows)
@@ -447,8 +458,56 @@ class _ObjectDrawBuilder:
             if id and self.by_id(id).max < 0 and js_truthy(self.rows[i].get('visible')):
                 raise ValueError(f"Object row {i + 1} ({self.rows[i]['kind']}) is visible but has no art")
 
+    def map_mask(self, maps=None):
+        return sum(1 << (act - 1) for act in self.map_banks if maps is None or act in maps)
+
+    # the pool overlaps the first two ranges. when a build starts at act 2, it's still
+    # the run before that map's first placement, also walked by the private arena
+    def row_mask(self, n):
+        mask = 0
+        for act in self.map_banks:
+            span = self.row_ranges[f'act{act}']
+            if span['start'] <= n < span['start'] + span['count']:
+                if mask or ('objects' in span and n < span['objects'][0]):
+                    return self.map_mask(self.policy.get('poolMaps', {}).get(self.rows[n - 1]['kind']))
+                mask = 1 << (act - 1)
+        return mask
+
+    # ask the same zone policy which states each bank needs on its own. engine effects, animals &
+    # states only the combined build declares remain shared
+    def state_maps(self, count):
+        all_maps = self.map_mask()
+        default_mask = self.map_mask(self.policy.get('defaultShotMaps'))
+        masks = [all_maps if state in self.state_kinds else default_mask for state in range(count)]
+        kinds = self.policy.get('stateKinds')
+        if not kinds:
+            return masks
+        by_bank = {}
+        for bank in self.acts:
+            held = [bank]
+            by_bank[bank] = _by_state(kinds(held.__contains__, held))
+        for state in self.zone_states:
+            mask = sum(1 << (act - 1) for act, bank in self.map_banks.items() if state in by_bank[bank])
+            masks[state] = mask or all_maps
+        return masks
+
+    # a placement can share a pool's kind, and several kinds or states can draw the same
+    # sheet. palette twins inherit every use of the base
+    def sheet_maps(self, row_sheets, state_sheets):
+        masks = [0] * len(self.sheets)
+        for n, sheet in enumerate(row_sheets, 1):
+            if sheet:
+                masks[sheet - 1] |= self.row_mask(n)
+        for sheet, mask in zip(state_sheets, self.state_maps(len(state_sheets)), strict=True):
+            masks[sheet - 1] |= mask
+        for sheet in self.sheets:
+            for twin in sheet.twins or []:
+                if twin:
+                    masks[twin - 1] |= masks[sheet.id - 1]
+        return masks
+
     # the draw's sheet & table lists, plus the twin list when the swap indexes it
-    def lists(self, state_sheets, palette):
+    def lists(self, row_sheets, state_sheets, palette):
         sheets = self.sheets
         lists = {
             'sheet_base': [sheet.base for sheet in sheets],
@@ -459,6 +518,8 @@ class _ObjectDrawBuilder:
             'sheet_by_state': state_sheets,
             'draw_table': self.table,
         }
+        if self.map_banks and len(self.map_banks) > 1:
+            lists['sheet_maps'] = self.sheet_maps(row_sheets, state_sheets)
         if palette is not None and palette.get('sheets'):
             lists['sheet_twin'] = [(sheet.twins[k] if sheet.twins else 0) or sheet.id
                                    for k in range(len(self.palette_sets)) for sheet in sheets]
@@ -483,7 +544,8 @@ class _ObjectDrawBuilder:
         self.check_hidden(row_sheets)
         sheets = self.sheets
         return {
-            'rowSheets': row_sheets, 'ids': ids, 'idsOf': self.ids_of, 'lists': self.lists(state_sheets, palette),
+            'rowSheets': row_sheets, 'ids': ids, 'idsOf': self.ids_of,
+            'lists': self.lists(row_sheets, state_sheets, palette),
             'palette': palette, 'cycle': any(sheet.cycle for sheet in sheets),
             'flash': any(sheet.flash for sheet in sheets), 'hit': any(sheet.hit for sheet in sheets),
             'sheets': sheets, 'tableNames': self.table_names,
@@ -496,12 +558,12 @@ class _ObjectDrawBuilder:
 # palette sets: engine/NOTES.md#object_draw_tables
 # * act2_frames & frame_set map a kind to its frames in first-seen order (js's Map of Sets): a dict of lists or of
 # dict keys, never a python set, whose order the frame clamp's first frame would lose; state keys are ints
-# ! keeps engine/objects/runtime.py's keyword call as is, so its arg count stays (noqa PLR0913)
+# map_banks is supplied only for multi-map &k desktop builds, keeping the extra list out of stock archives
 def object_draw_tables(*, rows, row_ranges, acts, entries, number, drawn, act2_frames, frame_set,  # noqa: PLR0913
-                       policy: DrawPolicy | None = None, flash_rows=None, animal_kinds=None):
+                       policy: DrawPolicy | None = None, flash_rows=None, animal_kinds=None, map_banks=None):
     return _ObjectDrawBuilder(rows=rows, row_ranges=row_ranges, acts=acts, entries=entries, number=number, drawn=drawn,
                               act2_frames=act2_frames, frame_set=frame_set, policy=policy, flash_rows=flash_rows,
-                              animal_kinds=animal_kinds).build()
+                              animal_kinds=animal_kinds, map_banks=map_banks).build()
 
 
 @dataclass(kw_only=True)

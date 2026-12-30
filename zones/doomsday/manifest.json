@@ -1,0 +1,18 @@
+{
+  "id": "doomsday",
+  "name": "The Doomsday Zone",
+  "prefix": "ddz",
+  "label": "Doomsday",
+  "source": "Sonic 3 & Knuckles lock-on",
+  "acts": {
+    "1": {"widthChunks": 20, "heightChunks": 6, "start": [0, -256], "water": null}
+  },
+  "archives": [
+    {"profile": "turbowarp", "acts": [1], "tier": "max"},
+    {"profile": "turbowarpHfr", "acts": [1], "tier": "max"}
+  ],
+  "simulation": {"id": "ddz_simulation", "name": "Doomsday Simulation"},
+  "backdrop": "Doomsday backdrop",
+  "catalogs": ["media-catalog.json.gz", "polish-assets.json", "../../assets/player-catalog.json", "../../assets/characters-catalog.json"],
+  "decoded": "reference/doomsday/decoded"
+}

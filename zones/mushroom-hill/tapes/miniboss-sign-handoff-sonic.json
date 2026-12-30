@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "description": "Sonic: wake the Act 1 boss, then seed only the post-defeat sign with three rings and a four-minute clock. The sign lands, the map moves 16896 pixels into Act 2 while the results still say Act 1, and the 400-point tally opens Act 2. Combat is skipped.",
+  "ticks": 1400,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 121, "set": {"obj_boss_controlled": 0, "mhz_intro_carry": 0, "mhz_intro_mode": 0, "mhz_intro_state": 0, "mhz_tails_alone_glide": 0, "obj_checkpoint_number": 1, "checkpoint_x": 400, "checkpoint_y": -1388, "s3k_sidekick": 0}},
+    {"tick": 151, "set": {"player_x": 17208, "player_y": -1965, "previous_x": 17208, "previous_y": -1965, "camera_x": 17208, "camera_y": -1965, "camera_native_x": 17208, "camera_native_y": -1981, "s3k_camera_follow_y": -1965, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 0, "rolling": 0, "surface_angle": 0, "obj_standing": 0, "invulnerable_ticks": 2000}},
+    {"tick": 221, "set": {"mhz_mb_sign_x": 17208, "s3k_transition_state": 1, "s3k_transition_ticks": 0, "obj_boss_defeated": 1, "s3k_timer_ticks": 14400, "rings": 3, "score": 1000}}
+  ],
+  "expect": {
+    "155": {"mhz_mb_arena": "1", "obj_boss_hp": "6"},
+    "330": {"s3k_act": 1, "s3k_act_shown": 1, "s3k_transition_state": 1},
+    "671": {"s3k_act": "2", "s3k_act_shown": 1, "s3k_transition_state": "2", "s3k_transition_lock": "1", "mhz_mb_handoff": "2", "rings": 3, "s3k_results_ring": 300},
+    "1400": {"mode": "play", "s3k_act": "2", "s3k_act_shown": "2", "s3k_transition_state": "0", "mhz_mb_handoff": "0", "rings": "0", "s3k_results_total": 400, "score": 1400, "obj_checkpoint_number": "0", "deaths": "0"}
+  }
+}

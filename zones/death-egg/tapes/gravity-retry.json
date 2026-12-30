@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "description": "Unverified seeded diagnostic. Place Sonic on the Act 2 transporter at 2768, -2476. Check the gravity reversal and release, then cross the upper kill line and respawn under normal gravity.",
+  "ticks": 490,
+  "inputs": [
+    {"tick": 1, "set": {"s3k_act_request": 2, "s3k_character": 1}},
+    {"key": "z", "from": 13, "to": 17},
+    {"tick": 151, "set": {"player_x": 2768, "player_y": -2476, "previous_x": 2768, "previous_y": -2476, "camera_x": 2768, "camera_y": -2476, "camera_native_x": 2768, "camera_native_y": -2492, "s3k_camera_follow_y": -2476, "vx": 0, "vy": 0, "ground_speed": 0, "grounded": 1, "rolling": 0, "surface_angle": 0, "obj_standing": 0}},
+    {"tick": 300, "set": {"player_y": 512, "previous_y": 512, "vy": 0}}
+  ],
+  "expect": {
+    "150": {"s3k_act": 2, "s3k_gravity": "1"},
+    "155": {"obj_controlled": "true", "s3k_gravity": "1"},
+    "272": {"s3k_gravity": -1},
+    "290": {"s3k_gravity": -1, "obj_controlled": "false"},
+    "300": {"deaths": 1, "s3k_dead": "1", "s3k_death_cause": "fall"},
+    "490": {"s3k_act": 2, "s3k_respawns": 1, "lives": 2, "s3k_gravity": "1", "obj_controlled": "false"}
+  }
+}

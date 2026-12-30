@@ -32,14 +32,18 @@ def release_icon():
     return [L.obj_monitor_rows.append(V.obj_i), L.obj_monitor_y.append(get('y')), L.obj_monitor_age.append(0)]
 
 
-def rise_icons():
+def rise_icons(*, inverts=False):
     slot = V.obj_monitor_slot
     age = L.obj_monitor_age[slot]
+    # sub_1D820 follows the broken monitor's render flag even after the player changes gravity
+    step = 3 - age * (3 / RISE_TICKS)
+    if inverts:
+        step = step * get('flip_y', L.obj_monitor_rows[slot])
     return procedure('s3k_raise_monitor_icons', [
         slot.set(L.obj_monitor_rows.length),
         repeat(slot, [
             when(age < RISE_TICKS, [
-                L.obj_monitor_y.replace(slot, L.obj_monitor_y[slot] + (3 - age * (3 / RISE_TICKS))),
+                L.obj_monitor_y.replace(slot, L.obj_monitor_y[slot] + step),
             ]),
             L.obj_monitor_age.replace(slot, age + 1),
             when(age.eq(RISE_TICKS + HOLD_TICKS), [
@@ -53,11 +57,13 @@ def rise_icons():
 
 
 # the same 16 x 16 screen & pivot as angel island's monitor-content poses, cut from the whole monitor
-def _screen(entry):
+def _screen(entry, inverted=False):
     image = read_png((ROOT / entry['path']).read_bytes())
     left, top = int(entry['pivot']['x']) - 8, int(entry['pivot']['y']) - 13
     stride = image['width'] * 4
-    pixels = b''.join(image['data'][y * stride + left * 4:y * stride + (left + 16) * 4] for y in range(top, top + 16))
+    rows = range(top, top + 16)
+    pixels = b''.join(image['data'][y * stride + left * 4:y * stride + (left + 16) * 4]
+                      for y in (reversed(rows) if inverted else rows))
     return {'width': 16, 'height': 16, 'data': pixels}
 
 
@@ -71,31 +77,38 @@ def icon_art(catalog, zone, chars, emit):
         oneup = catalog['polish']['oneUp']
         records.update({entry['name']: entry for entry in oneup['images']})
         faces.update({character: names[0] for character, names in oneup['zones'][zone].items()})
-    return [
+    icons = [
         emit('monitor-icon-' + face + suffix, _screen(records[name + suffix]), {'x': 8, 'y': 13})
         for face, name in faces.items() for suffix in suffixes
     ]
+    if zone == 'death-egg':
+        icons.extend(emit('monitor-icon-' + face + '-flip-y', _screen(records[name], inverted=True), {'x': 8, 'y': 3})
+                     for face, name in faces.items())
+    return icons
 
 
 # recover the last upward step while the camera is interpolated. the stored position stays on the simulation tick
-def icon_y(slot, interpolated):
+def icon_y(slot, interpolated, *, inverts=False):
     y = L.obj_monitor_y[slot]
     if not interpolated:
         return y
     age = L.obj_monitor_age[slot]
     rising = V.hfr_swapped & (age > 0) & ~(age > RISE_TICKS)
     step = 3 - (age - 1) * (3 / RISE_TICKS)
+    if inverts:
+        step = step * get('flip_y', L.obj_monitor_rows[slot])
     return y - step * (1 - V.hfr_alpha) * rising
 
 
 # the high object band sits above foreground terrain and behind a high-priority player
-def icon_target(*, chars, place, wdy, wet, interpolated):
+def icon_target(*, chars, place, wdy, wet, interpolated, inverts=False):
     slot, face = V.monitor_icon_index, V.monitor_icon_face
-    row, y = L.obj_monitor_rows[slot], icon_y(slot, interpolated)
+    row, y = L.obj_monitor_rows[slot], icon_y(slot, interpolated, inverts=inverts)
     draw = procedure('s3k_draw_monitor_icons', [
         slot.set(1), repeat(L.obj_monitor_rows.length, [
             face.set(get('frame', row)),
             when(face.eq(2), [by_char([], [face.set('tails')], [face.set('knuckles')])]) if chars else [],
+            when(get('flip_y', row).eq(-1), [face.set(join(face, '-flip-y'))]) if inverts else [],
             when(y < V.s3k_water_visual_y, [face.set(join(face, '-wet'))]) if wet else [],
             costume(join('monitor-icon-', face)), place(get('x', row) - V.camera_x, wdy(y - V.camera_y)), stamp(),
             slot.change(1),

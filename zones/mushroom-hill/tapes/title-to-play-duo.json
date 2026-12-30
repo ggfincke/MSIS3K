@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "description": "Unverified input-only route. Choose duo on the native title, then play the opening and jump. Start with empty character storage.",
+  "ticks": 840,
+  "inputs": [
+    {"key": "up", "from": 9, "to": 11},
+    {"key": "down", "from": 25, "to": 27},
+    {"key": "z", "from": 33, "to": 37},
+    {"key": "right", "from": 740, "to": 780},
+    {"key": "z", "from": 755, "to": 759}
+  ],
+  "expect": {
+    "28": {"s3k_character": 0, "mode": "title"},
+    "60": {"mhz_intro_mode": "1", "mhz_intro_state": "2", "mhz_intro_carry": "1", "obj_boss_controlled": "1", "s3k_sidekick": "3", "s3k_character": 0},
+    "180": {"mhz_intro_carry": "0", "obj_boss_controlled": "0", "grounded": "1", "mhz_intro_mode": "0", "mhz_intro_state": "0", "s3k_sidekick": "1"},
+    "730": {"mhz_intro_mode": "0", "mhz_intro_state": "0", "s3k_sidekick": "1"},
+    "758": {"s3k_jumping": "1", "grounded": "0"},
+    "840": {"mode": "play", "s3k_act": 1, "s3k_act_shown": 1, "deaths": "0", "lives": "3", "mhz_intro_mode": "0", "mhz_intro_carry": "0", "obj_checkpoint_number": "0"}
+  }
+}
