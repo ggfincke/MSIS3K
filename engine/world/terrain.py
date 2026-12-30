@@ -5,7 +5,7 @@ import math
 from collections.abc import Callable
 from typing import Required, TypedDict
 
-from engine.core.acts import for_act
+from engine.core.acts import act_names, for_act
 from engine.core.blocks import L, V, call, declare, floor, join, list_, procedure, receive, repeat, sub, until, when
 from engine.core.blocks import mod as mod_block
 from engine.core.fence import stamper
@@ -29,10 +29,15 @@ def detailed():
 
 # each script's body runs as one warp procedure the script calls
 def sprite(id, name, declarations, scripts, costumes=None, properties=None):
-    procedures = [procedure(source['id'] + '_warp', source['file']['root']['body']['blocks']) for source in scripts]
-    # each script keeps its hat & everything else, its body swapped for the call
+    procedures = [
+        procedure(source['id'] + '_warp', source['file']['root']['body']['blocks'],
+                  comment=source.get('editorComment'))
+        for source in scripts
+    ]
+    # each script keeps its hat & other metadata, its body swapped for the call & any note moved to its warp procedure
     calls = [
-        {**source, 'file': {**source['file'], 'root': {**source['file']['root'], 'body': {'blocks': [call(warp['id'])]}}}}
+        {**{key: value for key, value in source.items() if key != 'editorComment'},
+         'file': {**source['file'], 'root': {**source['file']['root'], 'body': {'blocks': [call(warp['id'])]}}}}
         for source, warp in zip(scripts, procedures)
     ]
     return {
@@ -151,7 +156,7 @@ def cell_slots(table, chunk_count):
                          f'{js_number_text(cells_a_chunk)} cells a chunk')
     passes = [[None] * (chunk_count * stride) for _ in PASSES]
     for id, by_pass in js_entries(table['chunks']):
-        if not int(id) < chunk_count:
+        if not 0 <= int(id) < chunk_count:
             raise ValueError(f'Cell table chunk {id} is past the {js_number_text(chunk_count)} chunk ids')
         for pass_, by_variant in js_entries(by_pass):
             for variant, cells in js_entries(by_variant):
@@ -292,9 +297,12 @@ class _CellTables:
 RUN_SPAN = 1000
 
 
+def _run_span(columns):
+    return max(RUN_SPAN, columns + 2)
+
+
 def cell_runs(occupied, rows, columns, prefix):
-    if columns >= RUN_SPAN - 1:
-        raise ValueError(f'{prefix} has {js_number_text(columns)} columns, past what a run item holds')
+    span = _run_span(columns)
     first, runs = [], []
     for r in range(rows):
         first.append(len(runs) + 1)
@@ -305,8 +313,8 @@ def cell_runs(occupied, rows, columns, prefix):
             end = c + 1
             while end < columns and js_truthy(occupied(r, end)):
                 end += 1
-            runs.append(c * RUN_SPAN + end)
-        runs.append(RUN_SPAN * RUN_SPAN - 1)
+            runs.append(c * span + end)
+        runs.append(span * span - 1)
     return [list_(prefix + '_run_row', first), list_(prefix + '_runs', runs)]
 
 
@@ -339,6 +347,8 @@ class TerrainParams(TypedDict, total=False):
     act: Required[int]
     id_prefix: Required[str]
     rows: Required[int]
+    columns: int
+    mutable: bool
     locals_: Required[list[str]]
     blanks: Required[list[int]]
     cell: Required[Callable[..., list] | None]
@@ -358,6 +368,16 @@ class TerrainParams(TypedDict, total=False):
     renders: tuple[str, str] | list[str] | None
     camera: tuple[object, object] | None
     active: object
+
+
+# an offset plane can move completely offscreen. never scan beyond its end-of-row sentinel
+def _bounded_row(params, get, put, view_columns, body):
+    if 'columns' not in params:
+        return body
+    width = params['columns']
+    if not params.get('camera') and params.get('bands') is None and width + view_columns < _run_span(width) - 1:
+        return body
+    return [when(get('first_column') < width, [when(get('end') > width, [put('end', width)]), body])]
 
 
 # one act's terrain as two stamping scripts, low then high priority, tiling the view w/ cell_size px cells off
@@ -384,6 +404,8 @@ def terrain_passes(params: TerrainParams):
     # a cell's left or top edge sits up to cell_size - 1 px before the view's, so these many columns & rows cover it; k
     # cells span a 128 px chunk
     columns, k = math.ceil(view['width'] / cell_size) + 1, 128 / cell_size
+    span = _run_span(params.get('columns', 0))
+    mutable = params.get('mutable', False)
     view_bands = [{'top': 0, 'bottom': view['height'], 'x': camera[0], 'y': camera[1]}] if bands is None else bands
 
     def stamper_pass(pass_, priority):
@@ -405,7 +427,7 @@ def terrain_passes(params: TerrainParams):
             return get('row') if map_row is None else get('map_row')
 
         def run_from():
-            return floor(get('span') / RUN_SPAN)
+            return floor(get('span') / span)
 
         next_run = [get('run').change(1), put('span', table('runs', get('run')))]
         # an animated cell's frame on its sequence's clock: the stage clock, or its bank's own
@@ -448,12 +470,12 @@ def terrain_passes(params: TerrainParams):
                 put('column', get('first_column')),
                 put('run', table('run_row', (at_row() % rows if wrap_rows else at_row()) + 1)),
                 put('span', table('runs', get('run'))),
-                until(get('span') % RUN_SPAN > get('column'), next_run),
+                until(get('span') % span > get('column'), next_run),
                 put('chunk_end', -1),
                 put('line_from', costumes.length),
                 until(~(run_from() < get('end')), [
                     when(run_from() > get('column'), [put('column', run_from())]),
-                    put('stop', get('span') % RUN_SPAN),
+                    put('stop', get('span') % span),
                     when(get('stop') > get('end'), [put('stop', get('end'))]),
                     repeat(get('stop') - get('column'), [
                         # one slot lookup per chunk: the cell hook & its slot hold until the run leaves the chunk
@@ -528,7 +550,7 @@ def terrain_passes(params: TerrainParams):
         #   which fixes every stamp's cell value & world position; clocks & the in-cell camera apply at the replay
         def band_body(band, b):
             names = band_names(b)
-            top, body = sub(0, band['y']) - 180, record_row(names)
+            top, body = sub(0, band['y']) - 180, _bounded_row(params, get, put, columns, record_row(names))
             in_map = body if wrap_rows else when(~(at_row() < 0) & (at_row() < rows), body)
             if map_row is not None:
                 in_map = [put('map_row', map_row(get('row'))), in_map]
@@ -551,7 +573,7 @@ def terrain_passes(params: TerrainParams):
                 put('first_column', floor(sub(band['x'], view['halfWidth']) / cell_size)),
                 put('first_row', floor((top + band['top'] if js_truthy(band['top']) else top) / cell_size)),
                 key_now,
-                when(~get('key_now').eq(V[names['key']]), record),
+                record if mutable and not key else when(~get('key_now').eq(V[names['key']]), record),
                 replay(band, names),
             ]
 
@@ -568,7 +590,9 @@ def terrain_passes(params: TerrainParams):
         render = receive(id + '_render', message, [
             when(active(), [for_act(acts, act, drawn if shown is None else [when(shown, drawn)])]),
         ])
-        return {'declarations': declarations, 'script': render}
+        # a retry can restore an older layout and rewind its change counter to the last cached value
+        stale = [V[band_names(b)['key']].set('') for b in range(len(view_bands))] if mutable and key else []
+        return {'declarations': declarations, 'script': render, 'invalidate': stale}
 
     return [stamper_pass(pass_, priority) for priority, pass_ in enumerate(PASSES)]
 
@@ -602,6 +626,7 @@ class ActCellHooks(TypedDict, total=False):
     cell: Callable[..., list]
     clock: object
     bands: list[TerrainBand]
+    camera: tuple[object, object]
     key: list
     # animation bank name -> its own clock reporter, in both helpers
     clocks: dict[str, object]
@@ -629,6 +654,9 @@ class TerrainPlane(TypedDict, total=False):
     # its camera centre in its own px, y up w/ its top edge at 0 (camera_x & camera_y over the act's map)
     x: Required[object]
     y: Required[object]
+    bands: list[TerrainBand]
+    # zero-based live variant in the act's shared cell table
+    variant: object
     # (the view's cell row) -> the plane's cell row it shows (default itself); a row past the plane draws nothing
     row: Callable[[object], object]
     # it draws only while this holds (default whenever its act is live)
@@ -643,7 +671,7 @@ def _none_at(_row, _column):
 
 # the chunks a hook names at each cell of a height x width chunk map must be ids the act's cell table numbers
 def _check_extra(where, extra, height, width, count):
-    if any(chunk >= count for r in range(height) for c in range(width) for chunk in extra(r, c)):
+    if any(not 0 <= chunk < count for r in range(height) for c in range(width) for chunk in extra(r, c)):
         raise ValueError(f"{where} can draw a chunk past its cell table's ids")
 
 
@@ -677,22 +705,28 @@ def _plane_chunks(plane, where, count, can_draw):
 # its row & cell read its layout list at its mapped row, a water act's dry variant
 def _plane_params(plane, table_id, k, variants):
     width, layout = plane['width'], plane['layout']
+    key = list(plane.get('key') or [])
+    if 'variant' in plane and (key or not (plane.get('drawnAt') or plane.get('row'))):
+        key.append(plane['variant'])
 
     def row(get, put, _priority=None):
         return [put('row_base', floor(get('map_row') / k) * width + 1)]
 
     def cell(get, put, _priority=None):
         chunk = L[layout][get('row_base') + floor(get('column') / k)]
-        return [put('lookup', chunk * variants + 1 if variants > 1 else chunk + 1)]
+        slot = chunk * variants + 1 if variants > 1 else chunk + 1
+        return [put('lookup', slot + plane['variant'] if 'variant' in plane else slot)]
 
     return {
         'id_prefix': plane['id'], 'table_prefix': table_id, 'rows': plane['height'] * k, 'locals_': ['row_base'],
-        'row': row, 'cell': cell, 'key': plane.get('key'), 'map_row': plane.get('row') or (lambda r: r),
+        'columns': width * k, 'bands': plane.get('bands'),
+        'mutable': bool(plane.get('drawnAt') or plane.get('row')),
+        'row': row, 'cell': cell, 'key': key, 'map_row': plane.get('row') or (lambda r: r),
         'renders': plane['renders'], 'camera': (plane['x'], plane['y']), 'active': plane.get('active'),
     }
 
 
-# one act's cells from the manifest's prefix & act size & the act's catalog section; ids prefix (act 1) or prefix+'2';
+# each map's cells use its internal suffix, even when it shares the previous map's displayed act
 # finish(art) gives each pass's tables, runs & terrain_passes scripts (the act's, then each plane's); a wrapping act
 # (the manifest act's wrap) wraps its rows. what it returns: engine/NOTES.md#_act_cells
 def _act_cells(act, *, manifest, section, view, acts, hooks: ActCellHooks):
@@ -705,7 +739,7 @@ def _act_cells(act, *, manifest, section, view, acts, hooks: ActCellHooks):
     bank_clocks = [own for _, own in js_entries(clocks)] if clocks is not None else []
     act_size = keyed(manifest['acts'], act)
     width_chunks, height_chunks, wrap = act_size['widthChunks'], act_size['heightChunks'], act_size.get('wrap')
-    id = manifest['prefix'] + ('' if act == 1 else '2')
+    id = manifest['prefix'] + act_names(act)['suffix']
     records = {e['name']: e for e in section['terrain']}
 
     def record(name):
@@ -721,7 +755,7 @@ def _act_cells(act, *, manifest, section, view, acts, hooks: ActCellHooks):
     placed = [chunk_at(i // width_chunks, i % width_chunks) for i in range(height_chunks * width_chunks)]
     table_ids = [int(chunk_id) for chunk_id, _ in js_entries(table['chunks'])]
     count = chunk_count() if chunk_count else max(placed + table_ids) + 1
-    if max(placed) >= count:
+    if min(placed) < 0 or max(placed) >= count:
         raise ValueError(f"{manifest['label']} act {act} places a chunk past its cell table's ids")
     entries = cell_slots(table, count)
     prune(entries, k)
@@ -761,11 +795,11 @@ def _act_cells(act, *, manifest, section, view, acts, hooks: ActCellHooks):
 
     def finish(art):
         declarations = []
+        width = columns() if columns else width_chunks * k
         for p, pass_ in enumerate(PASSES):
             prefix = id + '_terrain_' + pass_
             declarations += cell_tables(entries[p], table['cellsPerChunk'], prefix, art[p], intro, bank_names)
-            declarations += cell_runs(occupied(entries[p], act_chunks), rows,
-                                      columns() if columns else width_chunks * k, prefix)
+            declarations += cell_runs(occupied(entries[p], act_chunks), rows, width, prefix)
         for plane, chunks in planes:
             for p, pass_ in enumerate(PASSES):
                 declarations += cell_runs(occupied(entries[p], chunks), plane['height'] * k, plane['width'] * k,
@@ -778,13 +812,27 @@ def _act_cells(act, *, manifest, section, view, acts, hooks: ActCellHooks):
         passes = terrain_passes(TerrainParams(
             **shared, id_prefix=id, rows=rows, locals_=hooks['locals'], row=hooks.get('row'), cell=hooks.get('cell'),
             bands=hooks.get('bands'), key=hooks.get('key'), wrap_rows=js_truthy(wrap), stampCell=hooks.get('stampCell'),
-            active=hooks.get('active'),
+            active=hooks.get('active'), camera=hooks.get('camera'), columns=width,
+            mutable=bool(hooks.get('drawnAt') or hooks.get('drawn')),
         ))
         plane_passes = [terrain_passes(TerrainParams(**shared, **_plane_params(plane, id, k, variants)))
                         for plane, _ in planes]
         return declarations, [[part, *(each[p] for each in plane_passes)] for p, part in enumerate(passes)]
 
-    return {'records': [[record(name) for name in cell_names(slots, intro)] for slots in entries], 'finish': finish}
+    return {'records': [[record(name) for name in cell_names(slots, intro)] for slots in entries], 'finish': finish,
+            'prefixes': [id, *(plane['id'] for plane, _ in planes)]}
+
+
+# a boss arena may reuse the preceding map's named tiles. only identical images on the same box can share a name.
+def _terrain_art(cells, priority, blank):
+    records = {}
+    for cell in cells:
+        for record in cell['records'][priority]:
+            earlier = records.setdefault(record['name'], record)
+            if earlier is not record and any(earlier.get(key) != record.get(key)
+                                             for key in ('rgbaSha256', 'width', 'height', 'pivot')):
+                raise ValueError(f'Conflicting terrain art for {record["name"]}')
+    return art_list(records.values(), blank)
 
 
 # the terrain of the acts a build holds, held listing each one's (act, catalog section, hooks) (_act_cells names the
@@ -799,9 +847,15 @@ def _act_cells(act, *, manifest, section, view, acts, hooks: ActCellHooks):
 def terrain_acts(held, *, manifest, view, acts, blank):
     if not js_truthy(manifest.get('prefix')) or not js_truthy(manifest.get('label')):
         raise ValueError(f'Zone manifest {_text(manifest.get("id"))} needs a prefix and a label')
+    held = sorted(held, key=lambda one: one[0])
+    if [act for act, _, _ in held] != sorted(set(acts)):
+        raise ValueError(f'{manifest["label"]} terrain must cover each requested map exactly once')
     cells = [_act_cells(act, manifest=manifest, section=section, view=view, acts=acts, hooks=hooks)
-             for act, section, hooks in sorted(held, key=lambda one: one[0])]
-    art = [art_list([r for c in cells for r in c['records'][p]], blank) for p in range(len(PASSES))]
+             for act, section, hooks in held]
+    prefixes = [prefix for c in cells for prefix in c['prefixes']]
+    if len(set(prefixes)) != len(prefixes):
+        raise ValueError(f'{manifest["label"]} maps and planes must have distinct terrain prefixes')
+    art = [_terrain_art(cells, p, blank) for p in range(len(PASSES))]
     declarations, scripts = [], [[] for _ in PASSES]
     for c in cells:
         tables, passes = c['finish'](art)
@@ -810,11 +864,19 @@ def terrain_acts(held, *, manifest, view, acts, blank):
             scripts[p] += parts
     # a build w/o any of the zone's acts has no terrain
     names = [manifest['label'] + ' Terrain ' + pass_ for pass_ in PASSES] if cells else []
+
+    def scripts_for(p, pass_):
+        resets = [block for part in scripts[p] for block in part['invalidate']]
+        draws = [part['script'] for part in scripts[p]]
+        if resets:
+            draws.append(receive(manifest['prefix'] + '_terrain_' + pass_ + '_reset', 'stage_load', resets))
+        return draws
+
     return {
         'declarations': declarations,
         'targets': [sprite(manifest['prefix'] + '_terrain_' + pass_, name,
                            [d for part in scripts[p] for d in part['declarations']],
-                           [part['script'] for part in scripts[p]], [], {'size': 200})
+                           scripts_for(p, pass_), [], {'size': 200})
                     for p, (pass_, name) in enumerate(zip(PASSES, names))],
         'media': [{'targetName': name, 'entries': art[p]['entries'], 'bitmapResolution': 2}
                   for p, name in enumerate(names)],

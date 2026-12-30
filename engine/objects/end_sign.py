@@ -3,12 +3,14 @@
 
 from engine.core.acts import act_shown, for_act
 from engine.core.blocks import L, V, broadcast, call, floor, procedure, when
-from engine.player.characters import characters_live
+from engine.player import sidekick, super_forms
+from engine.player.characters import P1, P2, characters_live
 from engine.game import shift_frame
 from engine.core.js_compat import js_truthy
+from engine.objects.animals import sign_score
 from engine.objects.rows import abs_, all_, get, put
 from engine.objects.runtime import settle_on_floor
-from engine.objects.terrain import FLOOR, SIDE, object_tile_point
+from engine.objects.terrain import FLOOR, SIDE, object_sensor, object_tile_point
 
 # Wait_FadeToLevelMusic starts the fade & Obj_EndSignControl, which drops the sign 120 ticks later
 # (Obj_EndSignControlDoSign); the fade object restores the level music a tick after that (Obj_Song_Fade_ToLevelMusic)
@@ -51,7 +53,11 @@ def _moved(value, d):
 def _spawn_effect_tail(c):
     if not js_truthy(c['has'](1)):
         return []
+    fresh = []
+    if super_forms.enabled(c.get('view', {}).get('zoneId')):
+        fresh = [put('cooldown', 0, V.obj_projectile_slot), put('visible', 1, V.obj_projectile_slot)]
     return when(V.obj_effect_type > 9, [
+        *fresh,
         put('timer', 2, V.obj_projectile_slot), put('range', 0, V.obj_projectile_slot),
         put('subtype', 0, V.obj_projectile_slot), put('frame', 0, V.obj_projectile_slot),
     ])
@@ -75,15 +81,144 @@ def _player_hit():
 
 # EndSign_CheckWall: past the original screen's edges (camera x - $A0 + $18 & + $128) or w/ a wall $20 ahead,
 # the sideways speed turns over
-def _wall_check():
+def _wall_check(native=False):
+    camera = V.camera_native_x if native else V.camera_x
+    x = floor(get('x')) if native else get('x')
     return when(get('vx') < 0, [
         V.s3k_probe_x.set(get('x') - 0x20), V.s3k_probe_y.set(get('y')), object_tile_point(SIDE),
-        when((get('x') < V.camera_x - 0x88) | V.s3k_probe_solid, [put('vx', 0 - get('vx'))]),
+        when((x < camera - 0x88) | V.s3k_probe_solid, [put('vx', 0 - get('vx'))]),
     ], else_=[when(get('vx') > 0, [
         V.s3k_probe_x.set(get('x') + 0x20), V.s3k_probe_y.set(get('y')), object_tile_point(SIDE),
-        when((get('x') > V.camera_x + 0x88) | V.s3k_probe_solid, [put('vx', 0 - get('vx'))]),
+        when((x > camera + 0x88) | V.s3k_probe_solid, [put('vx', 0 - get('vx'))]),
     ])])
 
+
+# EndSign_CheckPlayerHit reads both centres before MoveSprite2. the row tick decrements cooldown before contact,
+# so the hit itself needs one extra tick to keep all $20 following ticks closed
+def _juggle(player):
+    dx = floor(get('x')) - floor(player.player_x)
+    dy = floor(0 - player.player_y) - floor(0 - get('y'))
+    hit = all_(player.rolling | player.homing_active, player.vy > 0, dx > -32, dx < 33, dy > -25, dy < 24)
+    return when(hit, [
+        V.obj_ax.set(dx), when(V.obj_ax.eq(0), [V.obj_ax.set(8)]),
+        put('vx', V.obj_ax / 16), put('vy', 2), put('cooldown', 33),
+        broadcast('sfx_signpost'), V.score.change(100),
+    ])
+
+
+# ObjCheckFloorDist measures to the last free pixel under the $1e radius. keep the sign's fraction on landing
+def _sign_floor():
+    return [
+        V.s3k_sensor_x.set(floor(get('x'))), V.s3k_sensor_y.set(0 - floor(0 - get('y')) - 31),
+        V.s3k_sensor_direction.set(0), V.s3k_sensor_mask.set(FLOOR),
+        V.s3k_sensor_min.set(-16), V.s3k_sensor_max.set(0), object_sensor(),
+    ]
+
+
+# Obj_EndSignAfter follows death egg's floor when the arena changes under it
+def _follow_floor():
+    return [
+        put('y', get('y') - get('vy')), *_sign_floor(),
+        when(V.s3k_sensor_found, [
+            put('y', get('y') - V.s3k_sensor_distance), put('vy', 0),
+        ], else_=[put('y', get('y') + get('vy')), put('vy', get('vy') - 0x38 / 256)]),
+    ]
+
+
+def _sk_sign(c, falling, landed, face):
+    chars = characters_live(c['view'])
+    partner = when(sidekick.passing() & get('cooldown').eq(0), [_juggle(P2)]) if chars else []
+    # AniRaw_EndSigns1/2 spin past two player faces and eggman, each separated by three edge frames
+    step = floor((get('subtype') + 1) / 2) % 12
+    portrait = floor(V.obj_ax / 4)
+    knux = V.s3k_char.eq(2) if chars else 0
+    return [
+        # undo the projectile step before checking either player. a hit changes this tick's displacement
+        put('x', get('x') - get('vx')),
+        when(get('range').eq(1), [
+            put('y', get('y') - get('vy')),
+            when(get('cooldown').eq(0), [_juggle(P1), partner, when(get('cooldown') > 0, sign_score(c))]),
+            put('vy', get('vy') - 12 / 256),
+            put('x', get('x') + get('vx')), put('y', get('y') + get('vy')), _wall_check(native=True),
+        ]),
+        when(get('range').eq(3), _follow_floor()) if super_forms.inverted_zone(c['view'].get('zoneId')) else [],
+        when(get('range') < 3, [
+            put('subtype', get('subtype') + 1), V.obj_ax.set(step),
+            when((V.obj_ax % 4).eq(0), [put('frame', portrait + portrait.eq(2) + knux * (portrait < 2))],
+                 else_=[put('frame', 3 + V.obj_ax % 4)]),
+            falling,
+        ]),
+        when(all_(get('range').eq(1), ~(get('vy') > 0), ~(get('y') > V.camera_native_y + 32)), [
+            *_sign_floor(),
+            when(V.s3k_sensor_found & (V.s3k_sensor_distance < 0), [
+                put('y', get('y') - V.s3k_sensor_distance), put('vy', 0), put('range', 2),
+                put('cooldown', 65), landed,
+            ]),
+        ]),
+        when(get('range').eq(2) & get('cooldown').eq(0), [
+            put('range', 3), put('vx', 0),
+        ]),
+        when(get('range').eq(3), [put('frame', face)]),
+    ]
+
+
+def _projectile_tail(c, falling, landed):
+    if not js_truthy(c['has'](1)):
+        return []
+    view = c['view']
+    # the original screen's top sits $70 above the camera's centre, so $50 below it is camera y + $20
+    lands = all_(V.s3k_probe_solid, get('vy') < 0, ~(get('y') > V.camera_y + 0x20))
+    # adaptation: the draw admission's box stands in for that range
+    away = (~(abs_(get('x') - V.camera_x) < view['halfWidth'] + 80)
+            | ~(abs_(get('y') - V.camera_y) < view['height'] / 2 + 70))
+    gone = all_(get('range').eq(3), away)
+    # FrameArray_EndSign by Player_mode: sonic's face (0) for sonic & tails or sonic, tails' (1), knuckles' (2),
+    # which is player 1's s3k_char in a characters build
+    face = V.s3k_char if characters_live(view) else 0
+    parent = get('active', get('parent'))
+    if super_forms.enabled(view.get('zoneId')):
+        motion = _sk_sign(c, falling(c), landed(c), face)
+        parent = parent & get('state', get('parent')).eq(10)
+    else:
+        motion = [
+            when(get('range') > 1, [put('x', get('x') - get('vx'))]),
+            when(get('range') < 3, [
+                put('subtype', get('subtype') + 1), V.obj_ax.set(floor(get('subtype') / 2) % 16),
+                when((V.obj_ax % 4).eq(0), [put('frame', V.obj_ax / 4)], else_=[put('frame', 3 + V.obj_ax % 4)]),
+                falling(c),
+            ]),
+            when(get('range').eq(1), [
+                _player_hit(),
+                _wall_check(),
+                put('vy', get('vy') - 12 / 256), V.s3k_probe_x.set(get('x')), V.s3k_probe_y.set(get('y') - 30),
+                object_tile_point(FLOOR),
+                when(lands, [
+                    settle_on_floor(lambda: get('y'), lambda y: put('y', y), 30),
+                    put('vy', 0), put('range', 2), put('cooldown', 64),
+                    landed(c),
+                ]),
+            ]),
+            when(get('range').eq(2) & (get('cooldown') < 1), [put('range', 3), put('frame', face)]),
+        ]
+    return [
+        # Obj_EndSignFall: the sign falls at $C/256 a tick spinning AniRaw_EndSigns (faces 0-3 between edges 4-6, 2
+        # ticks a frame) & lands only $50 below the original screen's top & moving down; on the floor (y radius $1E)
+        # Obj_EndSignLanded spins it $40 more ticks, then shows player 1's face (FrameArray_EndSign)
+        # * the engine's projectile step moves the row by vx & vy first; the landed sign does not move (its x_vel
+        # survives the landing for a hidden monitor's bounce), so it takes that step back
+        when(get('state').eq(10), [
+            put('timer', 2),
+            motion,
+            V.s3k_transition_sign.set(get('range')),
+            # Obj_EndSignAfter (loc_8395E) deletes the shown sign once it leaves the camera's range, freeing both slots
+            when(gone, [put('active', 0)]),
+        ]),
+        # Obj_SignpostStub hangs $18 below the sign
+        when(get('state').eq(11), [
+            put('timer', 2 * parent), put('x', get('x', get('parent'))),
+            put('y', get('y', get('parent')) - 24),
+        ]),
+    ]
 
 # the end sign as effect states 10 (the sign) & 11 (Obj_SignpostStub) in the zone's projectile pool; prefix names the
 # zone's procedures, sign_x(c) the defeated boss's x, shift the act switch's [dx, dy], clear_wait defeat -> act clear
@@ -99,64 +234,20 @@ def end_sign(*, prefix, sign_x, shift=None, clear_wait=CLEAR_WAIT, falling=None,
     # the act the clear & the results read
     shown = act_shown(apparent_act)
 
-    def projectile_tail(c):
-        if not js_truthy(c['has'](1)):
-            return []
-        view = c['view']
-        # the original screen's top sits $70 above the camera's centre, so $50 below it is camera y + $20
-        lands = all_(V.s3k_probe_solid, get('vy') < 0, ~(get('y') > V.camera_y + 0x20))
-        # adaptation: the draw admission's box stands in for that range
-        away = (~(abs_(get('x') - V.camera_x) < view['halfWidth'] + 80)
-                | ~(abs_(get('y') - V.camera_y) < view['height'] / 2 + 70))
-        gone = all_(get('range').eq(3), away)
-        # FrameArray_EndSign by Player_mode: sonic's face (0) for sonic & tails or sonic, tails' (1), knuckles' (2),
-        # which is player 1's s3k_char in a characters build
-        face = V.s3k_char if characters_live(view) else 0
-        return [
-            # Obj_EndSignFall: the sign falls at $C/256 a tick spinning AniRaw_EndSigns (faces 0-3 between edges 4-6, 2
-            # ticks a frame) & lands only $50 below the original screen's top & moving down; on the floor (y radius $1E)
-            # Obj_EndSignLanded spins it $40 more ticks, then shows player 1's face (FrameArray_EndSign)
-            # * the engine's projectile step moves the row by vx & vy first; the landed sign does not move (its x_vel
-            # survives the landing for a hidden monitor's bounce), so it takes that step back
-            when(get('state').eq(10), [
-                put('timer', 2),
-                when(get('range') > 1, [put('x', get('x') - get('vx'))]),
-                when(get('range') < 3, [
-                    put('subtype', get('subtype') + 1), V.obj_ax.set(floor(get('subtype') / 2) % 16),
-                    when((V.obj_ax % 4).eq(0), [put('frame', V.obj_ax / 4)], else_=[put('frame', 3 + V.obj_ax % 4)]),
-                    falling(c),
-                ]),
-                when(get('range').eq(1), [
-                    _player_hit(),
-                    _wall_check(),
-                    put('vy', get('vy') - 12 / 256), V.s3k_probe_x.set(get('x')), V.s3k_probe_y.set(get('y') - 30),
-                    object_tile_point(FLOOR),
-                    when(lands, [
-                        settle_on_floor(lambda: get('y'), lambda y: put('y', y), 30),
-                        put('vy', 0), put('range', 2), put('cooldown', 64),
-                        landed(c),
-                    ]),
-                ]),
-                when(get('range').eq(2) & (get('cooldown') < 1), [put('range', 3), put('frame', face)]),
-                V.s3k_transition_sign.set(get('range')),
-                # Obj_EndSignAfter (loc_8395E) deletes the shown sign once it leaves the camera's range, freeing both slots
-                when(gone, [put('active', 0)]),
-            ]),
-            # Obj_SignpostStub hangs $18 below the sign
-            when(get('state').eq(11), [
-                put('timer', 2 * get('active', get('parent'))), put('x', get('x', get('parent'))),
-                put('y', get('y', get('parent')) - 24),
-            ]),
-        ]
-
     def procedures_after_effects(c):
         procedures = []
         # Obj_EndSignControlDoSign & Obj_EndSignInit: the sign drops at the defeated boss's x from just above the view, w/
         # sfx_Signpost
         # adaptation: the source starts it $20 above its 224-line screen; the taller view starts it $20 above this one
         if js_truthy(c['has'](1)):
+            started = [V.s3k_transition_sign.set(1), broadcast('sfx_signpost')]
+            if super_forms.enabled(c['view'].get('zoneId')):
+                # a full effect pool must not strand the act clear on a sign that never spawned
+                started = [when(V.s3k_transition_sign_row > 0, started, else_=[
+                    V.s3k_transition_ticks.set(SIGN_WAIT - 1),
+                ])]
             procedures.append(procedure(names['spawn'], [
-                *_sign_place(sign_x(c), V.camera_y + 212, 1), V.s3k_transition_sign.set(1), broadcast('sfx_signpost'),
+                *_sign_place(sign_x(c), V.camera_y + 212, 1), *started,
             ]))
         # Offset_ObjectsDuringTransition: act 2's rows reset & the landed sign keeps its place in the world across the
         # shift; the act switch has moved sonic & loaded act 2's row range, so objects_reset loads act 2 fresh (act 1's
@@ -188,10 +279,13 @@ def end_sign(*, prefix, sign_x, shift=None, clear_wait=CLEAR_WAIT, falling=None,
     def transition_sign(c):
         if not js_truthy(c['has'](1)):
             return []
+        ready = V.s3k_transition_sign.eq(3)
+        if super_forms.enabled(c['view'].get('zoneId')):
+            ready = ready & V.grounded
         return when(V.s3k_transition_state.eq(1), [
             when(V.s3k_transition_ticks.eq(SIGN_WAIT), [call(names['spawn'])]),
             when(V.s3k_transition_ticks.eq(MUSIC_BACK), [broadcast('music_start')]),
-            when(V.s3k_transition_sign.eq(3), [call('s3k_results_start')]),
+            when(ready, [call('s3k_results_start')]),
         ])
 
     # act 1's results switch to act 2 (or relabel act 2's map as act 2) in a build holding both
@@ -206,7 +300,7 @@ def end_sign(*, prefix, sign_x, shift=None, clear_wait=CLEAR_WAIT, falling=None,
         # the objects descriptor's fragments, each placed by the zone among its own
         'objects': {
             'spawnEffectTail': _spawn_effect_tail,
-            'projectileTail': projectile_tail,
+            'projectileTail': lambda c: _projectile_tail(c, falling, landed),
             'proceduresAfterEffects': procedures_after_effects,
             'respawnTail': respawn_tail,
         },
@@ -235,9 +329,12 @@ def hidden_monitors(*, rows, window_gate=True):
     # Obj_HiddenMonitorMain checks the landed sign (row obj_i, the projectile step's row): the first waiting hidden
     # monitor whose window ([x - $E, x + $E), [y - $80, y + $40) native) holds it pops out & bounces the sign up at $200
     # (the re-hit delay $20 again), and the waiting monitors outside it go inert w/ sfx_GroundSlide
-    def check(n):
+    def check(n, sk):
         in_window = [~(get('x', n) < V.obj_win_left), ~(get('x', n) > V.obj_win_right)] if js_truthy(window_gate) else []
         waiting = all_(get('active', n).eq(0), get('state', n).eq(0), *in_window)
+        # loc_83760 clears the landed bit immediately. later monitors wait for the next landing
+        if sk:
+            waiting = waiting & V.obj_phase.eq(0)
         holds_sign = all_(
             ~(get('x') < get('x', n) - 0xe), get('x') < get('x', n) + 0xe,
             ~(get('y') > get('y', n) + 0x80), get('y') > get('y', n) - 0x40,
@@ -252,12 +349,14 @@ def hidden_monitors(*, rows, window_gate=True):
 
     # * the per-monitor checks stay one nested list in the returned value, as the js's map leaves them
     def landed(c):
+        sk = super_forms.enabled(c['view'].get('zoneId'))
         return [
             # obj_phase: a monitor revealed at this landing; obj_ay: one went inert
             V.obj_phase.set(0), V.obj_ay.set(0),
-            [check(n) for n in rows(c)],
+            [check(n, sk) for n in rows(c)],
             when(V.obj_ay, [broadcast('sfx_ground_slide')]),
-            when(V.obj_phase, [put('range', 1), put('vy', 2), put('cooldown', 0x20), broadcast('sfx_bubble_attack')]),
+            when(V.obj_phase, [put('range', 1), put('vy', 2), put('cooldown', 33 if sk else 0x20),
+                               broadcast('sfx_bubble_attack')]),
         ]
 
     def reset(c):

@@ -564,7 +564,7 @@ async function loadValidatedPng (
  */
 export function createSprites (scaffold: any, warn: (s: string) => void): SpritesController {
   const notify = typeof warn === 'function' ? warn : () => {}
-  let disposed = false
+  let disposed = false, importGeneration = 0
   let baseline: SonicBaseline | null = null
   let currentSettings: NormalizedSettings = {...DEFAULT_SETTINGS}
   let applied: NormalizedSettings | null = null
@@ -702,10 +702,14 @@ export function createSprites (scaffold: any, warn: (s: string) => void): Sprite
       }
       const list = Array.from(files ?? [])
       if (list.length === 0) return
+      const generation = ++importGeneration
+      const current = () => !disposed && generation === importGeneration && baseline === state
+      const pending = new Map<string, CustomSprite>()
 
       let warningCount = 0
       let suppressedWarnings = 0
       const warnBounded = (message: string): void => {
+        if (!current()) return
         if (warningCount < MAX_WARNINGS) {
           warningCount++
           notify(message)
@@ -720,10 +724,8 @@ export function createSprites (scaffold: any, warn: (s: string) => void): Sprite
 
       const limit = Math.min(list.length, MAX_FILES)
       let totalBytes = 0
-      let importedCount = 0
-
       for (let i = 0; i < limit; i++) {
-        if (disposed) return
+        if (!current()) return
         const file = list[i]
         if (!file || typeof file.name !== 'string') continue
         if (totalBytes + file.size > MAX_TOTAL_BYTES) {
@@ -733,24 +735,22 @@ export function createSprites (scaffold: any, warn: (s: string) => void): Sprite
         totalBytes += Math.max(0, file.size || 0)
 
         const decoded = await loadValidatedPng(file, state.costumeByName, warnBounded)
-        if (disposed) return
-        if (!decoded) continue
-
-        const previous = customSprites.get(decoded.name)
-        if (previous) skinCache.delete(previous)
-        customSprites.set(decoded.name, decoded)
-        importedCount++
+        if (!current()) return
+        if (decoded) pending.set(decoded.name, decoded)
       }
 
       if (suppressedWarnings > 0) {
         notify(`Skipped ${suppressedWarnings} additional sprite file warning(s)`)
       }
-      if (importedCount === 0) throw Error('No valid poses matched the Sonic costume names.')
-
-      const live = ensureBaseline()
-      if (!disposed && live && currentSettings.characterStyle === 'custom') {
-        reconcile(live)
+      if (!pending.size) throw Error('No valid poses matched the Sonic costume names.')
+      if (ensureBaseline() !== state || !current()) return
+      // replace poses only after a full import, so a superseded decode never evicts a newer skin
+      for (const [name, sprite] of pending) {
+        const previous = customSprites.get(name)
+        if (previous) skinCache.delete(previous)
+        customSprites.set(name, sprite)
       }
+      if (currentSettings.characterStyle === 'custom') reconcile(state)
     },
 
     dispose (): void {

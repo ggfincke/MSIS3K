@@ -1,6 +1,9 @@
 // web/loader-vendor.d.ts
 // describe the loader's runtime hooks missing from the pinned packages' declarations
 
+// esbuild emits the player's stylesheet alongside the script
+declare module '*.css' {}
+
 declare module 'pako/lib/zlib/zstream.js' {
   export default class ZStream {
     avail_in: number

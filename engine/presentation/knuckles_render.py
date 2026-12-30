@@ -4,6 +4,7 @@
 from engine.core.tables import read_table
 from engine.core.blocks import V, costume_frame, floor, math, when
 from engine.core.fence import placer
+from engine.player import super_forms
 from engine.player.knuckles import CLIMB, FALL, GLIDE, LEDGE, LEDGE_TICKS, SLIDE, abs_
 
 # Knuckles_ClimbLedge_Frames' running offsets for the three drawn frames, (x by facing, y up) px from the climb's place
@@ -29,6 +30,9 @@ class _Draw:
 
     def __init__(self, rec, c):
         self.rec, self.c, self.animations = rec, c, c['animations']
+        zone_id = c['view'].get('zoneId')
+        self.sk = super_forms.enabled(zone_id)
+        self.inverted = super_forms.inverted_zone(zone_id)
 
     def frames(self, pose):
         return self.animations['knuckles_' + pose]
@@ -37,13 +41,23 @@ class _Draw:
     def at(self, pose, index, facing=None):
         animation = self.frames(pose)
         facing = self.rec.facing if facing is None else facing
+        if self.inverted:
+            facing = facing * V.s3k_gravity
+        if 'firstFrame' in animation:
+            from engine.presentation.stage import character_frame
+            return [character_frame(animation, index, facing)]
         return [when(facing < 0, costume_frame(animation['left'], index), else_=costume_frame(animation['right'], index))]
 
     # pose by ticks (knux_anim by default), looping or held on its last frame
     def timed(self, pose, ticks=None, hold=False, *, facing=None):
         animation = self.frames(pose)
+        if self.sk and len(animation['right']) == 1:
+            return self.at(pose, 0, facing)
         ticks = self.rec.knux_anim if ticks is None else ticks
         index = floor(ticks / animation['ticksPerFrame'])
+        if hold and 'firstFrame' in animation:
+            last = len(animation['right']) - 1
+            return [when(index < last, self.at(pose, index, facing), else_=self.at(pose, last, facing))]
         return self.at(pose, index if hold else index % len(animation['right']), facing)
 
     # a speed-timed pose, whose frames knux_anim counts (engine/player/knuckles.py _anim_count)
@@ -61,6 +75,14 @@ class _Draw:
         off = 128 - abs_(128 - rec.knux_turn)
         glide = self.frames('glide')
         cycle = floor(rec.knux_anim / glide['ticksPerFrame'])
+        if 'firstFrame' in glide or self.inverted:
+            frame = cycle % len(glide['right'])
+            # at heading $90 the turn reaches its upper endpoint, just before the next pose in the flat table
+            turn_frame = floor((off - 16) * len(turn) / 96) - off.eq(112)
+            return [when(eighth.eq(0), self.at('glide', frame, 1), else_=[
+                when(eighth.eq(4), self.at('glide', frame, -1),
+                     else_=self.at('glide_turn', turn_frame, 1)),
+            ])]
         return [when(eighth.eq(0), costume_frame(glide['right'], cycle % len(glide['right'])), else_=[
             when(eighth.eq(4), costume_frame(glide['left'], cycle % len(glide['left'])),
                  else_=costume_frame(turn, floor((off - 16) * len(turn) / 96))),
@@ -77,17 +99,40 @@ class _Draw:
     def ground(self):
         rec = self.rec
         pose = rec.player_pose
+        thumbs_up = V.s3k_transition_lock.eq(1) & (
+            (V.s3k_transition_state > 2) | (V.s3k_transition_state.eq(2) & (V.s3k_transition_ticks > 70)))
+        victory = when(V.s3k_transition_state.eq(2), self.timed('victory', V.s3k_transition_ticks - 71, hold=True),
+                       else_=self.at('victory', len(self.frames('victory')['right']) - 1))
+        if self.sk:
+            idle = [self.timed('idle')] if rec.prefix else [
+                when(thumbs_up, [victory], else_=[
+                    when(V.s3k_look_state.eq(2), self.timed('duck', V.s3k_look_ticks, hold=True), else_=[
+                        when(V.s3k_look_state.eq(1), self.timed('look_up', V.s3k_look_ticks, hold=True),
+                             else_=self.timed('idle')),
+                    ]),
+                ]),
+            ]
+            # priority order matches the non-sk last-wins list without double-looking up walk/run on idle or roll
+            branches = [
+                (rec.spin_charge > 0, self.timed('spindash', V.stage_ticks)),
+                (rec.rolling | pose.eq('roll') | pose.eq('jump'), self.stepped('roll')),
+                (rec.skid_active, self.timed('skid', rec.skid_ticks, hold=True)),
+                (pose.eq('push'), self.timed('push', rec.s3k_push_ticks)),
+                (pose.eq('getup'), self.timed('getup', hold=True)),
+                (pose.eq('glide_land'), self.timed('duck', hold=True)),
+                (pose.eq('idle'), idle),
+            ]
+            body = [when(abs_(rec.ground_speed) < RUN_SPEED, self.stepped('walk'), else_=self.stepped('run'))]
+            for cond, action in reversed(branches):
+                body = [when(cond, action, else_=body)]
+            return body
         idle = [self.timed('idle')]
         if not rec.prefix:
-            thumbs_up = V.s3k_transition_lock.eq(1) & (
-                (V.s3k_transition_state > 2) | (V.s3k_transition_state.eq(2) & (V.s3k_transition_ticks > 70)))
             idle += [
                 when(V.s3k_look_state.eq(1), self.timed('look_up', V.s3k_look_ticks, hold=True)),
                 when(V.s3k_look_state.eq(2), self.timed('duck', V.s3k_look_ticks, hold=True)),
                 # past the results (a zone's own transition states restart the count) the last frame holds
-                when(thumbs_up, [when(V.s3k_transition_state.eq(2), self.timed('victory', V.s3k_transition_ticks - 71,
-                                                                               hold=True),
-                                      else_=self.at('victory', len(self.frames('victory')['right']) - 1))]),
+                when(thumbs_up, [victory]),
             ]
         return [
             when(abs_(rec.ground_speed) < RUN_SPEED, self.stepped('walk'), else_=self.stepped('run')),
@@ -113,6 +158,9 @@ class _Draw:
             if name == 'hang':
                 held = held & ~rec.player_pose.eq('hurt') & ~rec.player_pose.eq('death')
                 draw += self.c['gripPosition'](rec)
+                if self.inverted:
+                    from engine.presentation.stage import point_in_direction
+                    draw.append(point_in_direction(90 * V.s3k_gravity))
             tests.append(when(held, draw))
         if grip := self.c['knucklesCarryGrip']:
             # a story actor owns a row, while tails assist uses row zero
@@ -131,6 +179,20 @@ class _Draw:
             (GLIDE, self.glide()), (FALL, self.timed('fall', hold=True)), (SLIDE, self.timed('slide')),
             (CLIMB, self.climb()), (LEDGE, self.at('ledge', floor(rec.s3k_char_timer / LEDGE_TICKS))),
         ]
+        if self.sk:
+            sk_moves = [
+                (GLIDE, self.glide()), (CLIMB, self.climb()), (FALL, self.timed('fall', hold=True)),
+                (SLIDE, self.timed('slide')), (LEDGE, self.at('ledge', floor(rec.s3k_char_timer / LEDGE_TICKS))),
+            ]
+            move_chain = []
+            for move, body in reversed(sk_moves):
+                move_chain = [when(state.eq(move), body, else_=move_chain)]
+            # skip move poses on a carrier capture tick before carried_pose clears s3k_char_state
+            moving = (state > 0) & ~rec.obj_controlled & ~rec.obj_boss_controlled
+            alive = [when(moving, move_chain, else_=self.ground()), *self.carried()]
+            return [when(rec.player_pose.eq('death'), self.timed('death', hold=True), else_=[
+                when(rec.player_pose.eq('hurt'), self.timed('hurt'), else_=alive),
+            ])]
         return [
             *self.ground(), *(when(state.eq(move), body) for move, body in moves), *self.carried(),
             when(rec.player_pose.eq('hurt'), self.timed('hurt')),
@@ -143,6 +205,9 @@ class _Draw:
         from engine.presentation.stage import FOOT_DROP, point_in_direction
 
         rec, angle = self.rec, V.char_render_angle
+        if self.inverted:
+            angle = super_forms.render_angle(angle)
+            dy = dy * V.s3k_gravity if dy else 0
         go = placer(self.c['view'])
         return [
             go(rec.player_x + dx - V.camera_x + math('sin', angle) * FOOT_DROP,
@@ -156,13 +221,20 @@ class _Draw:
         frame = floor(rec.s3k_char_timer / LEDGE_TICKS)
         ledge = [self.place(rec.facing * dx, dy) for dx, dy in LEDGE_OFFSETS]
         offsets = when(frame.eq(0), ledge[0], else_=[when(frame.eq(1), ledge[1], else_=ledge[2])])
+        if self.sk:
+            on_wall = (rec.s3k_char_state > SLIDE) & ~rec.obj_controlled & ~rec.obj_boss_controlled
+            placed = [when(on_wall, [
+                when(rec.s3k_char_state.eq(LEDGE), [offsets], else_=self.place(rec.facing * CLIMB_DX)),
+            ], else_=self.place())]
+        else:
+            placed = [when(rec.s3k_char_state.eq(LEDGE), [offsets], else_=[
+                when(rec.s3k_char_state.eq(CLIMB), self.place(rec.facing * CLIMB_DX), else_=self.place()),
+            ])]
         return [
             V.char_render_angle.set(0), when(rec.grounded.eq(1), [V.char_render_angle.set(rec.surface_angle)]),
             # a carrier's pose stands upright, as sonic's object poses do
             [] if rec.prefix else when(~rec.obj_player_pose.eq(''), [V.char_render_angle.set(0)]),
-            when(rec.s3k_char_state.eq(LEDGE), [offsets], else_=[
-                when(rec.s3k_char_state.eq(CLIMB), self.place(rec.facing * CLIMB_DX), else_=self.place()),
-            ]),
+            *placed,
         ]
 
 
@@ -170,4 +242,7 @@ class _Draw:
 # context
 def draw(rec, c):
     drawing = _Draw(rec, c)
-    return [*drawing.position(), *drawing.costume(), c['stamp']()]
+    body = [*drawing.position(), *drawing.costume()]
+    zone_id = c['view'].get('zoneId')
+    effects = super_forms.appearance(rec, zone_id) if super_forms.enabled(zone_id) else []
+    return [*effects, *body, c['stamp']()]

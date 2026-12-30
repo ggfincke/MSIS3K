@@ -2,6 +2,7 @@
 # tails' flight, swim, flying attack & animation behind the character seams (engine/player/characters.py)
 
 from engine.core.blocks import V, broadcast, call, floor, held, when
+from engine.player import super_forms
 from engine.player.physics import abs_, clamp
 from engine.player.tails_carry import CARRYING
 
@@ -23,11 +24,24 @@ STATE = {
     'tails_vy': 0, 'tails_chain': 0,
 }
 
+def _sk(c):
+    return super_forms.enabled(c['view'].get('zoneId'))
+
+
+def _inverted(c):
+    return super_forms.inverted_zone(c['view'].get('zoneId'))
+
+
+def _clear_solo_move():
+    return [V.s3k_char_state.set(0), V.s3k_char_timer.set(0), V.s3k_char_attack.set(0), V.tails_flap.set(0)]
+
 
 # Render_Sprites' on-screen bit, which Tails_Set_Flying_Animation's sounds need: inside the view by tails' $18 width
 def _on_screen(view):
-    return ((abs_(V.player_x - V.camera_x) < view['halfWidth'] + 0x18)
-            & (abs_(V.player_y - V.camera_y) < view['height'] / 2 + 0x18))
+    dy = V.player_y - V.camera_y
+    if super_forms.enabled(view.get('zoneId')):
+        dy = dy - V.s3k_sidekick_fold_y * V.s3k_p2_pass
+    return (abs_(V.player_x - V.camera_x) < view['halfWidth'] + 0x18) & (abs_(dy) < view['height'] / 2 + 0x18)
 
 
 # Tails_Set_Flying_Animation's sounds: sfx_Flying (sfx_FlyTired once the timer is out) every 16th frame on screen,
@@ -37,6 +51,16 @@ def _flight_sound(c):
     return when(~V.in_water & cadence & _on_screen(c['view']), [
         when(V.s3k_char_timer > 0, [broadcast('sfx_char_fly')], else_=[broadcast('sfx_char_fly_tired')]),
     ])
+
+
+# input uses local up for speed, but player and camera positions stay in world space
+def _flight_ceiling(view):
+    inset = view['height'] / 2 - 0x10
+    ceiling = ~(V.player_y < V.s3k_cam_max_y + inset)
+    if super_forms.inverted_zone(view.get('zoneId')):
+        inverted = V.s3k_gravity < 0
+        ceiling = (~inverted & ceiling) | (inverted & ~(V.player_y > V.s3k_cam_min_y - inset))
+    return when(ceiling & (V.vy > 0), [V.vy.set(0)])
 
 
 # Tails_Move_FlySwim: the timer counts down on odd frames; a flap lifts $20 a frame until he rises past $100 or the
@@ -55,7 +79,7 @@ def _fly_swim(c):
             when(V.edge_z & ~(V.vy > 1) & (V.s3k_char_timer > 0) & ~carry_sinks, [V.tails_flap.set(2)]),
             V.vy.change(-8 / 256),
         ]),
-        when(~(V.player_y < V.s3k_cam_max_y + (c['view']['height'] / 2 - 0x10)) & (V.vy > 0), [V.vy.set(0)]),
+        _flight_ceiling(c['view']),
     ]
 
 
@@ -125,11 +149,13 @@ def _phase_step(name):
 
 # animation name, restarted on a change as Animate_Tails' prev_anim test does; the walk & run are its one walk, so
 # neither restarts the other
-def _anim(name):
+def _anim(name, *, step=None):
     same = V.tails_anim.eq(ANIM[name])
     if name in ('walk', 'run'):
         same = V.tails_anim.eq(ANIM['walk']) | V.tails_anim.eq(ANIM['run'])
-    advance = [V.tails_anim_ticks.change(1), _phase_step(name) if name in ('walk', 'run', 'roll') else []]
+    if step is None:
+        step = _phase_step(name) if name in ('walk', 'run', 'roll') else []
+    advance = [V.tails_anim_ticks.change(1), step]
     return when(same, [V.tails_anim.set(ANIM[name]), *advance], else_=[
         V.tails_anim.set(ANIM[name]), V.tails_anim_ticks.set(0), V.tails_anim_phase.set(0),
     ])
@@ -168,11 +194,23 @@ def pose(c):
 # anything else the walk, as his fall is
 def carried_pose(c):
     pose = V.player_pose
-    return [when(V.hurt_active, [_anim('hurt')], else_=[when(pose.eq('idle'), [_anim('idle')], else_=[
+    moving = _walking()
+    if _sk(c):
+        # scripted walk-ins clear ground_speed while setting player_pose 'run'
+        moving = when(pose.eq('run') & V.ground_speed.eq(0),
+                      [_anim('run', step=V.tails_anim_phase.change(0.5))], else_=[moving])
+    anim = when(V.hurt_active, [_anim('hurt')], else_=[when(pose.eq('idle'), [_anim('idle')], else_=[
         when(V.rolling | pose.eq('roll') | pose.eq('jump'), [_anim('roll')], else_=[
-            when(pose.eq('skid'), [_anim('skid')], else_=[_walking()]),
+            when(pose.eq('skid'), [_anim('skid')], else_=[moving]),
         ]),
-    ])])]
+    ])])
+    if c['view'].get('zoneId') == 'flying-battery':
+        charging = (V.fbz_cage_row > 0) & (V.spin_charge > 0) & ~V.hurt_active
+        # loc_1534A clears prev_anim on each press, even at full charge
+        anim = when(charging, [_anim('spindash'), when(V.edge_z, [V.tails_anim_ticks.set(0)])], else_=[anim])
+    # loc_1384A clears double_jump_flag on every tick object_control holds him, so a ride ends his flight
+    held = _sk(c)
+    return [when(V.s3k_char_state > 0, _clear_solo_move()) if held else [], anim]
 
 
 # s3k_char_landing's tails branch, at the end of s3k_air_landing: Tails_TouchFloor clears double_jump_flag
@@ -180,9 +218,24 @@ def landing(c):
     return [V.s3k_char_state.set(0), V.s3k_char_timer.set(0), V.s3k_char_attack.set(0), V.tails_flap.set(0)]
 
 
+def _sync_clear_anim(c):
+    # align tails_anim with the hurt, launch or reset that called s3k_char_clear so the same tick renders cleanly
+    idle = [V.tails_anim.set(ANIM['idle']), V.tails_anim_ticks.set(0), V.tails_anim_phase.set(0)]
+    moving = _walking()
+    return [
+        V.tails_vy.set(0), V.tails_chain.set(0),
+        when(V.mode.eq('play') & V.hurt_active, [_anim('hurt')], else_=[
+            when(V.rolling & (V.player_pose.eq('jump') | V.player_pose.eq('roll')), [_anim('roll')], else_=[
+                when(V.mode.eq('play') & ~V.ground_speed.eq(0), [moving], else_=idle),
+            ]),
+        ]),
+    ]
+
+
 # s3k_char_clear's tails branch: a hit, launch, kill or reset drops tails' own move state
 def clear(c):
-    return [V.tails_flap.set(0)]
+    sync = _sync_clear_anim(c) if _sk(c) else []
+    return [V.tails_flap.set(0), *sync]
 
 
 # the flying attack's cone (s3k_char_attack 2) engine/objects/runtime.py attacking() ors in: Touch_Enemy's GetArcTan of tails

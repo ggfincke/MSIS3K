@@ -12,11 +12,13 @@ from typing import TYPE_CHECKING, NotRequired, Required, TypedDict
 from engine.presentation import knuckles_render as knux_render, minimal_hud, tails_render
 from engine.core.acts import act_shown
 from engine.core.campaign import HELD_COSTUME_TARGETS
+from engine.core.maps import BY_ID, zone_maps
+from engine.player import super_forms
 from engine.objects import monitor
 from engine.world.air import air_sprite
 from engine.core.blocks import (L, V, add, block, broadcast, call, change, clipping, costume, declare, div, floor, go, held, join, list_,
                            math, mul, procedure, receive, repeat, replace, script, set_, stamp, sub, when)
-from engine.player.characters import MODE_LABELS, P1, P2, by_char, characters_live, object_pose_tests
+from engine.player.characters import CHAR, MODE_LABELS, P1, P2, by_char, characters_live, object_pose_tests
 from engine.core.fence import fence_declarations, placer
 from engine.core.js_compat import (js_entries, js_lcg_next, js_round, js_shr, js_string, js_truthy, node_resolve,
                               ordered_unique)
@@ -296,6 +298,13 @@ GEMS = [[80, 220, 100], [255, 214, 40], [80, 200, 255], [240, 90, 220], [230, 23
 RESULT_SLOTS = [*(['time', place] for place in range(6)), *(['ring', place] for place in range(5)),
                 *(['total', place] for place in range(6))]
 SHIELD_ANIMATIONS = ['fireShield', 'fireDash', 'lightningShield', 'bubbleShield', 'bubbleBounce']
+# reverse-gravity shield frames w/o an equivalent catalog costume (lightning 18 reuses 4)
+_SHIELD_YFLIP_FRAMES = (
+    'hydro-polish-lightningShield-4', 'hydro-polish-bubbleShield-9', 'hydro-polish-bubbleShield-10',
+    'hydro-polish-bubbleShield-11', 'hydro-polish-bubbleShield-12',
+)
+# &k acts that wrap vertically (manifest wrap: true): zone id -> wrapping act number
+_WRAP_ACT = {'sky-sanctuary': 1, 'sandopolis': 2}
 # the aura leads sonic's body along the tangent: 4 px keeps every boost & air-boost silhouette row at least 2.6 px inside
 # its front arc
 AURA_LEAD = 4
@@ -493,23 +502,33 @@ def act_cards_bottom(W):
     return ACT_CARD_TOP + _act_card_size(W)['height']
 
 
-# the act select's card for act (1 or 2) on a view W wide: a slanted frame (yellow when picked) around a thumbnail of
-# photo, the act's start png, & its ACT n label
-def act_card(canvas, W, photo, act, is_picked):
+def _card_left(W, act, singleton):
+    size = _act_card_size(W)
+    width, height = size['width'], size['height']
+    # the slant adds a quarter of the frame height at the top
+    left = js_round((W - width - (height + 12) * 0.25) / 2)
+    return left if singleton else left + (2 * act - 3) * (width + 40) // 2
+
+
+# frame the supplied preview, omitting the act number when the zone has one public stage
+def act_card(canvas, W, photo, act, is_picked, singleton=False):
     size = _act_card_size(W)
     width, height, label = size['width'], size['height'], size['label']
     top, narrow = ACT_CARD_TOP, W < 640
-    x, fit = 48 + (act - 1) * (width + 40), max(width / photo['width'], height / photo['height'])
+    x = _card_left(W, act, singleton)
+    photo_width = width + pymath.ceil((height + 12) * 0.25)
+    fit = max(photo_width / photo['width'], height / photo['height'])
     thumb = resized(photo, pymath.ceil(photo['width'] * fit), pymath.ceil(photo['height'] * fit))
-    ox, oy = (thumb['width'] - width) >> 1, (thumb['height'] - height) >> 1
+    ox, oy = (thumb['width'] - photo_width) >> 1, (thumb['height'] - height) >> 1
     canvas['slant'](x - 6, top - 6, width + 12, height + 12, 0.25, YELLOW if is_picked else BLUE)
 
     def photo_pixel(px, py):
         o = (min(py - top + oy, thumb['height'] - 1) * thumb['width'] + min(px - x + ox, thumb['width'] - 1)) * 4
         return [*thumb['data'][o:o + 3], 255]
 
-    canvas['fill']([[x + height * 0.25, top], [x + width - 40 + height * 0.25, top], [x + width - 40, top + height], [x, top + height]],
-                   photo_pixel)
+    canvas['slant'](x + 1.5, top, width, height, 0.25, photo_pixel)
+    if singleton:
+        return
     label_paint = across(x - 10, x + label + 6, YELLOW, ORANGE) if is_picked else across(x - 10, x + label + 6, ELEC, BLUE)
     canvas['slant'](x - 10, top + height - 30, label, 36, 0.45, label_paint)
     canvas['type']('ACT ' + str(act), x + 14, top + height - 22, scale=2 if narrow else 3, color=INK if is_picked else WHITE,
@@ -523,12 +542,19 @@ def object_pose_branch(polish, h, name, test=None):
     entries = h['poses'](polish['animations'][name])
     dx = h['sonicScale'] * h['median']([entry['width'] / 2 - entry['pivot']['x'] for entry in entries])
     lift = h['familyLift'](entries)
+    angle, facing = 0, V.obj_player_pose_facing
+    body_x = V.player_x
+    if h.get('inverted'):
+        # a half turn flips left and right too, so the opposite costume keeps his facing
+        angle = super_forms.render_angle(0)
+        lift, facing = lift * V.s3k_gravity, facing * V.s3k_gravity
+    if dx:
+        body_x = V.player_x + V.obj_player_pose_facing * dx
     return when(test, [
-        V.sonic_render_angle.set(0), h['footPosition'](0), point_in_direction(90),
-        V.sonic_body_x.set(V.player_x + V.obj_player_pose_facing * dx if dx else V.player_x),
+        V.sonic_render_angle.set(angle), h['footPosition'](angle), point_in_direction(90 - angle),
+        V.sonic_body_x.set(body_x),
         V.sonic_body_y.set(V.player_y + lift),
-        h['animationCostume']('sonic_anim_pose_' + name, polish['animations'][name], V.obj_player_pose_ticks,
-                              V.obj_player_pose_facing),
+        h['animationCostume']('sonic_anim_pose_' + name, polish['animations'][name], V.obj_player_pose_ticks, facing),
     ])
 
 
@@ -601,11 +627,29 @@ def _animation_costume(prefix, animation, ticks, facing=None):
     return costume(L[prefix + '_right'][index])
 
 
+# each pair holds the same instant facing right, then left. the compact packer resolves the names to costume numbers
+def _character_frames(animations):
+    frames = []
+    for name, animation in animations.items():
+        animations[name] = {**animation, 'firstFrame': len(frames) + 1}
+        right = animation['right']
+        for pair in zip(right, animation.get('left') or right, strict=True):
+            frames.extend(pair)
+    return list_('mhz_character_frames', frames)
+
+
+def character_frame(animation, index, facing):
+    start = animation['firstFrame']
+    if isinstance(facing, int):
+        return costume(L.mhz_character_frames[start + int(facing < 0) + index * 2])
+    return costume(L.mhz_character_frames[start + index * 2 + (facing < 0)])
+
+
 # one-shot poses play through once and then hold their last frame
-def _held_costume(prefix, animation, ticks):
+def _held_costume(prefix, animation, ticks, facing):
     last = len(animation['left'])
-    return when(ticks < (last - 1) * animation['ticksPerFrame'], [_animation_costume(prefix, animation, ticks)],
-                else_=[_facing_costume(prefix, last)])
+    return when(ticks < (last - 1) * animation['ticksPerFrame'], [_animation_costume(prefix, animation, ticks, facing)],
+                else_=[_facing_costume(prefix, last, facing)])
 
 
 def _set_lift(value):
@@ -664,8 +708,21 @@ def _shield_prefix(role, behind):
     return 's3k_' + role + '_' + ('rear' if behind else 'front')
 
 
+def _rotation_style(style):
+    return block('motion_setrotationstyle', {}, {'STYLE': style})
+
+
 def _shield_elapsed():
     return 12 - V.s3k_shield_ticks
+
+
+# vertical flip of a catalog png & its pivot for reverse-gravity shield art
+def _flip_y_art(entry):
+    image = read_png((ROOT / entry['path']).read_bytes())
+    width, height, data = image['width'], image['height'], image['data']
+    stride = width * 4
+    flipped = b''.join(data[y * stride:(y + 1) * stride] for y in range(height - 1, -1, -1))
+    return {'width': width, 'height': height, 'data': flipped}, {'x': entry['pivot']['x'], 'y': height - entry['pivot']['y']}
 
 
 def _over_panel():
@@ -731,14 +788,33 @@ class _PresentationBuilder:
         self.zone, self.catalog, self.view, self.acts = zone, catalog, view, acts
         self.lite, self.multi, self.standalone = lite, multi, standalone
         self.both = len(acts) > 1
+        maps = zone_maps(zone['id'])
+        self.shown = sorted({entry['shown'] for entry in maps if entry['act'] in acts})
+        self.last_shown = max(entry['shown'] for entry in maps)
+        self.singleton = self.last_shown == 1
+        self.picker = multi is not None or len(self.shown) > 1
+        self.variant = any(entry['act'] != entry['shown'] for entry in maps if entry['act'] in acts)
+        self.inverted = super_forms.inverted_zone(zone['id'])
+        self.forms = super_forms.enabled(zone['id'])
+        self.shield_moves = self.forms and zone['id'] != 'doomsday'
+        wrap_act = _WRAP_ACT.get(zone['id'])
+        self.wraps = wrap_act is not None and wrap_act in acts
         self.place, self.frame_ticks = placer(view), view['ticksPerFrame']
         # the ticks a drawn frame covers: fixed per profile, or the clock's count (0 to maxFrameTicks) when interpolated
         self.step_ticks = V.hfr_frame_ticks if view['interpolated'] else self.frame_ticks
         self.W, self.half = view['width'], view['halfWidth']
         self.narrow = self.W < 640
         self.assets = []
-        # the playable characters (engine/player/characters.py), turbowarp only
+        # the playable characters (engine/player/characters.py)
         self.chars = characters_live(view)
+        self.has_forms = self.forms or (multi is not None and any(super_forms.enabled(zone_id) for zone_id in multi['zones']))
+        self.code_character = self.chars and not standalone and self.has_forms
+
+    # shortest signed vertical offset across a wrapping &k act's seam (s3k_wrap_px is NEVER in non-wrapping acts)
+    def _wrap_dy(self, dy):
+        if not self.wraps:
+            return dy
+        return (dy + V.s3k_wrap_px / 2) % V.s3k_wrap_px - V.s3k_wrap_px / 2
 
     # the steps in archive order: the art in costume order, then the shared sprites, then the zone's world & effects
     def build(self, ui_root, donor, donor_names):
@@ -748,7 +824,7 @@ class _PresentationBuilder:
         self._effect_art()
         self._menu_base()
         self._title()
-        if self.both:
+        if self.picker:
             self._act_select()
         self._controls()
         self._pause()
@@ -834,7 +910,8 @@ class _PresentationBuilder:
     # the invulnerability blink, 4 ticks off in 8; the knockback arc holds it at its full count, so it waits for the
     # landing
     def blink(self, rec=P1):
-        return (rec.invulnerable_ticks > 0) & (rec.invulnerable_ticks % 8 < 4) & ~rec.hurt_active
+        blink = (rec.invulnerable_ticks > 0) & (rec.invulnerable_ticks % 8 < 4) & ~rec.hurt_active
+        return blink & ~V.opt_flash if self.forms else blink
 
     # the polish sonic entry by costume name
     def art(self, name):
@@ -884,10 +961,10 @@ class _PresentationBuilder:
     def hurt_render(self):
         hurt, hurt_last = self.hurt, self.hurt_last
         return when(V.s3k_hurt_ticks < (hurt_last - 1) * hurt['ticksPerFrame'], [
-            _animation_costume('sonic_anim_hurt', hurt, V.s3k_hurt_ticks, V.s3k_hurt_facing),
+            _animation_costume('sonic_anim_hurt', hurt, V.s3k_hurt_ticks, self._sonic_facing(V.s3k_hurt_facing)),
             _set_lift(L.s3k_hurt_lift[_animation_index(hurt, V.s3k_hurt_ticks)]),
         ], else_=[
-            _facing_costume('sonic_anim_hurt', hurt_last, V.s3k_hurt_facing), _set_lift(L.s3k_hurt_lift[hurt_last]),
+            _facing_costume('sonic_anim_hurt', hurt_last, self._sonic_facing(V.s3k_hurt_facing)), _set_lift(L.s3k_hurt_lift[hurt_last]),
         ])
 
     # a pivot is in the png's own pixels, whatever its bitmap resolution; the build writes bytes to path, & the sha pins
@@ -1015,7 +1092,7 @@ class _PresentationBuilder:
     # the title: the wordmark on a band, sonic sprinting at the right, and the rows as tabs
     def _title(self):
         W, narrow = self.W, self.narrow
-        self.title_rows = [TITLE_LABELS[id] for id in title_rows_for(self.both, self.zone.get('id'), self.standalone,
+        self.title_rows = [TITLE_LABELS[id] for id in title_rows_for(self.picker, self.zone.get('id'), self.standalone,
                                                                      self.multi)]
         # five rows close up to keep the last clear of the footer
         self.title_pitch = 30 if len(self.title_rows) > 4 else 34
@@ -1050,6 +1127,20 @@ class _PresentationBuilder:
             menu_tab(canvas, label, x, y, width, True)
             canvas['type']('LEFT / RIGHT', x + width + 54, y + 9, color=SKY, lean=0.3)
             self.front_emit('hydro-title-char-pick-' + str(mode + 1), canvas)
+        if self.code_character:
+            self._password_character()
+
+    def _password_character(self):
+        canvas = self.backdrop()
+        _screen_heading(canvas, 'ENTER CODE')
+        canvas['type']('CHARACTER', self.half, 113, scale=3, color=SKY, lean=0.3, align='center')
+        self.footer(canvas, 'LEFT / RIGHT SELECT   Z CONFIRM   X BACK')
+        self.menu_emit('hydro-code-character', canvas)
+        for mode, label in enumerate(MODE_LABELS, 1):
+            pick = pixels(self.W, 360)
+            pick['slant'](self.half - 159, 160, 300, 40, 0.45, YELLOW)
+            pick['type'](label, self.half, 170, scale=3, color=INK, lean=0.25, align='center', shadow=None)
+            self.front_emit('hydro-code-character-' + str(mode), pick)
 
     # a title row's tab place & width
     def title_tab(self, row):
@@ -1104,6 +1195,11 @@ class _PresentationBuilder:
             act_card(canvas, W, self.shot(act), act, is_picked)
 
         canvas = self.backdrop()
+        if self.multi is not None:
+            _screen_heading(canvas, 'ZONE SELECT')
+            self.footer(canvas, 'UP / DOWN ZONE   LEFT / RIGHT ACT   Z START   X BACK')
+            self.menu_emit('hydro-acts', canvas)
+            return
         _screen_heading(canvas, 'ACT SELECT')
         for act in (1, 2):
             card(canvas, act, False)
@@ -1121,22 +1217,40 @@ class _PresentationBuilder:
     def _controls(self):
         W = self.W
         self.key_layouts = [key_names(layout) for layout in KEY_LAYOUTS]
+        rows = CONTROL_ROWS
+        if self.view.get('mhzCharacters') or self.has_forms:
+            for names in self.key_layouts:
+                names['shown'] += [names['up'] + ' + ' + names['jump'], names['up'] + ' / ' + names['down']]
+            rows = [
+                [0, 'MOVE'], [1, 'JUMP, THEN HOMING / FLY / GLIDE'], [2, 'SONIC BOOST'],
+                [3, 'ROLL / STOMP'], [4, 'SPIN DASH / DROP FROM TAILS'],
+                [5, 'CALL TAILS IN AIR'], [6, 'CLIMB / RISE OR DESCEND WITH TAILS'],
+                *CONTROL_ROWS[5:],
+            ]
+            if self.has_forms:
+                for names in self.key_layouts:
+                    names['shown'].append(names['jump'] + ' + ' + names['boost'])
+                rows.insert(3, [7, 'SUPER IN AIR / 7 EMERALDS + 50 RINGS'])
         self.control_rows = [
-            *CONTROL_ROWS,
+            *rows,
             *([['F', 'SMOOTH MOTION ON / OFF']] if self.view['interpolated'] else []),
-            *([] if self.lite else [['PAD', OPTION_TEXT['opt_pad'][1]]]),
+            *([['PAD', OPTION_TEXT['opt_pad'][1]]] if self.view['gamepad'] else []),
         ]
         canvas = self.backdrop()
         _screen_heading(canvas, 'CONTROLS')
         for row, (_, action) in enumerate(self.control_rows):
             y = self.control_y(row)
-            canvas['slant'](36, y, W - 110, 22, 0.45, across(36, W - 60, [*BLUE, 190], [*DEEP, 110]))
+            height = 19 if len(self.control_rows) > 11 else 22
+            canvas['slant'](36, y, W - 110, height, 0.45, across(36, W - 60, [*BLUE, 190], [*DEEP, 110]))
             canvas['type'](action, 136 if self.narrow else 170, y + 7, color=WHITE, lean=0.3)
         self.footer(canvas, 'Z / X BACK')
         self.menu_emit('hydro-controls', canvas)
 
     def control_y(self, row):
-        return 78 + row * (26 if len(self.control_rows) > 9 else 28)
+        pitch = 26 if len(self.control_rows) > 9 else 28
+        if self.has_forms:
+            pitch = min(pitch, 238 // (len(self.control_rows) - 1))
+        return 78 + row * pitch
 
     # pause: the live view dims under a slanted panel that slides in from the left, its picked tab sliding w/ it
     def _pause(self):
@@ -1182,11 +1296,12 @@ class _PresentationBuilder:
     def _results(self):
         multi = self.multi
         rank_x, rank_y = RESULTS_CARD['width'] - 70, 96
-        for act in self.acts:
+        for act in self.shown:
             card = pixels(RESULTS_CARD['width'], RESULTS_CARD['height'])
             card['fill']([[30, 0], [card['width'], 0], [card['width'] - 30, card['height']], [0, card['height']]],
                          [*DEEP, 170])
-            card['type']('ACT ' + str(act) + ' CLEAR!', 24, 12, scale=3, color=WHITE, outline=INK, lean=0.3)
+            text = 'ZONE CLEAR!' if self.singleton else 'ACT ' + str(act) + ' CLEAR!'
+            card['type'](text, 24, 12, scale=3, color=WHITE, outline=INK, lean=0.3)
             for i, (label, top) in enumerate(RESULTS_ROWS):
                 x = 20 - i * 6
                 card['slant'](x, top - 7, 280, 28, 0.45, across(x, x + 292, [*BLUE, 240], [*DEEP, 180]))
@@ -1196,8 +1311,9 @@ class _PresentationBuilder:
             self.menu_emit('hydro-results-' + str(act), card)
         # * only the build's last act reaches the clear screen by the engine's own flow; a two-act build switches acts
         # after act 1's results, so a zone ending act 1 in the clear panel gets the card w/o a prompt & draws its own
-        last_act, continues = self.acts[-1], multi is not None and multi['index'] < multi['count']
-        if last_act == 2:
+        successor = BY_ID[self.zone['id']]['successor']
+        continues = multi is not None and successor in multi['zones']
+        if self.last_shown in self.shown:
             prompt_text = 'Z NEXT ZONE   Q TITLE' if continues else 'Z / Q  TITLE'
         else:
             prompt_text = 'Z PLAY AGAIN   Q TITLE'
@@ -1219,7 +1335,7 @@ class _PresentationBuilder:
     # * a titleCard zone draws only its own card, so in the multi-zone project the entry's card never covers its opening
     def _title_cards(self):
         self.card_slide = [self._card_slide_x(k) for k in range(CARD_TICKS)]
-        if self.both:
+        if self.both and not self.singleton:
             self.menu_emit('hydro-title-card-2', self.title_card(2))
 
     # * a float unary minus on the slide out, as js negates: its first ticks round to -0
@@ -1237,8 +1353,15 @@ class _PresentationBuilder:
         canvas, ring = pixels(W, 170), W - 95
         canvas['fill']([[0, 30], [W, 0], [W, 110], [0, 150]], across(0, W, [*BLUE, 240], [*DEEP, 230]))
         canvas['fill']([[0, 150], [W, 110], [W, 118], [0, 158]], YELLOW)
-        canvas['type'](self.zone['titleCardName'], 40, 48, scale=5 if narrow else 6, color=WHITE, outline=INK, lean=0.3)
+        title = self.zone['titleCardName']
+        scale = 5 if narrow else 6
+        limit = W - 60 if self.singleton else ring - 110
+        while self.forms and scale > 1 and canvas['styledWidth'](title, scale, 0.3) > limit:
+            scale -= 1
+        canvas['type'](title, 40, 48, scale=scale, color=WHITE, outline=INK, lean=0.3)
         canvas['type']('ZONE', 44, 92 if narrow else 98, scale=2, color=SKY, lean=0.3)
+        if self.singleton:
+            return canvas
         canvas['disc'](ring, 75, 55, YELLOW)
         canvas['disc'](ring, 75, 47, INK)
         canvas['type']('ACT', ring, 42, scale=2, color=WHITE, align='center')
@@ -1400,7 +1523,7 @@ class _PresentationBuilder:
         own = next((index for index, (id, _) in enumerate(ZONE_ORDER) if id == zone['id']), -1)
         if own < 0:
             raise ValueError('The zone ' + zone['id'] + ' is not in ZONE_ORDER')
-        followed = self.has(2) and not self.standalone and own + 1 < len(ZONE_ORDER)
+        followed = self.last_shown in self.shown and not self.standalone and own + 1 < len(ZONE_ORDER)
         self.next_zone = ZONE_ORDER[own + 1][1] if followed else None
         strip_top, strip_width, self.clear_pitch = 264, min(W - 40, 440), 26
         strip_left = (W - strip_width) / 2
@@ -1533,18 +1656,28 @@ class _PresentationBuilder:
         rev_ticks = self.spin_charge['ticksPerFrame'] - ~(V.spin_charge < 20)
         self.spin_charge_frame = floor(V.sonic_charge_ticks / rev_ticks) % len(self.spin_charge['left']) + 1
 
+    # a half turn flips left and right too, so choose the opposite costume under reverse gravity
+    def _sonic_facing(self, facing=None):
+        direction = V.facing if facing is None else facing
+        return direction * V.s3k_gravity if self.inverted else direction
+
+    def _sonic_pose(self, family, index, facing=None):
+        return _pose(family, index, self._sonic_facing(facing))
+
     def fixed_pose(self, name, facing=None):
-        return _pose('fixed', self.sonic_families['fixed']['right'].index(name) + 1, facing)
+        return self._sonic_pose('fixed', self.sonic_families['fixed']['right'].index(name) + 1, facing)
 
     # rec's feet (player 1 by default) at angle, FOOT_DROP below its centre along the surface normal
     def foot_position(self, angle, rec=P1):
+        dy = self._wrap_dy(rec.player_y - V.camera_y) if self.wraps and rec.prefix else rec.player_y - V.camera_y
         return self.place(rec.player_x - V.camera_x + math('sin', angle) * FOOT_DROP,
-                          rec.player_y - V.camera_y - math('cos', angle) * FOOT_DROP)
+                          dy - math('cos', angle) * FOOT_DROP)
 
     # the zone's carried poses (its poses hook), built w/ the pose helpers h
     def _zone_poses(self):
         poses_hook = self.zone.get('poses')
         h = {'sonicScale': SONIC_SCALE, 'median': median, 'poses': self.poses, 'familyLift': _family_lift,
+             'inverted': self.inverted,
              'animationIndex': _animation_index, 'animationCostume': _animation_costume, 'footPosition': self.foot_position,
              'pose': _pose, 'boostFrame': self.boost_frame, 'place': self.place, 'lift': self.lift}
         zone_poses = _otherwise(poses_hook(self.polish, h) if poses_hook is not None else None, {})
@@ -1569,7 +1702,7 @@ class _PresentationBuilder:
         return [
             V.sonic_idle_tick.set(V.s3k_idle_ticks - 300),
             *loop,
-            _animation_costume('sonic_anim_idle_wait', idle_wait, V.sonic_idle_tick),
+            _animation_costume('sonic_anim_idle_wait', idle_wait, V.sonic_idle_tick, self._sonic_facing()),
             when(V.sonic_idle_tick < 7 * idle_wait['ticksPerFrame'], [_set_lift(lift['waitSit'])], else_=[_set_lift(lift['waitLie'])]),
         ]
 
@@ -1578,17 +1711,23 @@ class _PresentationBuilder:
     # and the breath loop repeats until the idle wait
     def _idle_pose(self):
         lift, victory, duck, look_up = self.lift, self.victory, self.duck, self.look_up
+        facing = self._sonic_facing()
         thumbs_up = V.s3k_transition_lock.eq(1) & (
             (V.s3k_transition_state > 2) | (V.s3k_transition_state.eq(2) & (V.s3k_transition_ticks > 70)))
         return when(V.player_pose.eq('idle'), [
             when(thumbs_up, [
-                when(V.s3k_transition_state.eq(2), [_held_costume('sonic_anim_victory', victory, V.s3k_transition_ticks - 71)],
-                     else_=[_facing_costume('sonic_anim_victory', len(victory['left']))]),
+                when(V.s3k_transition_state.eq(2), [_held_costume('sonic_anim_victory', victory, V.s3k_transition_ticks - 71, facing)],
+                     else_=[_facing_costume('sonic_anim_victory', len(victory['left']), facing)]),
                 _set_lift(lift['victory']),
-            ], else_=[when(V.s3k_look_state.eq(2), [_held_costume('sonic_anim_duck', duck, V.s3k_look_ticks), _set_lift(lift['duck'])], else_=[
-                when(V.s3k_look_state.eq(1), [_held_costume('sonic_anim_look_up', look_up, V.s3k_look_ticks), _set_lift(lift['lookUp'])], else_=[
+            ], else_=[when(V.s3k_look_state.eq(2), [
+                _held_costume('sonic_anim_duck', duck, V.s3k_look_ticks, facing), _set_lift(lift['duck']),
+            ], else_=[
+                when(V.s3k_look_state.eq(1), [
+                    _held_costume('sonic_anim_look_up', look_up, V.s3k_look_ticks, facing), _set_lift(lift['lookUp']),
+                ], else_=[
                     when(V.s3k_idle_ticks < 300, [
-                        _animation_costume('sonic_anim_idle_loop', self.idle_loop, V.s3k_idle_ticks), _set_lift(lift['idleLoop']),
+                        _animation_costume('sonic_anim_idle_loop', self.idle_loop, V.s3k_idle_ticks, facing),
+                        _set_lift(lift['idleLoop']),
                     ], else_=self._idle_wait_pose()),
                 ]),
             ])]),
@@ -1611,13 +1750,13 @@ class _PresentationBuilder:
         return when(V.player_pose.eq('run'), [
             _set_lift(self.lift['run']),
             V.sonic_run_rate.set(ground_speed / 10),
-            _pose('walk', run_frame),
-            when(ground_speed > 3, [_pose('trot', run_frame)]),
-            when(ground_speed > 5, [V.sonic_run_rate.set(ground_speed / 20), _pose('jog', run_frame)]),
+            self._sonic_pose('walk', run_frame),
+            when(ground_speed > 3, [self._sonic_pose('trot', run_frame)]),
+            when(ground_speed > 5, [V.sonic_run_rate.set(ground_speed / 20), self._sonic_pose('jog', run_frame)]),
             # the donor numbers its runnew2 & sprintnew cycles from 0, so run_frame's item k is its frame k - 1
-            when(ground_speed > 7.5, [_pose('run_new', run_frame)]),
-            when(ground_speed > 10.5, [V.sonic_run_rate.set(ground_speed / 25), _pose('sprint_new', run_frame)]),
-            when(blurred_run, [_pose('boost', self.boost_frame)]),
+            when(ground_speed > 7.5, [self._sonic_pose('run_new', run_frame)]),
+            when(ground_speed > 10.5, [V.sonic_run_rate.set(ground_speed / 25), self._sonic_pose('sprint_new', run_frame)]),
+            when(blurred_run, [self._sonic_pose('boost', self.boost_frame)]),
             when(V.mode.eq('play'), [V.sonic_run_phase.set((V.sonic_run_phase + run_advance) % 56)]),
             V.sonic_step.set(floor((floor(V.sonic_run_phase) + 1) / 4) % 14),
             when(V.mode.eq('play') & ~V.sonic_step.eq(V.sonic_step_last), [
@@ -1647,6 +1786,7 @@ class _PresentationBuilder:
                 ]),
                 V.sonic_render_angle.set(0),
                 when(V.grounded.eq(1), [V.sonic_render_angle.set(V.surface_angle)]),
+                V.sonic_render_angle.set(super_forms.render_angle(V.sonic_render_angle)) if self.inverted else [],
                 self.foot_position(V.sonic_render_angle),
                 point_in_direction(90 - V.sonic_render_angle),
                 fixed_pose('idle'), _set_lift(lift['idle']),
@@ -1654,15 +1794,15 @@ class _PresentationBuilder:
                 run_pose,
                 # the push steps in place on the physics' own count (AniSonic04's timing, the catalog's ticksPerFrame)
                 when(V.player_pose.eq('push'), [
-                    _animation_costume('sonic_anim_push', self.push, V.s3k_push_ticks - 1), _set_lift(lift['push']),
+                    _animation_costume('sonic_anim_push', self.push, V.s3k_push_ticks - 1, self._sonic_facing()), _set_lift(lift['push']),
                 ]),
                 # charging shows the tilted rev ball; the roll frames stay for actual rolling
-                when(V.spin_charge > 0, [_facing_costume('sonic_anim_spin_charge', self.spin_charge_frame), _set_lift(lift['spinCharge'])], else_=[
-                    when(V.player_pose.eq('roll'), [_pose('roll', roll_frame), _set_lift(lift['roll'])]),
+                when(V.spin_charge > 0, [_facing_costume('sonic_anim_spin_charge', self.spin_charge_frame, self._sonic_facing()), _set_lift(lift['spinCharge'])], else_=[
+                    when(V.player_pose.eq('roll'), [self._sonic_pose('roll', roll_frame), _set_lift(lift['roll'])]),
                 ]),
-                when(V.player_pose.eq('jump') | V.player_pose.eq('homing'), [_pose('spin', roll_frame), _set_lift(lift['spin'])]),
+                when(V.player_pose.eq('jump') | V.player_pose.eq('homing'), [self._sonic_pose('spin', roll_frame), _set_lift(lift['spin'])]),
                 when(V.player_pose.eq('fall'), [fixed_pose('fall'), _set_lift(lift['fall'])]),
-                when(V.air_boost_ticks > 0, [_pose('air_boost', floor(V.stage_ticks / 2) % 3 + 1), _set_lift(lift['airBoost'])]),
+                when(V.air_boost_ticks > 0, [self._sonic_pose('air_boost', floor(V.stage_ticks / 2) % 3 + 1), _set_lift(lift['airBoost'])]),
                 when(V.air_dash_ticks > 0, [
                     *(when(16 - V.air_dash_ticks > index * 2 - 1, [fixed_pose(name)]) for index, name in enumerate(DASH_FRAMES)),
                     _set_lift(lift['airDash']),
@@ -1670,9 +1810,9 @@ class _PresentationBuilder:
                 when(V.player_pose.eq('stomp'), [fixed_pose('stomp'), _set_lift(lift['stomp'])]),
                 when(drop_held & dash_done, [
                     when(V.s3k_drop_ready, [
-                        _pose('drop', floor(V.stage_ticks / 2) % 4 + 1),
+                        self._sonic_pose('drop', floor(V.stage_ticks / 2) % 4 + 1),
                     ], else_=[
-                        _pose('drop', floor(V.s3k_drop_charge / 4) % 4 + 1),
+                        self._sonic_pose('drop', floor(V.s3k_drop_charge / 4) % 4 + 1),
                     ]),
                     _set_lift(lift['dropBall']),
                 ]),
@@ -1683,7 +1823,7 @@ class _PresentationBuilder:
                     _set_lift(lift['brake']),
                 ]),
                 # Kill_Character's launch & fall hold the death pose, upright since he is airborne
-                when(V.player_pose.eq('death'), [_facing_costume('sonic_anim_death', 1), _set_lift(lift['death'])]),
+                when(V.player_pose.eq('death'), [_facing_costume('sonic_anim_death', 1, self._sonic_facing()), _set_lift(lift['death'])]),
                 # the drawn body centre: the player centre lifted along the surface normal
                 V.sonic_body_x.set(V.player_x - math('sin', V.sonic_render_angle) * V.sonic_body_lift),
                 V.sonic_body_y.set(V.player_y + math('cos', V.sonic_render_angle) * V.sonic_body_lift),
@@ -1702,26 +1842,34 @@ class _PresentationBuilder:
 
     # the aura's place, led along the boost tangent by AURA_LEAD
     def _boost_position(self):
-        lead = V.facing * AURA_LEAD
+        lead = self._sonic_facing() * AURA_LEAD
         return self.place(V.sonic_body_x - V.camera_x + lead * math('cos', V.boost_effect_angle),
                           V.sonic_body_y - V.camera_y + lead * math('sin', V.boost_effect_angle))
 
     # the aura (or the jump highlight) stamps first, then the skid dust over it
     def _boost_render(self):
+        boost_aura = _boosting() & V.obj_player_pose.eq('')
+        jump_halo = _ball_highlight()
+        draw = active() & self.player_shown()
+        if self.forms:
+            draw = draw & detailed()
+            jump_halo = jump_halo & ~V.opt_flash
         return [
-            when(active() & self.player_shown(), [
+            when(draw, [
                 V.boost_effect_angle.set(0), when(V.grounded.eq(1), [V.boost_effect_angle.set(V.surface_angle)]),
-                when(_boosting() & V.obj_player_pose.eq(''), [
+                V.boost_effect_angle.set(super_forms.render_angle(V.boost_effect_angle)) if self.inverted else [],
+                when(boost_aura, [
                     # the aura stays slightly see-through so sonic reads inside it
                     _boost_reset(), self._boost_position(),
-                    _animation_costume('s3k_rush_boost', self.animations['rushBoost'], V.stage_ticks), ghost(30), stamp(),
+                    _animation_costume('s3k_rush_boost', self.animations['rushBoost'], V.stage_ticks, self._sonic_facing()),
+                    ghost(30), stamp(),
                 ], else_=[
-                    when(_ball_highlight(), [
+                    when(jump_halo, [
                         self.body_centre(), point_in_direction(90), ghost(0),
                         costume(join('hydro-jump-highlight-', floor(V.stage_ticks / 3) % 4)), stamp(),
                     ]),
                     when(V.skid_active.eq(1), [
-                        _boost_reset(), self.foot_position(V.surface_angle),
+                        _boost_reset(), self.foot_position(V.boost_effect_angle if self.inverted else V.surface_angle),
                         costume(join('ui_skid_dust_', floor(V.skid_ticks / 4) % 3)),
                         ghost(20), stamp(),
                     ]),
@@ -1794,8 +1942,10 @@ class _PresentationBuilder:
         ])
 
     def _cone_draw(self):
+        # reverse gravity mirrors the slope he stands on
+        slope = V.surface_angle * V.s3k_gravity if self.inverted else V.surface_angle
         return when(detailed() & self.player_shown() & V.obj_player_pose.eq(''), [
-            V.boost_effect_angle.set(0), when(V.grounded.eq(1), [V.boost_effect_angle.set(V.surface_angle)]),
+            V.boost_effect_angle.set(0), when(V.grounded.eq(1), [V.boost_effect_angle.set(slope)]),
             ghost(0),
             point_in_direction(90 - V.boost_effect_angle + (V.facing < 0) * 180),
             *(self._cone_ring(ring, r['delay'], r['drift']) for ring, r in enumerate(boost_rings)),
@@ -1828,6 +1978,8 @@ class _PresentationBuilder:
     def _spin_dust(self):
         dust_animation, step_ticks = self.animations['spinDust'], self.step_ticks
         dusting = V.grounded & ((V.spin_charge > 0) | ((V.s3k_dust_release > 0) | (V.s3k_drop_release_ticks > 0)))
+        # reverse gravity turns the dust over & keeps its facing (loc_18C20)
+        surface = super_forms.render_angle(V.surface_angle) if self.inverted else V.surface_angle
         dust_render = [
             when(active(), [
                 when(V.mode.eq('play'), [
@@ -1843,7 +1995,7 @@ class _PresentationBuilder:
                     V.s3k_dust_previous_charge.set(V.spin_charge),
                 ]),
                 when((detailed() & self.player_shown()) & (V.obj_player_pose.eq('') & dusting), [
-                    point_in_direction(90 - V.surface_angle),
+                    point_in_direction(90 - surface),
                     self.place(V.player_x - V.camera_x, V.player_y - V.camera_y),
                     V.s3k_dust_phase.set(V.s3k_dust_ticks),
                     when(V.spin_charge.eq(0), [
@@ -1851,7 +2003,7 @@ class _PresentationBuilder:
                         when(V.s3k_drop_release_ticks > 0, [V.s3k_dust_phase.set(16 - V.s3k_drop_release_ticks)]),
                         when(V.s3k_dust_phase > 12, [V.s3k_dust_phase.set(12)]),
                     ]),
-                    _animation_costume('s3k_spin_dust', dust_animation, V.s3k_dust_phase),
+                    _animation_costume('s3k_spin_dust', dust_animation, V.s3k_dust_phase, self._sonic_facing()),
                     stamp(),
                 ]),
             ]),
@@ -1865,50 +2017,149 @@ class _PresentationBuilder:
             receive('s3k_spin_dust_render', 'dust_render', dust_render),
         ], [], {'rotationStyle': 'all around', 'size': ART_SIZE})
 
+    # reversed-gravity shield art tables (Obj_FireShield_Main / Obj_LightningShield_Main / Obj_BubbleShield_Main):
+    # fire 0..8 & 15..23 mirror vertically to 8-f & 38-f (X-flipped except symmetric 4 & 19); lightning 0..8 & 14..22
+    # mirror horizontally to 8-f & 36-f for 180 turns, w/ 4 & 18 sharing one flipped costume; bubble 9/10 use flipped art
+    def _shield_yflip_lists(self, behind):
+        animations = self.animations
+        fire = animations['fireShield']['sourceFrames']
+        lightning = animations['lightningShield']['sourceFrames']
+        lists = [
+            list_(_shield_prefix('fireShield', behind) + '_yflip',
+                  [f'hydro-polish-fireShield-{8 - f if f < 15 else 38 - f}' for f in fire]),
+            list_(_shield_prefix('lightningShield', behind) + '_yflip', [
+                'hydro-polish-lightningShield-4-flip-y' if f in (4, 18)
+                else f'hydro-polish-lightningShield-{8 - f if f < 9 else f if f < 14 else 36 - f}'
+                for f in lightning
+            ]),
+        ]
+        if not behind:
+            # fire dash 9 & 12 are vertical mirrors of each other; 10, 11, 13 & 14 are self-symmetric
+            swap = {'hydro-polish-fireShield-9': 'hydro-polish-fireShield-12',
+                    'hydro-polish-fireShield-12': 'hydro-polish-fireShield-9'}
+            lists.append(list_(_shield_prefix('fireDash', behind) + '_yflip',
+                               [swap.get(name, name) for name in animations['fireDash']['frames']]))
+            bubble = animations['bubbleShield']['sourceFrames']
+            lists.append(list_(_shield_prefix('bubbleShield', behind) + '_yflip', [
+                f'hydro-polish-bubbleShield-{f}-flip-y' if f > 8 else f'hydro-polish-bubbleShield-{f}'
+                for f in bubble
+            ]))
+        return lists
+
+    # reverse-gravity shield stamp: facing + Y flip (asm 34785), reusing mirrored existing art where exact
+    def _shield_frame_stamp(self, kind, role, behind, frame, ticks):
+        animations, prefix = self.animations, _shield_prefix(role, behind)
+        normal = [_animation_costume(prefix, animations[role], ticks), stamp()]
+        if not self.inverted:
+            return normal
+        index = _animation_index(animations[role], ticks)
+        if kind == 5:
+            inv = [
+                when(~frame.eq(19 if behind else 4), [point_in_direction(-90 * V.facing)]),
+                costume(L[prefix + '_yflip'][index]), stamp(),
+            ]
+        elif kind == 6:
+            # facing < 0 is an exact 180 turn; facing > 0 uses flipped 4/18, X-flip on 9/10 & 180 on mirrored arcs
+            flipped_frame = frame.eq(18 if behind else 4)
+            right_side = [when(flipped_frame, [costume(L[prefix + '_yflip'][index]), stamp()], else_=[
+                _rotation_style('all around'), point_in_direction(-90),
+                costume(L[prefix + '_yflip'][index]), stamp(),
+            ])]
+            if not behind:
+                right_side = [when((frame > 8) & (frame < 11), [
+                    point_in_direction(-90), _animation_costume(prefix, animations[role], ticks), stamp(),
+                ], else_=right_side)]
+            inv = [when(V.facing < 0, [
+                _rotation_style('all around'), point_in_direction(-90),
+                _animation_costume(prefix, animations[role], ticks), stamp(),
+            ], else_=right_side)]
+        elif not behind:
+            # bubble 0..8 are horizontally symmetric; 9/10 use flipped art in left-right for both facings
+            inv = [when(frame > 8, [costume(L[prefix + '_yflip'][index]), stamp()], else_=[
+                _rotation_style('all around'), point_in_direction(-90),
+                _animation_costume(prefix, animations[role], ticks), stamp(),
+            ])]
+        else:
+            inv = normal
+        return [when(V.s3k_gravity < 0, inv, else_=normal)]
+
+    # bubble descent (anim 1: 9 for 6 ticks, 11 for 19) & rebound (anim 2: 12 for 12, 11 for 7)
+    def _shield_bubble_pose(self, first, second, tail):
+        normal = [when(V.s3k_shield_ticks > tail, [costume(f'hydro-polish-bubbleShield-{first}')],
+                       else_=[costume(f'hydro-polish-bubbleShield-{second}')]), stamp()]
+        if not self.inverted:
+            return normal
+        inv = [when(V.s3k_shield_ticks > tail, [costume(f'hydro-polish-bubbleShield-{first}-flip-y')],
+                    else_=[costume(f'hydro-polish-bubbleShield-{second}-flip-y')]), stamp()]
+        return [when(V.s3k_gravity < 0, inv, else_=normal)]
+
+    def _shield_action_stamp(self, kind, move, behind):
+        animations, prefix = self.animations, _shield_prefix(move, behind)
+        normal = [_animation_costume(prefix, animations[move], _shield_elapsed()), stamp()]
+        if not self.shield_moves:
+            return normal
+        # Obj_FireShield_Main (asm 34702) holds launch orientation (& reverse-gravity flag) while dashing
+        orient = [point_in_direction(90 * V.s3k_shield_fire_facing)]
+        if not self.inverted:
+            return [*orient, *normal]
+        inv = [costume(L[prefix + '_yflip'][_animation_index(animations[move], _shield_elapsed())]), stamp()]
+        return [*orient, when(V.s3k_shield_fire_gravity < 0, inv, else_=normal)]
+
     # a shield's frames split between its rear & front sprites by source frame; the fire dash & bubble bounce replace
     # the front frame and drop the rear one
     def _shield_kind(self, kind, role, threshold, behind):
         animations = self.animations
         frame = V[_shield_prefix('shield_frame', behind)]
-        frame_draw = when(~(frame < threshold) if behind else frame < threshold, [
-            _animation_costume(_shield_prefix(role, behind), animations[role], V.stage_ticks), stamp(),
-        ])
+        # reduced flashing gates lightning's 48x48 full-shield flashes (frames 9/10/11) on front; rear 14..22 are thin arcs
+        front_limit = threshold - 5 * V.opt_flash if self.forms and kind == 6 and not behind else threshold
+        shown = ~(frame < threshold) if behind else frame < front_limit
+        ticks = V.stage_ticks - V.s3k_bubble_idle_start if self.shield_moves and kind == 7 else V.stage_ticks
+        frame_draw = when(shown, self._shield_frame_stamp(kind, role, behind, frame, ticks))
         action = V.s3k_shield_action.eq(kind) & (V.grounded.eq(0) if not behind and kind == 7 else V.s3k_shield_ticks > 0)
         if kind == 6:
             draw = frame_draw
         elif behind:
             draw = when(~action, [frame_draw])
+        elif self.shield_moves and kind == 7:
+            # landing disarms the stomp and restarts the shield timer for the rebound
+            live = (V.s3k_shield_ticks > 0) & ~V.obj_controlled & V.s3k_dead.eq(0)
+            draw = when(live & action, self._shield_bubble_pose(9, 11, 19), else_=[
+                when(live & V.s3k_shield_action.eq(0), self._shield_bubble_pose(12, 11, 7), else_=[frame_draw]),
+            ])
         else:
             move = 'fireDash' if kind == 5 else 'bubbleBounce'
-            draw = when(action, [
-                _animation_costume(_shield_prefix(move, behind), animations[move], _shield_elapsed()), stamp(),
-            ], else_=[frame_draw])
+            draw = when(action, self._shield_action_stamp(kind, move, behind), else_=[frame_draw])
         return when(V.obj_shield.eq(kind), [
             V[_shield_prefix('shield_frame', behind)].set(
-                L[_shield_prefix(role, behind) + '_source'][_animation_index(animations[role], V.stage_ticks)]),
+                L[_shield_prefix(role, behind) + '_source'][_animation_index(animations[role], ticks)]),
             draw,
         ])
 
     def _shield_render(self, behind):
+        visible = active() & self.player_shown() & V.obj_invincibility_ticks.eq(0)
+        if self.forms:
+            visible = visible & V.s3k_super_active.eq(0)
+        settle = [when(V.s3k_gravity < 0, [_rotation_style('left-right')])] if self.inverted else []
         return [
-            when(active() & self.player_shown() & V.obj_invincibility_ticks.eq(0), [
+            when(visible, [
                 self.body_centre(), point_in_direction(90 * V.facing),
                 *(self._shield_kind(kind, role, threshold, behind)
                   for kind, role, threshold in [(5, 'fireShield', 15), (6, 'lightningShield', 14), (7, 'bubbleShield', 999)]),
+                *settle,
             ]),
         ]
 
     # the shield sprite in front of sonic, or behind him
     def _shield_target(self, behind):
         animations, side = self.animations, 'rear' if behind else 'front'
+        scripts = [receive('s3k_shield_' + side + '_render', 'shield_' + side + '_render', self._shield_render(behind))]
         return sprite('s3k_shield_' + side, 'S3K Shield ' + side.capitalize(), [
             declare(_shield_prefix('shield_frame', behind)),
             *(lists for role in SHIELD_ANIMATIONS for lists in _animation_lists(_shield_prefix(role, behind), animations[role])),
             *(list_(_shield_prefix(role, behind) + '_source', animations[role]['sourceFrames'])
               for role in ['fireShield', 'lightningShield', 'bubbleShield']),
-        ], [
-            receive('s3k_shield_' + side + '_render', 'shield_' + side + '_render', self._shield_render(behind)),
-        ], [], {'rotationStyle': 'left-right', 'size': ART_SIZE})
+            *(self._shield_yflip_lists(behind) if self.inverted else []),
+        ], scripts, [], {'rotationStyle': 'left-right', 'size': ART_SIZE})
 
     # one particle slot's declarations, reset, update & render
     def _particle_slot(self, slot):
@@ -1937,18 +2188,26 @@ class _PresentationBuilder:
             ]),
         ]
         orbit = V.stage_ticks * 9 + slot * 90
+        beat = get('phase') % 3
+        lit, pose = beat < 2, beat + 1
+        stars = V.obj_invincibility_ticks > 0
+        if self.forms:
+            # reverting from super grants brief protection without spawning the monitor's stars
+            stars = stars & V.s3k_monitor_stars
+            # reduced flashing holds the first pose through the blanks
+            lit, pose = lit | V.opt_flash, beat * ~V.opt_flash + 1
         particle_render = [
             when(active(), [
-                when(V.obj_invincibility_ticks > 0, [
+                when(stars, [
                     self.place(V.sonic_body_x - V.camera_x + 20 * math('sin', orbit),
                                V.sonic_body_y - V.camera_y + 16 * math('cos', orbit)),
                     _animation_costume('s3k_invincibility', self.animations['invincibility'], V.stage_ticks + slot * 3),
                     stamp(),
                 ], else_=[
                     # the spark's script (Ani_LightningShield) blanks every third tick, so nothing stamps on it
-                    when((get('phase') < 20) & (get('phase') % 3 < 2), [
-                        self.place(get('x') - V.camera_x, get('y') - V.camera_y),
-                        costume(L.s3k_lightning_spark_right[get('phase') % 3 + 1]), stamp(),
+                    when((get('phase') < 20) & lit, [
+                        self.place(get('x') - V.camera_x, self._wrap_dy(get('y') - V.camera_y)),
+                        costume(L.s3k_lightning_spark_right[pose]), stamp(),
                     ]),
                 ]),
             ]),
@@ -2124,6 +2383,21 @@ class _PresentationBuilder:
     def _sonic(self, player_pose):
         # a boost's first 4 ticks flash him white, unless reduce flashing is on
         boost_flash = (V.s3k_boost_fx_age < 4) & ~V.opt_flash
+        appearance = when(~V.sonic_flash_shown.eq(boost_flash), [
+            V.sonic_flash_shown.set(boost_flash), brightness(mul(V.sonic_flash_shown, 100)),
+        ])
+        restore = []
+        if self.forms:
+            # the browser owns the base hue, so only undo this stamp's change
+            active = P1.s3k_super_active
+            appearance = [
+                when(active, [block('looks_changeeffectby', {'CHANGE': 108}, {'EFFECT': 'COLOR'})]),
+                brightness(super_forms.player_light(self.zone['id'], active)), when(boost_flash, [brightness(100)]),
+            ]
+            restore = [
+                when(active, [block('looks_changeeffectby', {'CHANGE': -108}, {'EFFECT': 'COLOR'})]),
+                brightness(0),
+            ]
         clip_sonic, sonic_stamp = self._sonic_stamp()
         self.sonic = sprite('sonic_render', 'sonic', [
             *([declare('sonic_dry_costume')] if clip_sonic else []),
@@ -2141,15 +2415,11 @@ class _PresentationBuilder:
             # the pose settles at the first render pass; sonic stamps in his own pass of the player group, unless the
             # blink skips him
             receive('sonic_pose', 'background_render', player_pose),
-            # the effect is set only when the flash starts or ends: sonic_flash_shown holds the flash last set, or -1
-            # after a stage load (a green flag clears every effect), so his first draw sets it
+            # clear the super tint after stamping so the shared sprite cannot carry it into another zone
             receive('sonic_render_tick', 'sonic_render', [
                 clipping.clear() if clip_sonic else [],
                 when(self.sonic_stamped(), [
-                    when(~V.sonic_flash_shown.eq(boost_flash), [
-                        V.sonic_flash_shown.set(boost_flash), brightness(mul(V.sonic_flash_shown, 100)),
-                    ]),
-                    sonic_stamp,
+                    appearance, sonic_stamp, restore,
                 ]),
             ]),
         ], [], {'rotationStyle': 'all around', 'size': 100 * SONIC_SCALE * ART_RESOLUTION})
@@ -2164,8 +2434,7 @@ class _PresentationBuilder:
     # the characters' context a renderer's draw takes (engine/presentation/tails_render.py): the view, the polish catalog & pose,
     # which stamps an animation's first frame by facing at rec's feet, upright in the air & on the surface on the ground
     def _characters_context(self, stamp_pose):
-        animations = {name: animation for character in self.polish['characters'].values()
-                      for name, animation in character['animations'].items()}
+        animations = self.character_animations
 
         def pose(rec, name):
             animation = animations[name]
@@ -2179,13 +2448,18 @@ class _PresentationBuilder:
         # the overhead grip costumes pivot at their hands, which meet the painted handle or rail
         def grip_position(rec):
             return [point_in_direction(90), self.place(rec.obj_player_anchor_x - V.camera_x,
-                                                       rec.obj_player_anchor_y - V.camera_y)]
+                                                       self._wrap_dy(rec.obj_player_anchor_y - V.camera_y))]
+
+        # mushroom hill's vines, parachute, updraft and boss grip. the ramp tumble only holds sonic
+        def carrier_tests(rec, character):
+            poses = ('twirl', 'hang', 'fan') if self.view.get('mhzCharacters') else None
+            return object_pose_tests(rec, character, poses)
 
         return {'view': self.view, 'polish': self.polish, 'animations': animations, 'pose': pose, 'stamp': stamp_pose,
                 'knucklesCarryGrip': self.zone['knucklesCarryGrip'](self.place, self.polish) if 'knucklesCarryGrip' in self.zone else [],
-                'gripPosition': grip_position, 'objectPoseTests': object_pose_tests}
+                'gripPosition': grip_position, 'objectPoseTests': carrier_tests}
 
-    # the characters sprite (turbowarp only): a non-sonic player 1 after sonic's pass (char_render) & the cpu sidekick
+    # the characters sprite: a non-sonic player 1 after sonic's pass (char_render) & the cpu sidekick
     # first in the player group (sidekick_render), each hidden as sonic is: the blink, a giant ring's hold & the fall
     def _characters(self):
         palettes = self.zone.get('wetCharacters', {}) if any(self.has(act) for act in self.zone.get('wetActs', [])) else {}
@@ -2203,6 +2477,11 @@ class _PresentationBuilder:
         factory = self.zone.get('characterRiders')
         riders = factory(self.polish, self.place, self.view) if factory else {}
         self.character_costumes.extend(riders.get('entries', []))
+        self.character_animations = {name: animation for character in self.polish['characters'].values()
+                                     for name, animation in character['animations'].items()}
+        locals_ = [declare('char_render_angle'), declare('char_carried'), *riders.get('declarations', [])]
+        if self.view.get('mhzCharacters'):
+            locals_.append(_character_frames(self.character_animations))
 
         def draw(rec, actor, renderer):
             stamp_pose = (lambda: call('characters_stamp_' + actor)) if palettes else stamp
@@ -2217,13 +2496,16 @@ class _PresentationBuilder:
         # each character's draw is its own procedure, so the editor shows tails & knuckles as separate scripts
         draws = {'characters_draw_tails': draw(P1, 'tails', tails_render.draw),
                  'characters_draw_knuckles': draw(P1, 'knuckles', knux_render.draw)}
-        player = by_char([], [call('characters_draw_tails')], [call('characters_draw_knuckles')])
-        locals_ = [declare('char_render_angle'), declare('char_carried'), *riders.get('declarations', [])]
+        tails = [call('characters_draw_tails')]
+        player = [by_char([], tails, [call('characters_draw_knuckles')])]
+        if self.forms:
+            # clear the super glow after stamping so the shared sprite cannot carry it into another zone
+            player.append(when(P1.s3k_super_active, [brightness(0)]))
         if palettes:
             locals_.append(declare('char_dry_costume'))
         target = sprite('characters_render', 'characters', locals_, [
             receive('characters_player', 'char_render', [
-                when(active() & ~V.s3k_char.eq(0) & shown(P1), [player]),
+                when(active() & ~V.s3k_char.eq(0) & shown(P1), player),
             ]),
             receive('characters_sidekick', 'sidekick_render', [
                 when(active() & (V.s3k_sidekick > 0) & ~V.s3k_sidekick.eq(5) & shown(P2), draw(P2, 'tails', tails_render.draw)),
@@ -2240,10 +2522,12 @@ class _PresentationBuilder:
 
     # an animated title stamps its art & shows sonic's sprint over it, a frame every 3 ticks
     def _title_draw(self):
-        if not self.animated_title:
-            return [costume('hydro-title'), go(0, 0), show(), front()]
-        # a characters build (turbowarp, so always animated) stamps the CHARACTER row's tab for the picked mode
         character = [costume(join('hydro-title-char-', V.s3k_character + 1)), go(0, 0), stamp()] if self.chars else []
+        if not self.animated_title:
+            # the still already includes sonic, so stamp just the chosen mode over the background
+            if self.chars:
+                return [costume('hydro-title'), go(0, 0), stamp(), *character]
+            return [costume('hydro-title'), go(0, 0), show(), front()]
         return [
             costume('hydro-title'), go(0, 0), stamp(), character,
             costume(join('hydro-title-sonic-', floor(V.title_ticks / 3) % len(self.title_sprint) + 1)),
@@ -2254,13 +2538,17 @@ class _PresentationBuilder:
     # * the act switch's awaited stage_load & stage_clones spend two passes before the next render, which keep the pen
     # layer's last act 1 picture & the menu's last card until overlay_render shows the in-level title card
     def _menu(self):
-        both, shown_act = self.both, V[act_shown(self.zone.get('apparentAct'))]
+        both, shown_act = self.both, V[act_shown(self.variant or self.zone.get('apparentAct'))]
         self.over_ticks = over_slide_ticks(self.view)
         self.shown_act = shown_act
         self.title_card_zone = title_card_zone = js_truthy(self.zone.get('titleCard'))
         # an in-level card shows in play & stays up under the pause, where it is stamped as the results card is
         in_level = V.mode.eq('play') | V.mode.eq('pause')
         card_draw = when(V.mode.eq('pause'), [stamp()], else_=[show(), front()])
+        # loc_2DD06 (asm 62753): death egg 1 skips the immediate act-2 card and shows it once the launch tube ends
+        card_window = ~(_card_age() < 0) & (_card_age() < CARD_TICKS)
+        if self.inverted:
+            card_window = card_window & ~V.s3k_transition_state.eq(3)
         self.menu = sprite('s3k_menu', 'S3K Menu', [], [receive('s3k_menu_render', 'overlay_render', [
             hide(), *self.menu_extras,
             # the results card & act 2's title card draw over the play view, below the digits that fill the card & the
@@ -2274,17 +2562,19 @@ class _PresentationBuilder:
             ]),
             when(in_level & V.s3k_transition_state.eq(3), [
                 costume('hydro-title-card-2'), go(L.s3k_card_slide[V.s3k_transition_ticks + 1], 20), card_draw,
-            ]) if both else [],
+            ]) if both and not self.singleton and not self.inverted else [],
             when(in_level & V.s3k_zone_card & (V.stage_ticks < CARD_TICKS), [
-                costume(join('hydro-title-card-', V.s3k_act)), go(L.s3k_card_slide[V.stage_ticks + 1], 20), card_draw,
+                costume(join('hydro-title-card-', shown_act)), go(L.s3k_card_slide[V.stage_ticks + 1], 20), card_draw,
             ]) if js_truthy(self.multi) and not title_card_zone else [],
             # titleCard: the shown act's card from stage tick s3k_card_at for CARD_TICKS ticks
-            when(in_level & (~(_card_age() < 0) & (_card_age() < CARD_TICKS)), [
+            when(in_level & card_window, [
                 costume(join('hydro-title-card-', shown_act)), go(L.s3k_card_slide[_card_age() + 1], 20), card_draw,
             ]) if title_card_zone else [],
             when(V.mode.eq('title'), self._title_draw()),
             *(when(V.mode.eq(mode), [costume('hydro-' + mode), go(0, 0), show(), front()])
-              for mode in [*(['acts'] if both else []), 'controls']),
+              for mode in [*(['acts'] if self.picker else []), 'controls']),
+            when(V.mode.eq('code_character'), [costume('hydro-code-character'), go(0, 0), show(), front()])
+            if self.code_character else [],
             when(self.native_pause(), [costume('hydro-pause'), go(self.pause_x, 0), show(), front()]),
             # the options panel sits under the value clones, whichever of them drew before it
             when(V.mode.eq('options'), [costume('hydro-options'), go(0, 0), show(), front(), layers_back(self.option_clones)]),
@@ -2303,8 +2593,9 @@ class _PresentationBuilder:
     # the picked row, act or rank over the menu's static art, a pass after everything the menu sprite draws
     def _menu_front(self):
         both, pause_x = self.both, self.pause_x
-        prompted = V.mode.eq('clear') & self.shown_act.eq(2) if both else V.mode.eq('clear')
-        picks = [['title', 'title_row'], *([['acts', 'act_row']] if both else []), ['options', 'options_row']]
+        prompted = V.mode.eq('clear') & self.shown_act.eq(self.last_shown) if both else V.mode.eq('clear')
+        local_picks = [['acts', 'act_row']] if self.picker and self.multi is None else []
+        picks = [['title', 'title_row'], *local_picks, ['options', 'options_row']]
         self.menu_front = sprite('s3k_menu_front', 'S3K Menu Front', [], [receive('s3k_menu_front_render', 'overlay_front_render', [
             hide(),
             # under the pause the rank is stamped over the stamped card, as the pause pick needs this sprite
@@ -2319,6 +2610,9 @@ class _PresentationBuilder:
             when(self.native_pause(), [costume(join('hydro-pause-pick-', V.pause_row)), go(pause_x, 0), show(), front()]),
             when(_over_panel(), [costume('hydro-over-over'), go(self.over_x(1), 0), show(), front()]),
             when(V.mode.eq('code'), [costume(join('hydro-code-pick-', V.s3k_code_slot)), go(0, 0), show(), front()]),
+            when(V.mode.eq('code_character'), [
+                costume(join('hydro-code-character-', V.s3k_character + 1)), go(0, 0), show(), front(),
+            ]) if self.code_character else [],
             when(V.mode.eq('controls'), [costume(join('hydro-controls-keys-', V.opt_keys)), go(0, 0), show(), front()]),
         ])], [], {'size': ART_SIZE})
 
@@ -2335,9 +2629,11 @@ class _PresentationBuilder:
     # strip's plate & gem row before they draw
     def _code(self):
         W, view, clear_pitch = self.W, self.view, self.clear_pitch
-        clear_shown = (V.mode.eq('clear') & self.shown_act.eq(2) & ~V.s3k_code.eq('')) if self.next_zone else None
+        clear_shown = (V.mode.eq('clear') & self.shown_act.eq(self.last_shown) & ~V.s3k_code.eq('')) if self.next_zone else None
         code_place = V.s3k_code_place
         shake_x = (V.s3k_code_shake > 0) * L.s3k_code_shake_x[V.s3k_code_shake % len(CODE_SHAKE) + 1]
+        if self.forms:
+            shake_x = shake_x * V.opt_shake
         glyph_x = add(self.code_middle - W / 2, (code_place - (CODE_LENGTH + 1) / 2) * self.code_pitch) + shake_x
         chip_step = -1 * self.step_ticks if view['interpolated'] else -self.frame_ticks
         self.code = sprite('s3k_code', 'S3K Code', [
@@ -2443,9 +2739,12 @@ class _PresentationBuilder:
     # a new target restarts the lock-on, whose age advances by the ticks each played frame covers
     def _reticle(self):
         reticle_age = V.s3k_reticle_age
+        flash = (reticle_age < 18) & ~V.opt_flash if self.forms else reticle_age < 18
         locked_on = ((V.mode.eq('play') | V.mode.eq('pause')) & V.grounded.eq(0)) & (
             (V.target_valid & L.obj_active[V.target_index].eq(1))
             & (V.obj_player_pose.eq('') & (V.air_action_used.eq(0) | V.homing_active)))
+        if self.forms and self.chars:
+            locked_on = locked_on & V.s3k_char.eq(CHAR['sonic'])
         return sprite('s3k_homing_reticle', 'S3K Homing Reticle',
                       [declare(id) for id in ['s3k_reticle_target', 's3k_reticle_age', 's3k_reticle_tick']], [
             receive('s3k_homing_reticle_render', 'homing_target_render', [when(locked_on, [
@@ -2458,12 +2757,12 @@ class _PresentationBuilder:
                 # pixel art can't scale or turn cleanly, so each step of the lock-on is its own costume
                 costume('hydro-homing-ring'),
                 when(reticle_age < 10, [costume(join('hydro-homing-ring-close-', floor(reticle_age / 2)))], else_=[
-                    when(reticle_age < 18, [costume(join('hydro-homing-ring-flash-', floor((reticle_age - 10) / 2)))], else_=[
+                    when(flash, [costume(join('hydro-homing-ring-flash-', floor((reticle_age - 10) / 2)))], else_=[
                         when((floor(reticle_age / 8) % 2).eq(1), [costume('hydro-homing-ring-bob')]),
                     ]),
                 ]),
                 ghost(0), when(reticle_age < 4, [ghost(100 - reticle_age * 25)]),
-                self.place(V.target_x - V.camera_x, V.target_y - V.camera_y), stamp(),
+                self.place(V.target_x - V.camera_x, self._wrap_dy(V.target_y - V.camera_y)), stamp(),
             ], else_=[V.s3k_reticle_target.set(0)])]),
         ], [], {'rotationStyle': "don't rotate", 'size': ART_SIZE})
 
@@ -2472,8 +2771,10 @@ class _PresentationBuilder:
     def _fx_update(self):
         step_ticks = self.step_ticks
         air_dashing = (V.air_dash_ticks > 0) | (V.dash_recovery_ticks > 0)
-        near_target = _sq(V.player_x - _fx('target_x')) + _sq(V.player_y - _fx('target_y')) < 40 * 40
-        body_moved = ~V.sonic_body_x.eq(_fx('launch_x')) | ~V.sonic_body_y.eq(_fx('launch_y'))
+        near_target = _sq(V.player_x - _fx('target_x')) + _sq(self._wrap_dy(V.player_y - _fx('target_y'))) < 40 * 40
+        body_moved_y = (~self._wrap_dy(V.sonic_body_y - _fx('launch_y')).eq(0) if self.wraps
+                        else ~V.sonic_body_y.eq(_fx('launch_y')))
+        body_moved = ~V.sonic_body_x.eq(_fx('launch_x')) | body_moved_y
         return when(V.mode.eq('play') & ~_fx('tick').eq(V.stage_ticks), [
             _set_fx('tick', V.stage_ticks), when(_fx('hit_age') < 99, [_set_fx('hit_age', _fx('hit_age') + step_ticks)]),
             when(V.homing_active, [
@@ -2488,7 +2789,8 @@ class _PresentationBuilder:
                 when(air_dashing, [
                     when(~_fx('dashing'), [_set_fx('dashing', 1), _set_fx('launch_x', V.sonic_body_x),
                                            _set_fx('launch_y', V.sonic_body_y)]),
-                    when(body_moved, [_heading_of(V.sonic_body_x - _fx('launch_x'), V.sonic_body_y - _fx('launch_y'))]),
+                    when(body_moved, [_heading_of(V.sonic_body_x - _fx('launch_x'),
+                                                  self._wrap_dy(V.sonic_body_y - _fx('launch_y')))]),
                 ], else_=[_set_fx('dashing', 0)]),
             ]),
         ])
@@ -2498,7 +2800,8 @@ class _PresentationBuilder:
     # the untargeted air dash draws its fainter, shorter beam, fading through the 8-tick recovery
     def _trail_draw(self):
         trail_length = V.s3k_trail_length
-        trail_span = math('sqrt', _sq(V.s3k_trail_x - _fx('launch_x')) + _sq(V.s3k_trail_y - _fx('launch_y')))
+        trail_span = math('sqrt', _sq(V.s3k_trail_x - _fx('launch_x'))
+                          + _sq(self._wrap_dy(V.s3k_trail_y - _fx('launch_y'))))
         return [
             when(active() & detailed(), [
                 V.s3k_trail_length.set(0), V.s3k_trail_fade.set(0),
@@ -2521,7 +2824,7 @@ class _PresentationBuilder:
                     when(V.s3k_trail_index > V.s3k_trail_max_index, [V.s3k_trail_index.set(V.s3k_trail_max_index)]),
                     costume(join(V.s3k_trail_art, V.s3k_trail_index)), point_in_direction(_fx('dir')),
                     ghost(V.s3k_trail_ghost_base + V.s3k_trail_fade * (100 - V.s3k_trail_ghost_base)),
-                    self.place(V.s3k_trail_x - V.camera_x, V.s3k_trail_y - V.camera_y), stamp(),
+                    self.place(V.s3k_trail_x - V.camera_x, self._wrap_dy(V.s3k_trail_y - V.camera_y)), stamp(),
                 ]),
             ]),
         ]
@@ -2538,9 +2841,10 @@ class _PresentationBuilder:
 
     # the white shock ring plays over the 10 ticks after a hit, in front of sonic
     def _impact(self):
-        impact_draw = [when(active() & detailed() & (_fx('hit_age') < 10), [
+        visible = active() & detailed() & (_fx('hit_age') < 10)
+        impact_draw = [when(visible & ~V.opt_flash if self.forms else visible, [
             costume(join('hydro-homing-impact-', floor(_fx('hit_age') / 2))),
-            self.place(_fx('target_x') - V.camera_x, _fx('target_y') - V.camera_y), stamp(),
+            self.place(_fx('target_x') - V.camera_x, self._wrap_dy(_fx('target_y') - V.camera_y)), stamp(),
         ])]
         return sprite('s3k_homing_impact', 'S3K Homing Impact', [], [
             receive('s3k_homing_impact_render', 'impact_render', impact_draw),
@@ -2579,20 +2883,22 @@ class _PresentationBuilder:
         fall = mul(0.03, _sq(spark_age))
         spark_draw = when(active() & detailed(), each_spark([when(spark_age < spark_slots, [
             self.place(spark('x') + spark('vx') * spark_age - V.camera_x,
-                       spark('y') + spark('vy') * spark_age - fall - V.camera_y),
+                       self._wrap_dy(spark('y') + spark('vy') * spark_age - fall - V.camera_y)),
             costume(join('hydro-homing-spark-', floor(spark_age * 4 / spark_slots))), ghost(spark_age * (100 / spark_slots)),
             stamp(),
         ])]))
+        # doomsday has no homing attack; keep the shared sprite for multi-zone builds but omit the per-frame render pass
+        scripts = [receive('s3k_homing_sparks_reset', 'stage_load',
+                           [*each_spark([spark_put('age', spark_slots)]), V.s3k_spark_tick.set(-1)])]
+        if self.zone['id'] != 'doomsday':
+            scripts.append(receive('s3k_homing_sparks_render', 'sparks_render', [spark_update, spark_draw]))
         return [sprite('s3k_homing_sparks', 'S3K Homing Sparks', [
             *(declare(id) for id in ['s3k_spark_slot', 's3k_spark_tick']),
             *(list_('s3k_spark_' + name, [spark_slots if name == 'age' else 0] * spark_slots)
               for name in ['age', 'x', 'y', 'vx', 'vy']),
             *(list_('s3k_spark_' + name, [row[i] for row in spark_table])
               for i, name in enumerate(['jitter_x', 'jitter_y', 'drift_x', 'drift_y'])),
-        ], [
-            receive('s3k_homing_sparks_reset', 'stage_load', [*each_spark([spark_put('age', spark_slots)]), V.s3k_spark_tick.set(-1)]),
-            receive('s3k_homing_sparks_render', 'sparks_render', [spark_update, spark_draw]),
-        ])]
+        ], scripts)]
 
     # the world, the objects & the effects stamp, so the clones left are the same in each act, far under the native 300
     # ceiling
@@ -2623,7 +2929,7 @@ class _PresentationBuilder:
             'stageDeclarations': [
                 *world['declarations'], *body_declarations, *fx_declarations, *fence_declarations(self.view),
                 list_('s3k_options_y', self.option_y), *([] if lite else [list_('s3k_pause_slide', self.pause_slide)]),
-                *([list_('s3k_card_slide', self.card_slide)] if self.both or self.title_card_zone else []),
+                *([list_('s3k_card_slide', self.card_slide)] if self.both or self.title_card_zone or self.multi else []),
             ],
             'fencedTargets': [t['name'] for t in [*behind_sprites, *water_sprites, *homing_targets, *story_sprites]],
             # the world sprites select costumes only by number, so the build ships their costumes under two-character
@@ -2639,6 +2945,12 @@ class _PresentationBuilder:
     def _media(self):
         polish = self.polish
         shields_media = [a for a in polish['boost'] if a.get('kind') in ('fireShield', 'lightningShield', 'bubbleShield')]
+        shield_entries = {t['name']: shields_media for t in self.shield_targets}
+        if self.inverted:
+            by_name = {entry['name']: entry for entry in shields_media}
+            flipped = {name: self.emit(name + '-flip-y', *_flip_y_art(by_name[name])) for name in _SHIELD_YFLIP_FRAMES}
+            shield_entries['S3K Shield Front'] = [*shields_media, *flipped.values()]
+            shield_entries['S3K Shield Rear'] = [*shields_media, flipped['hydro-polish-lightningShield-4']]
         icons = monitor.icon_art(self.catalog, self.zone['id'], self.chars, self.emit)
         return [
             *self.world['media'],
@@ -2653,7 +2965,7 @@ class _PresentationBuilder:
             {'targetName': 'boost', 'entries': self.boost_art, 'bitmapResolution': ART_RESOLUTION},
             {'targetName': 'S3K Spin Dust', 'entries': [a for a in polish['boost'] if a.get('kind') == 'spinDust'],
              'bitmapResolution': ART_RESOLUTION},
-            *({'targetName': t['name'], 'entries': shields_media, 'bitmapResolution': ART_RESOLUTION}
+            *({'targetName': t['name'], 'entries': shield_entries[t['name']], 'bitmapResolution': ART_RESOLUTION}
               for t in self.shield_targets),
             {'targetName': self.particles['name'],
              'entries': [a for a in polish['boost'] if a.get('kind') in ('invincibility', 'lightningSpark')],

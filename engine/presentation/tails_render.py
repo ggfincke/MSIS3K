@@ -3,6 +3,7 @@
 
 from engine.core.blocks import V, costume, costume_frame, floor, math, when
 from engine.core.fence import placer
+from engine.player import super_forms
 from engine.player.tails import ANIM
 
 # Obj_Tails_Tail_AniSelection by tails' animation, the catalog's tails_tail_<name> (none: the body draws its own):
@@ -21,9 +22,25 @@ def media(catalog):
     return catalog['characters']['tails']['costumes']
 
 
+class _GravityDraw:
+    # a half turn reverses the costume's facing. travel and hand placement still use world x
+    def __init__(self, rec):
+        self.record = rec
+        self.vy = rec.vy * V.s3k_gravity
+        self.costume_facing = rec.facing * V.s3k_gravity
+        self.obj_player_pose_facing = rec.obj_player_pose_facing * V.s3k_gravity
+
+    def __getattr__(self, name):
+        return getattr(self.record, name)
+
+
 # an animation's frame index by facing (rec's own unless given); an animation w/o left frames shows its right ones
 def _frame(rec, animation, index, facing=None):
-    facing = rec.facing if facing is None else facing
+    if facing is None:
+        facing = rec.costume_facing if isinstance(rec, _GravityDraw) else rec.facing
+    if 'firstFrame' in animation:
+        from engine.presentation.stage import character_frame
+        return character_frame(animation, index, facing)
     right = animation['right']
     left = animation.get('left') or right
     if len(right) == 1 and len(left) == 1:
@@ -49,6 +66,8 @@ def _place(rec, c):
     # presentation imports this module, so its names are read once both have loaded
     from engine.presentation.stage import FOOT_DROP, point_in_direction
     angle = V.char_render_angle
+    if isinstance(rec, _GravityDraw):
+        angle = super_forms.render_angle(angle)
     y = rec.player_y - V.camera_y - V.s3k_sidekick_fold_y if rec.prefix else rec.player_y - V.camera_y
     return [
         placer(c['view'])(rec.player_x - V.camera_x + math('sin', angle) * FOOT_DROP,
@@ -133,7 +152,11 @@ def _carried(rec, c, name):
     animations, facing = c['animations'], rec.obj_player_pose_facing
     if name == 'hang':
         grip = _timed(rec, animations['tails_hang'], rec.obj_player_pose_ticks - 1, facing=facing)
-        return [grip, *c['gripPosition'](rec), c['stamp'](), V.char_carried.set(1)]
+        hand = c['gripPosition'](rec)
+        if isinstance(rec, _GravityDraw):
+            from engine.presentation.stage import point_in_direction
+            hand = [*hand, point_in_direction(90 * V.s3k_gravity)]
+        return [grip, *hand, c['stamp'](), V.char_carried.set(1)]
     upright = [V.char_render_angle.set(0), *_place(rec, c)]
     tail = _timed(rec, animations['tails_tail_directional'], V.stage_ticks, facing=facing)
     return [
@@ -148,6 +171,8 @@ def _carried(rec, c, name):
 def _carried_draw(rec, c):
     stand_ins = [when(test, _carried(rec, c, name)) for name, test in c['objectPoseTests'](rec, 0)]
     own = rec.obj_player_pose.eq('') | rec.player_pose.eq('death') | rec.tails_anim.eq(ANIM['hurt'])
+    if super_forms.enabled(c['view'].get('zoneId')):
+        own = own | rec.hurt_active | rec.player_pose.eq('hurt')
     return [V.char_carried.set(0), when(~own, stand_ins)]
 
 
@@ -155,10 +180,21 @@ def _carried_draw(rec, c):
 # body at its feet; the death pose loops on the stage clock (the kill holds no physics tick). the stand-in's test
 # stays flat, a flag & no nest, under the toolkit's json depth; c is engine/presentation/stage.py's characters context
 def draw(rec, c):
+    zone_id = c['view'].get('zoneId')
+    sk = super_forms.enabled(zone_id)
+    effects = super_forms.appearance(rec, zone_id) if sk else []
+    if super_forms.inverted_zone(zone_id):
+        rec = _GravityDraw(rec)
     death = _timed(rec, c['animations']['tails_death'], V.stage_ticks)
-    tail = _switch(rec.tails_anim, [(ANIM[name], _tail(rec, c, name)) for name in ANIM])
+    # the supplied art bakes the tail into every pose except the rolling ball
+    if c['view'].get('mhzCharacters'):
+        tail = [when(rec.tails_anim.eq(ANIM['roll']), _tail(rec, c, 'roll'))]
+    else:
+        tail = _switch(rec.tails_anim, [(ANIM[name], _tail(rec, c, name)) for name in ANIM])
     body = _switch(rec.tails_anim, [(ANIM[name], _body(rec, c, name)) for name in ANIM])
     dead = rec.player_pose.eq('death')
+    hurt = (rec.hurt_active | rec.player_pose.eq('hurt')) if sk else None
+    hurt_pose = _body(rec, c, 'hurt') if sk else []
     if rec.prefix:
         from engine.player.assist import CARRY
         from engine.presentation.stage import carry_grip_position
@@ -168,22 +204,35 @@ def draw(rec, c):
         tired = rec.tails_anim.eq(ANIM['fly_tired']) | rec.tails_anim.eq(ANIM['swim_tired'])
         flight = rec.tails_anim.eq(ANIM['fly']) | rec.tails_anim.eq(ANIM['swim']) | tired
         carrying = (scripted | (V.s3k_sidekick.eq(CARRY) & flight)) & V.obj_boss_controlled & V.obj_player_pose.eq('carried')
-        place = placer(c['view'])
+        normal_place = placer(c['view'])
+
+        def place(x, y):
+            if isinstance(rec, _GravityDraw):
+                origin = V.player_y - V.camera_y
+                y = origin + (y - origin) * V.s3k_gravity
+            return normal_place(x, y)
+
         # the tired cels lower both arms and put the near glove two pixels ahead of the foot pivot
         grip = when(tired & ~scripted, [carry_grip_position(place, rec.facing, hand_x=2, hand_y=3.5)],
                     else_=[carry_grip_position(place, rec.facing)])
+        skip_tail = (dead | carrying | hurt) if sk else (dead | carrying)
+        living = [
+            when(scripted & carrying, [_timed(rec, c['animations']['tails_fly'], V.stage_ticks)], else_=body),
+            when(carrying, [grip]),
+        ]
+        if sk:
+            living = [when(hurt, hurt_pose, else_=living)]
         return [
-            *_carried_draw(rec, c),
+            *effects, *_carried_draw(rec, c),
             when(V.char_carried.eq(0), [
-                when(dead | carrying, [], else_=tail), *_surface_angle(rec), *_place(rec, c),
-                when(dead, [death], else_=[
-                    when(scripted & carrying, [_timed(rec, c['animations']['tails_fly'], V.stage_ticks)], else_=body),
-                    when(carrying, [grip]),
-                ]), c['stamp'](),
+                when(skip_tail, [], else_=tail), *_surface_angle(rec), *_place(rec, c),
+                when(dead, [death], else_=living), c['stamp'](),
             ]),
         ]
     carried = V.char_carried.eq(1)
+    skip_tail = (dead | carried | hurt) if sk else (dead | carried)
+    p1_body = [when(hurt, hurt_pose, else_=body), c['stamp']()] if sk else [*body, c['stamp']()]
     return [
-        *_carried_draw(rec, c), when(dead | carried, [], else_=tail), *_surface_angle(rec), *_place(rec, c),
-        when(dead | carried, [when(~carried, [death, c['stamp']()])], else_=[*body, c['stamp']()]),
+        *effects, *_carried_draw(rec, c), when(skip_tail, [], else_=tail), *_surface_angle(rec), *_place(rec, c),
+        when(dead | carried, [when(~carried, [death, c['stamp']()])], else_=p1_body),
     ]

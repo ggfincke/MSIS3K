@@ -35,6 +35,14 @@ def for_act(acts, act, yes, no=None, variable_id='s3k_act'):
     return [] if no is None else no
 
 
+# build only the held maps, keeping the single-map path free of runtime branches
+def dispatch_act(acts, build, variable_id='s3k_act'):
+    result = build(acts[-1])
+    for act in reversed(acts[:-1]):
+        result = [when(V[variable_id].eq(act), build(act), else_=result)]
+    return result
+
+
 # the variable that holds the act the player is shown (Apparent_act): a zone w/ apparentAct keeps it in s3k_act_shown,
 # which stays behind the loaded act where the zone holds it (AIZ from the fire to the miniboss's results); otherwise it
 # is the loaded act, s3k_act

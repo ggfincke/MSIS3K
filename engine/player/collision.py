@@ -6,10 +6,11 @@ from typing import TYPE_CHECKING, TypedDict
 
 from engine.core.blocks import (L, V, abs_, block, broadcast, call, clamp, cos, floor, held, math, procedure, repeat, sin,
                            when)
-from engine.player.characters import characters_live, physics_part
+from engine.player import knuckles, super_forms
+from engine.player.characters import by_char, characters_live, physics_part
 from engine.core.js_compat import js_entries, js_truthy, keyed
 from engine.player.physics import create_physics
-from engine.player.tiles import create_tiles
+from engine.player.tiles import create_tiles, deep_band, layer_active
 
 if TYPE_CHECKING:
     from engine.core.blocks import Block
@@ -27,19 +28,15 @@ def dot(ax, ay, bx, by):
     return ax * bx + ay * by
 
 
-# overlap recovery reaches past the far side of the body: twice the radius plus a four-pixel step
-def deep_band():
-    return 0 - (V.collision_radius * 2 + 4)
-
-
 # engine/player/physics.py create_physics' option (PhysicsOptions) for each descriptor field
 _PHYSICS_KEYWORDS = {
-    'substep': 'substep', 'hurtGuard': 'hurt_guard', 'waterRun': 'water_run', 'state': 'state',
-    'sampleInput': 'sample_input', 'groundFriction': 'ground_friction', 'afterMotion': 'after_motion', 'releases': 'releases',
+    'tileLayer': 'tile_layer', 'substep': 'substep', 'hurtGuard': 'hurt_guard', 'waterRun': 'water_run', 'state': 'state',
+    'sampleInput': 'sample_input', 'groundFriction': 'ground_friction', 'airGravity': 'air_gravity',
+    'beforeJump': 'before_jump', 'afterMotion': 'after_motion', 'releases': 'releases',
     'forcedRoll': 'forced_roll', 'stickToConvex': 'stick_to_convex', 'shared': 'shared',
 }
 # the fields this file reads itself, which create_physics never takes
-_COLLISION_FIELDS = ('substep', 'state', 'shared')
+_COLLISION_FIELDS = ('substep', 'state', 'shared', 'tileLayer')
 # every field a physics descriptor may set; create_player_physics throws on any other
 PHYSICS_FIELDS = tuple(_PHYSICS_KEYWORDS)
 
@@ -60,6 +57,8 @@ class PlayerReleases(TypedDict, total=False):
     kill: list
     # a hit's start
     hurt: list
+    # a hit's start, while obj_tunnel still names the ridden row
+    grip: list
     # physics_launch
     launch: list
     # physics_spring_launch
@@ -86,6 +85,8 @@ class PhysicsDescriptor(TypedDict, total=False):
 
     # called w/ acts=
     substep: Callable[..., PhysicsSubstep]
+    # optional offsets and live chunk or block substitutions for tile queries
+    tileLayer: dict
     # the zone's own player scalars as {id: initial value}, declared after sonic's drop state
     state: dict[str, object]
     # the water run & its support (s3k_water_run_tick, s3k_water_support) w/ their counters
@@ -96,6 +97,10 @@ class PhysicsDescriptor(TypedDict, total=False):
     sampleInput: list
     # the zone's fragment after physics_ground_input picks its friction step
     groundFriction: list
+    # ordinary airborne gravity, which a zone can defer until afterMotion
+    airGravity: list
+    # capture the incoming stance before the jump sets rolling
+    beforeJump: list
     # the live rider's fragment after collision and base pose selection
     afterMotion: list
     releases: PlayerReleases
@@ -121,23 +126,20 @@ def _facing_side(angle):
     return floor((angle + 45) / 90) % 4
 
 
+def _vertical(value, reverse):
+    return value * V.s3k_gravity if reverse else value
+
+
 # the ground point below sonic's foot, then his centre a radius back along the surface normal
-def _stand_on_ground():
+def _stand_on_ground(reverse):
     return [
         V.player_x.set(V.s3k_ground_x - sin(V.surface_angle) * V.collision_radius),
-        V.player_y.set(V.s3k_ground_y + cos(V.surface_angle) * V.collision_radius),
+        V.player_y.set(V.s3k_ground_y + _vertical(cos(V.surface_angle) * V.collision_radius, reverse)),
     ]
 
 
-def _run_along_surface():
-    return [V.vx.set(cos(V.surface_angle) * V.ground_speed), V.vy.set(sin(V.surface_angle) * V.ground_speed)]
-
-
-# the sensor missed but started buried: retry once over the deep band
-def _deep_retry():
-    return when(~V.s3k_sensor_found & V.s3k_sensor_origin_inside, [
-        V.s3k_sensor_min.set(deep_band()), V.s3k_deep_recoveries.change(1), call('s3k_sensor'),
-    ])
+def _run_along_surface(reverse):
+    return [V.vx.set(cos(V.surface_angle) * V.ground_speed), V.vy.set(_vertical(sin(V.surface_angle) * V.ground_speed, reverse))]
 
 
 # what a landing clears of the air moves
@@ -167,12 +169,13 @@ def _steep_overhang():
 
 # the bubble shield's bounce off the landing, up along the surface normal. it leaves him where he landed:
 # BubbleShield_Bounce's y_radius shift undoes Player_TouchFloor's, & the port's one radius makes neither
-def _bubble_bounce():
+def _bubble_bounce(reverse, forms):
     return [
-        V.s3k_shield_action.set(0), V.s3k_shield_ticks.set(12), V.s3k_jump_impulse.set(7.5),
+        # keep both rebound frames on the timer every air-move cancellation already clears
+        V.s3k_shield_action.set(0), V.s3k_shield_ticks.set(19 if forms else 12), V.s3k_jump_impulse.set(7.5),
         when(V.in_water, [V.s3k_jump_impulse.set(4)]),
         V.vx.set(V.vx - sin(V.surface_angle) * V.s3k_jump_impulse),
-        V.vy.set(V.vy + cos(V.surface_angle) * V.s3k_jump_impulse),
+        V.vy.set(V.vy + _vertical(cos(V.surface_angle) * V.s3k_jump_impulse, reverse)),
         V.grounded.set(0), V.obj_standing.set(0), V.stomp_active.set(0), V.rolling.set(1), V.s3k_jumping.set(1),
         V.jump_cut_possible.set(0), broadcast('sfx_bubble_attack'),
     ]
@@ -181,7 +184,7 @@ def _bubble_bounce():
 # a ready drop dash released on landing: held direction (else facing) at base speed plus part of the old speed,
 # capped w/ the travel; against it a slope keeps half the old speed & flat ground none (sfx_Dash). adaptation:
 # base 12 & cap 16 (6 & 8 under water), faster than mania's 8 & 12, so the dash keeps up w/ a spin dash
-def _drop_release():
+def _drop_release(reverse):
     drop_speed = V.s3k_drop_direction * V.s3k_drop_base
     return [
         V.s3k_drop_direction.set(V.facing), when(~V.input_axis.eq(0), [V.s3k_drop_direction.set(V.input_axis)]),
@@ -196,7 +199,7 @@ def _drop_release():
                 V.ground_speed.set(drop_speed + V.ground_speed / 2),
             ], else_=[V.ground_speed.set(drop_speed)]),
         ]),
-        V.vx.set(cos(V.surface_angle) * V.ground_speed), V.vy.set(sin(V.surface_angle) * V.ground_speed),
+        V.vx.set(cos(V.surface_angle) * V.ground_speed), V.vy.set(_vertical(sin(V.surface_angle) * V.ground_speed, reverse)),
         V.rolling.set(1), V.homing_active.set(0), V.stomp_active.set(0), V.air_dash_ticks.set(0),
         V.dash_recovery_ticks.set(0), V.air_boost_ticks.set(0), V.s3k_drop_release_ticks.set(16), broadcast('sfx_dash'),
     ]
@@ -209,8 +212,13 @@ class _PlayerPhysicsBuilder:
     step builds its procedure the same way whatever the zone sets.
     """
 
-    def __init__(self, zone, tiles, base, step, chars):
-        self.zone, self.tiles, self.step, self.chars = zone, tiles, step, chars
+    def __init__(self, zone, tiles, base, step, roster):
+        self.zone, self.tiles, self.step = zone, tiles, step
+        self.chars = roster['characters']
+        self.expansion = super_forms.enabled(roster['zone_id'])
+        self.forms = self.expansion and roster['zone_id'] != 'doomsday'
+        self.reverse = super_forms.inverted_zone(roster['zone_id'])
+        self.sensor = 's3k_player_sensor' if self.reverse else 's3k_sensor'
         self.water_run = js_truthy(zone.get('waterRun', False))
         self.releases = zone.get('releases', {})
         self.forced_roll = zone.get('forcedRoll')
@@ -218,8 +226,11 @@ class _PlayerPhysicsBuilder:
         self.procedures = [*base['procedures']]
         self.declarations = [*base['declarations']]
 
-    def proc(self, id, body):
-        self.procedures.append(procedure(id, body))
+    def vertical(self, value):
+        return _vertical(value, self.reverse)
+
+    def proc(self, id, body, *, comment=None):
+        self.procedures.append(procedure(id, body, comment=comment))
 
     # a characters build's seam, called for a character other than sonic (engine/player/characters.py)
     def char_seam(self, id):
@@ -273,6 +284,8 @@ class _PlayerPhysicsBuilder:
             's3k_spring_boost_block': 0, 's3k_spring_down_pending': 0, 'launch_spring_horizontal': 0,
             's3k_spring_keeps_boost': 0, 's3k_dash_scale': 1, 's3k_rebound_speed': 4.5, 's3k_shield_used': 0,
             's3k_shield_action': 0, 's3k_shield_ticks': 0, 's3k_drop_armed': 0, 's3k_drop_charge': 0,
+            **({'s3k_shield_fire_facing': 1, 's3k_bubble_idle_start': 0} if self.forms else {}),
+            **({'s3k_shield_fire_gravity': 1} if self.reverse else {}),
             's3k_drop_ready': 0,
             's3k_drop_release_ticks': 0, 's3k_drop_direction': 1, 's3k_drop_base': 12, 's3k_drop_cap': 16,
             **(self.zone.get('state') or {}), 's3k_step_was_grounded': 0,
@@ -297,13 +310,19 @@ class _PlayerPhysicsBuilder:
         # shield moves use up+z
         shield_press = ((V.edge_z & held('up') & ~V.s3k_shield_used)
                         & (V.air_action_taken.eq(0) & V.obj_invincibility_ticks.eq(0)))
+        fire_or_lightning = V.obj_shield.eq(5) | V.obj_shield.eq(6)
+        if self.expansion:
+            fire_or_lightning = fire_or_lightning & V.s3k_super_active.eq(0)
         self.proc('s3k_shield_air_input', [
             when(shield_press, [
-                when(V.obj_shield.eq(5) | V.obj_shield.eq(6), [
+                when(fire_or_lightning, [
                     call('s3k_cancel_air_moves'), V.air_action_taken.set(1), V.s3k_shield_used.set(1),
                     V.s3k_shield_action.set(V.obj_shield), V.s3k_shield_ticks.set(12), V.air_action_used.set(1),
                     V.rolling.set(1), V.s3k_jumping.set(0),
                     when(V.obj_shield.eq(5), [
+                        # Obj_FireShield_Main holds this orientation through reversals before the first draw
+                        V.s3k_shield_fire_facing.set(V.facing) if self.forms else [],
+                        V.s3k_shield_fire_gravity.set(V.s3k_gravity) if self.reverse else [],
                         V.vx.set(V.facing * 8), V.ground_speed.set(V.vx), V.vy.set(0), broadcast('sfx_fire_attack'),
                     ], else_=[V.vy.set(5.5), broadcast('sfx_electric_attack')]),
                 ]),
@@ -336,8 +355,8 @@ class _PlayerPhysicsBuilder:
                 V.s3k_spring_down_pending.set(0),
             ]),
             V.s3k_shield_used.set(0),
-            when(V.s3k_shield_action.eq(7) & V.obj_shield.eq(7), _bubble_bounce(), else_=[
-                when(V.s3k_drop_ready & (held('jump') & ~V.hurt_active), _drop_release()), V.s3k_shield_action.set(0),
+            when(V.s3k_shield_action.eq(7) & V.obj_shield.eq(7), _bubble_bounce(self.reverse, self.forms), else_=[
+                when(V.s3k_drop_ready & (held('jump') & ~V.hurt_active), _drop_release(self.reverse)), V.s3k_shield_action.set(0),
             ]),
             *_cancel_drop(),
             # a characters build's landing seam for tails & knuckles (engine/player/characters.py s3k_char_landing)
@@ -345,6 +364,12 @@ class _PlayerPhysicsBuilder:
         ])
 
     def _spring_launch(self):
+        # loc_2324C clears the active move on the rider's own pass, before any same-tick grab
+        release = []
+        if self.expansion and self.chars:
+            release = when(V.s3k_char_state > 0, [
+                by_char([], [call('s3k_char_clear')], knuckles.horizontal_spring()),
+            ])
         # adaptation: a sideways spring flips a held ground boost to its launch direction instead of cancelling it
         self.proc('physics_spring_launch', [
             V.s3k_spring_keeps_boost.set(V.launch_spring_horizontal & V.boost_active),
@@ -355,8 +380,8 @@ class _PlayerPhysicsBuilder:
                 V.vx.set(V.launch_vx * V.environment_speed), V.ground_speed.set(V.vx),
                 V.facing.set(1 - 2 * (V.vx < 0)), V.move_lock.set(15), V.air_action_used.set(0),
                 V.air_boost_used.set(0),
-                V.spin_charge.set(0), V.obj_standing.set(0),
-            ], else_=[call('physics_launch'), V.s3k_spring_down_pending.set(V.launch_vy < 0)]),
+                V.spin_charge.set(0), V.obj_standing.set(0), release,
+            ], else_=[call('physics_launch'), V.s3k_spring_down_pending.set(self.vertical(V.launch_vy) < 0)]),
             V.launch_spring_horizontal.set(0),
             when(V.s3k_spring_keeps_boost, [V.boost_active.set(1), V.s3k_boost_direction.set(V.facing)]),
         ])
@@ -380,6 +405,19 @@ class _PlayerPhysicsBuilder:
                 ]),
             ])
 
+    # a corner can bury the probe without a plane swap. retry once on each layer that missed
+    def _contact_probe(self):
+        single = [
+            call(self.sensor),
+            when(~V.s3k_sensor_found & V.s3k_sensor_origin_inside, [
+                V.s3k_sensor_min.set(deep_band()), V.s3k_deep_recoveries.change(1), call(self.sensor),
+            ]),
+        ]
+        second = self.zone.get('tileLayer', {}).get('secondLayer')
+        if second:
+            return when(layer_active(second), [call('s3k_layered_contact')], else_=single)
+        return single
+
     def _ground_contact(self):
         supported = V.s3k_sensor_found & (abs_(wrap(V.s3k_sensor_angle - V.surface_angle)) < 65)
         let_go = ~(abs_(V.surface_angle) < 67.5) & (abs_(V.ground_speed) < 2.5)
@@ -392,18 +430,17 @@ class _PlayerPhysicsBuilder:
             V.s3k_sensor_direction.set(_facing_side(V.surface_angle)),
             V.s3k_surface_direction.set(V.s3k_sensor_direction),
             V.s3k_sensor_x.set(V.player_x + sin(V.surface_angle) * V.collision_radius),
-            V.s3k_sensor_y.set(V.player_y - cos(V.surface_angle) * V.collision_radius),
+            V.s3k_sensor_y.set(V.player_y - self.vertical(cos(V.surface_angle) * V.collision_radius)),
             V.s3k_sensor_mask.set(1), V.s3k_sensor_min.set(-6),
             when(V.s3k_path_changed, [V.s3k_sensor_min.set(deep_band())]),
-            V.s3k_sensor_max.set(8), when(stuck, [V.s3k_sensor_max.set(32)]) if self.stick else [], call('s3k_sensor'),
-            # a corner can bury the foot without a plane swap; retry once over the deep band
-            _deep_retry(),
+            V.s3k_sensor_max.set(8), when(stuck, [V.s3k_sensor_max.set(32)]) if self.stick else [],
+            self._contact_probe(),
             when(supported, [
                 V.s3k_ground_x.set(V.s3k_sensor_x + V.s3k_sensor_dx * V.s3k_sensor_distance),
                 V.s3k_ground_y.set(V.s3k_sensor_y + V.s3k_sensor_dy * V.s3k_sensor_distance),
                 V.surface_angle.set(V.s3k_sensor_angle),
-                *_stand_on_ground(),
-                *_run_along_surface(), V.s3k_ground_attached.set(1),
+                *_stand_on_ground(self.reverse),
+                *_run_along_surface(self.reverse), V.s3k_ground_attached.set(1),
                 # Player_SlopeRepel lets go of a surface at or past 67.5 degrees ($30) under 2.5 px a tick; a shallower
                 # slope keeps him on & pushes him downhill instead (physics.py)
                 when(let_go, [V.s3k_ground_attached.set(0), V.coyote_ticks.set(0)]),
@@ -433,7 +470,7 @@ class _PlayerPhysicsBuilder:
                 when((V.s3k_body_direction % 2).eq(1), [V.s3k_push_side.set(0 - V.s3k_body_normal_x)]),
                 V.vx.change(V.s3k_body_normal_x * (0 - V.s3k_body_inward)),
                 V.vy.change(V.s3k_body_normal_y * (0 - V.s3k_body_inward)),
-                when(V.grounded, [V.ground_speed.set(dot(V.vx, V.vy, cos(V.surface_angle), sin(V.surface_angle)))]),
+                when(V.grounded, [V.ground_speed.set(dot(V.vx, V.vy, cos(V.surface_angle), self.vertical(sin(V.surface_angle))))]),
                 V.homing_active.set(0), V.air_dash_ticks.set(0), V.dash_recovery_ticks.set(0), V.air_boost_ticks.set(0),
             ]),
             V.s3k_tile_contacts.change(1),
@@ -447,23 +484,26 @@ class _PlayerPhysicsBuilder:
             V.s3k_ground_y.set(V.s3k_sensor_y + V.s3k_sensor_dy * V.s3k_sensor_distance),
             V.surface_angle.set(V.s3k_sensor_angle), V.ground_speed.set(V.s3k_ceiling_attach_vy),
             when(V.surface_angle < 0, [V.ground_speed.set(0 - V.ground_speed)]),
-            *_stand_on_ground(),
+            *_stand_on_ground(self.reverse),
             V.grounded.set(1), V.s3k_surface_direction.set(_facing_side(V.surface_angle)),
-            *_run_along_surface(),
+            *_run_along_surface(self.reverse),
             *_landing_clears(),
             V.rolling.set(self._landing_roll()), V.s3k_ceiling_attaches.change(1),
         ])
+
+    def _landing_y(self):
+        return V.player_y - self.vertical(V.collision_radius) - self.vertical(V.s3k_sensor_distance)
 
     def _contact_response(self):
         floor_landing = ~V.obj_controlled & (V.grounded.eq(0) & (V.s3k_body_direction.eq(0)
                                                                  & (abs_(V.s3k_sensor_angle) < 75)))
         land_on_floor = [
-            V.s3k_ground_x.set(V.player_x), V.s3k_ground_y.set(V.player_y - V.collision_radius - V.s3k_sensor_distance),
-            V.ground_speed.set(dot(V.vx, V.vy, cos(V.s3k_sensor_angle), sin(V.s3k_sensor_angle))),
+            V.s3k_ground_x.set(V.player_x), V.s3k_ground_y.set(self._landing_y()),
+            V.ground_speed.set(dot(V.vx, V.vy, cos(V.s3k_sensor_angle), self.vertical(sin(V.s3k_sensor_angle)))),
             V.surface_angle.set(V.s3k_sensor_angle), V.grounded.set(1), V.s3k_surface_direction.set(0),
             # keep the radius normal to a sloped landing so the next support query starts outside it
-            *_stand_on_ground(), *_landing_clears(),
-            V.rolling.set(self._landing_roll()), *_run_along_surface(),
+            *_stand_on_ground(self.reverse), *_landing_clears(),
+            V.rolling.set(self._landing_roll()), *_run_along_surface(self.reverse),
         ]
         # slope pixels intersect a cardinal body probe while its normal support is valid
         push_out = when(~V.grounded | (abs_(wrap(V.s3k_sensor_angle - V.surface_angle)) > 65), [
@@ -479,9 +519,26 @@ class _PlayerPhysicsBuilder:
                                    else_=[push_out])
         return when(floor_landing, land_on_floor, else_=[hit_wall_or_ceiling])
 
-    # body probes cancel flat walls and ceilings; upward steep-curve hits retain source attachment
+    # loc_11F00 sends angles $20..$5f straight to sub_11FD6. a wall path first checks the head via sub_11FEE,
+    # leaving the top bit in d5 on a miss. under reverse gravity world vy already has the source y_vel sign
+    def _inverted_mask(self):
+        if not self.reverse:
+            return []
+        diagonal = 250 / 256
+        return when((V.s3k_gravity < 0) & ~V.grounded, [
+            when(V.s3k_body_direction.eq(2), [V.s3k_sensor_mask.set(1)]),
+            when(V.s3k_body_direction.eq(0), [
+                when(V.vx < 0, [
+                    when(V.vx > V.vy * -diagonal, [V.s3k_sensor_mask.set(2)]),
+                ], else_=[
+                    when(~(V.vy < V.vx * diagonal), [V.s3k_sensor_mask.set(2)]),
+                ]),
+            ]),
+        ])
+
     def _body_contacts(self):
-        ceiling_eligible = ~V.obj_controlled & (~V.grounded & ((V.vy > 0) & ~(V.vy < abs_(V.vx))))
+        rise = self.vertical(V.vy)
+        ceiling_eligible = ~V.obj_controlled & (~V.grounded & ((rise > 0) & ~(rise < abs_(V.vx))))
         # a probe runs off the side sonic stands on & only against a side he moves toward (or barely away from)
         probe_side = (~(V.grounded & V.s3k_body_direction.eq(V.s3k_surface_direction))
                       & (dot(V.vx, V.vy, V.s3k_body_normal_x, V.s3k_body_normal_y) < 0.01))
@@ -497,28 +554,34 @@ class _PlayerPhysicsBuilder:
             V.s3k_ceiling_attach_eligible.set(ceiling_eligible), call('s3k_body_probes'),
         ])
         self.proc('s3k_body_probes', [
-            V.s3k_ceiling_attach_vy.set(V.vy),
+            V.s3k_ceiling_attach_vy.set(rise),
             V.s3k_body_direction.set(0), repeat(4, [
                 V.s3k_sensor_direction.set(V.s3k_body_direction), V.s3k_body_angle.set(V.s3k_body_direction * 90),
-                V.s3k_body_normal_x.set(0 - sin(V.s3k_body_angle)), V.s3k_body_normal_y.set(cos(V.s3k_body_angle)),
+                V.s3k_body_normal_x.set(0 - sin(V.s3k_body_angle)), V.s3k_body_normal_y.set(self.vertical(cos(V.s3k_body_angle))),
                 when(probe_side, [
                     V.s3k_sensor_x.set(V.player_x - V.s3k_body_normal_x * V.collision_radius),
                     V.s3k_sensor_y.set(V.player_y - V.s3k_body_normal_y * V.collision_radius),
                     V.s3k_sensor_mask.set(2), when(V.s3k_body_direction.eq(0), [V.s3k_sensor_mask.set(1)]),
+                    self._inverted_mask(),
                     V.s3k_sensor_min.set(-5), when(V.s3k_path_changed, [V.s3k_sensor_min.set(deep_band())]),
-                    V.s3k_sensor_max.set(0.1), call('s3k_sensor'),
-                    _deep_retry(),
+                    V.s3k_sensor_max.set(0.1), self._contact_probe(),
                     when(V.s3k_sensor_found, [self._contact_response()]),
                 ]),
                 V.s3k_body_direction.change(1),
             ]),
-        ])
+        ], comment=('Upside down, falling feet check sides and bottoms. A sideways move keeps the top check '
+                    'from the head probe. The angle table rounds ratios from 250/256 to a diagonal. '
+                    'Left ties go sideways, right ties and zero speed count as falling.') if self.reverse else None)
 
     def _reset(self):
         # reset clears the move set, then resolves support with tile contact instead of the polygon query
         # * the shield clears before the water test: Kill_Character clears status_secondary & the restart
         #   (loc_1257C -> Level) clears the object RAM, so a fire or lightning shield never meets a reset point's water
         self.proc('physics_reset', [
+            [super_forms.clear(), V.s3k_gravity.set(1)] if self.expansion else [],
+            [V.s3k_shoes_masked.set(0), V.s3k_super_phase.set(0)] if self.forms else [],
+            [V.s3k_shield_fire_facing.set(1), V.s3k_bubble_idle_start.set(0)] if self.forms else [],
+            V.s3k_shield_fire_gravity.set(1) if self.reverse else [],
             V.player_x.set(V.checkpoint_x), V.player_y.set(V.checkpoint_y), V.vx.set(0), V.vy.set(0),
             V.ground_speed.set(0),
             V.surface_angle.set(0), V.grounded.set(0), V.facing.set(V.checkpoint_facing), V.rings.set(0),
@@ -549,6 +612,7 @@ class _PlayerPhysicsBuilder:
             V[self.stick['flag']].set(0) if self.stick else [],
             V.s3k_dead.set(0), V.s3k_dead_ticks.set(0), V.s3k_shoes_ticks.set(0), V.s3k_speed_mul.set(1),
             V.s3k_air_cap.set(8), V.s3k_chain.set(0), V.surface_angle.set(0), V.s3k_tile_contacts.set(0),
+            V.s3k_last_gravity.set(V.s3k_gravity) if self.reverse else [],
             V.s3k_tile_queries.set(0), V.grounded.set(1), call('s3k_ground_contact'), call('camera_reset'),
             self.char_seam('s3k_char_clear'),
         ])
@@ -582,7 +646,7 @@ class _PlayerPhysicsBuilder:
         target_dy = V.target_y - V.player_y
         homing_arrival = [
             V.hit_request.set(V.target_index), V.homing_active.set(0), V.s3k_jumping.set(0), V.air_action_used.set(0),
-            V.vx.set(0), V.ground_speed.set(0), V.vy.set(4.5), when(V.in_water, [V.vy.set(2.5)]),
+            V.vx.set(0), V.ground_speed.set(0), V.vy.set(self.vertical(4.5)), when(V.in_water, [V.vy.set(self.vertical(2.5))]),
             V.jump_cut_possible.set(0),
         ]
         self.proc('physics_substep', [
@@ -624,17 +688,21 @@ def create_player_physics(*, zone: PhysicsDescriptor | None = None, manifest, ac
         if key not in PHYSICS_FIELDS:
             raise ValueError('Unknown physics descriptor field ' + key)
     chars = characters_live(view)
+    zone_id = manifest.get('id')
+    roster = {'zone_id': zone_id, 'characters': chars}
     wraps = any(js_truthy(keyed(manifest['acts'], act).get('wrap')) for act in acts)
-    tiles = create_tiles(acts, collision, wrap=wraps)
+    tiles = create_tiles(acts, collision, wrap=wraps, reverse=super_forms.inverted_zone(zone_id),
+                         layer=zone.get('tileLayer'))
     base = create_physics({**{_PHYSICS_KEYWORDS[key]: value for key, value in zone.items() if key not in _COLLISION_FIELDS},
-                           'characters': chars})
+                           **roster})
     substep_hook = zone.get('substep')
     extra_step = substep_hook(acts=acts) if substep_hook is not None else None
     step = {'declarations': [], 'procedures': [], 'substep': [], **(extra_step or {})}
-    built = _PlayerPhysicsBuilder(zone, tiles, base, step, chars).build()
+    built = _PlayerPhysicsBuilder(zone, tiles, base, step, roster).build()
     if not chars:
         return built
     # the characters' record scalars & seams follow sonic's; engine/compose.py's characters finish reads the rest
     share = physics_part(view, zone.get('shared', []))
+    share['characters']['zoneId'] = zone_id
     return {'declarations': [*built['declarations'], *share['declarations']],
             'procedures': [*built['procedures'], *share['procedures']], 'characters': share['characters']}

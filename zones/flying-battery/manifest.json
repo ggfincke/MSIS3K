@@ -1,0 +1,20 @@
+{
+  "id": "flying-battery",
+  "name": "Flying Battery Zone",
+  "prefix": "fbz",
+  "label": "Flying Battery",
+  "source": "Sonic 3 & Knuckles lock-on",
+  "acts": {
+    "1": {"widthChunks": 136, "heightChunks": 24, "start": [96, -1900], "knucklesStart": [96, -1900], "water": null},
+    "2": {"widthChunks": 126, "heightChunks": 27, "start": [96, -1516], "knucklesStart": [96, -1516], "water": null}
+  },
+  "actShift": {"x": -11776, "y": 0},
+  "archives": [
+    {"profile": "turbowarp", "acts": [1, 2], "tier": "max"},
+    {"profile": "turbowarpHfr", "acts": [1, 2], "tier": "max"}
+  ],
+  "simulation": {"id": "fbz_simulation", "name": "Flying Battery Simulation"},
+  "backdrop": "Flying Battery backdrop",
+  "catalogs": ["media-catalog.json.gz", "polish-assets.json", "../../assets/player-catalog.json", "../../assets/characters-catalog.json"],
+  "decoded": "reference/flying-battery/decoded"
+}

@@ -1,0 +1,20 @@
+{
+  "id": "sandopolis",
+  "name": "Sandopolis Zone",
+  "prefix": "soz",
+  "label": "Sandopolis",
+  "source": "Sonic 3 & Knuckles lock-on",
+  "acts": {
+    "1": {"widthChunks": 138, "heightChunks": 25, "start": [192, -1024], "knucklesStart": [192, -1024], "water": null},
+    "2": {"widthChunks": 180, "heightChunks": 16, "start": [320, -940], "knucklesStart": [320, -940], "wrap": true, "water": null}
+  },
+  "actShift": {"x": -16992, "y": 1601},
+  "archives": [
+    {"profile": "turbowarp", "acts": [1, 2], "tier": "max"},
+    {"profile": "turbowarpHfr", "acts": [1, 2], "tier": "max"}
+  ],
+  "simulation": {"id": "soz_simulation", "name": "Sandopolis Simulation"},
+  "backdrop": "Sandopolis backdrop",
+  "catalogs": ["media-catalog.json.gz", "polish-assets.json", "../../assets/player-catalog.json", "../../assets/characters-catalog.json"],
+  "decoded": "reference/sandopolis/decoded"
+}

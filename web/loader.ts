@@ -4,6 +4,7 @@
 import * as NS from '@turbowarp/scaffolding'
 import {EXTENSIONS,securityManager} from '../tools/core/turbowarp-extensions.mjs'
 import {zoneOfSprite} from './art-owners.ts'
+import {stageForMap,zones} from './maps.ts'
 import {useArchiveLoader} from './project-loader.ts'
 import {patchRuntime} from './runtime-patches.ts'
 
@@ -13,27 +14,37 @@ export type Load = 'loading'|'loaded'|'failed'
 
 const SAMPLE_RATE = 44_100
 const INTERRUPTED = 'The campaign download was interrupted.'
-// the load benchmark reads these marks, so every player build has to set them
+const STALLED = 'The campaign download stopped responding.'
+// a connection that sends nothing for this long won't start again by itself
+const STALL_MS = 30_000
+// the load benchmark reads these marks, so every player build has to set them. art is in once play has all it may hold
 export const MARKS = {downloaded:'msis3-downloaded',loaded:'msis3-loaded',art:'msis3-art-ready'}
-const ZONES = [1,2,3,4,5,6]
+const ZONES = zones.map((_,i)=>i+1)
 // the download's share of the meter
 const DOWNLOAD = 57
 
-async function fetchCampaign({path,size,sha256}:CampaignFile,report:Report,options:RequestInit) {
-  // the browser's own words for a dropped connection don't help a player
-  const dropped=()=>{throw Error(INTERRUPTED)}
-  const response=await fetch(path,options).catch(dropped)
+// the browser's own words for a dropped connection don't help a player
+function arrives<T>(step:Promise<T>):Promise<T> {
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(Error(STALLED)),STALL_MS)
+    step.then(resolve,()=>reject(Error(INTERRUPTED))).finally(()=>clearTimeout(timer))
+  })
+}
+
+async function fetchBytes({path,size}:CampaignFile,report:Report,options:RequestInit) {
+  const response=await arrives(fetch(path,options))
+  // an update may have replaced the archive this page names, & only a fresh page can find the new one
+  if(response.status===404||response.status===410) {
+    throw Error('Campaign unavailable (HTTP '+response.status+'). If Retry fails too, reload the page.')
+  }
   if(!response.ok || !response.body) throw Error('Campaign unavailable (HTTP '+response.status+').')
   const reader=response.body.getReader()
   const bytes=new Uint8Array(size)
   let received=0, percent=-1
   for (;;) {
-    const {value,done}=await reader.read().catch(dropped)
+    const {value,done}=await arrives(reader.read())
     if(done) break
-    if(received+value.length>size) {
-      await reader.cancel()
-      throw Error('The campaign is larger than expected.')
-    }
+    if(received+value.length>size) throw Error('The campaign is larger than expected.')
     bytes.set(value,received)
     received+=value.length
     const next=Math.floor(received/size*(DOWNLOAD-1))
@@ -43,9 +54,22 @@ async function fetchCampaign({path,size,sha256}:CampaignFile,report:Report,optio
     }
   }
   if(received!==size) throw Error(INTERRUPTED)
+  return bytes
+}
+
+async function fetchCampaign(file:CampaignFile,report:Report,cache:RequestCache,signal:AbortSignal) {
+  // a try that fails ends its request, so the next one never shares the connection w/ it
+  const request=new AbortController(), end=()=>request.abort()
+  signal.addEventListener('abort',end)
+  const bytes=await fetchBytes(file,report,{cache,signal:request.signal}).catch(error=>{
+    end()
+    throw error
+  }).finally(()=>signal.removeEventListener('abort',end))
+  signal.throwIfAborted()
   const digest=await crypto.subtle.digest('SHA-256',bytes)
   const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')
-  if(hash!==sha256) throw Error('The campaign checksum did not match.')
+  if(hash!==file.sha256) throw Error('The campaign checksum did not match.')
+  signal.throwIfAborted()
   performance.mark(MARKS.downloaded)
   return bytes.buffer
 }
@@ -72,20 +96,40 @@ export async function createPlayer(app:HTMLElement) {
   return scaffold
 }
 
+// the held position the game is in, or 0 until it first starts. a project loads w/ the first zone already in the field
+function playedZone(vm:any) {
+  const {runtime}=vm
+  let field:any
+  return ()=>{
+    if(!runtime.frameLoop.running) return 0
+    field??=runtime.getTargetForStage()?.lookupVariableByNameAndType('s3k_zone_index','')
+    return Number(field?.value)||0
+  }
+}
+
 /** Load the campaign w/ the art its zones share. Each zone's own art follows in the background. */
-export async function loadCampaign(scaffold:any,archive:ArrayBuffer) {
+export async function loadCampaign(scaffold:any,archive:ArrayBuffer,signal?:AbortSignal) {
   await scaffold.loadProject(archive)
+  signal?.throwIfAborted()
   const {stageWidth,stageHeight,frameLoop}=scaffold.vm.runtime
   if(stageWidth!==640 || stageHeight!==360 || frameLoop.framerate!==0) throw Error('Unexpected campaign display profile.')
   patchRuntime(scaffold.vm)
   performance.mark(MARKS.loaded)
 }
 
+export interface Entry {
+  readonly zone:number
+  readonly act:number
+  readonly generation:number
+}
+
 export interface LoadStatus {
   load:Load
   // the zones whose art is in
   zones:number[]
-  // how much of the wait for the wanted zone is over
+  // the current pick can start before the rest of its zone is in
+  readyZone:number
+  // how much of the wait for the wanted map is over
   percent:number
   fault:string
 }
@@ -97,48 +141,72 @@ export interface LoadStatus {
  * reading a project there is no clean way back, so a later failure reloads the page.
  */
 export function createLoader(scaffold:any,file:CampaignFile,changed:()=>void) {
-  const abort=new AbortController(), art=useArchiveLoader(scaffold.vm,notify,zoneOfSprite)
+  const abort=new AbortController(), art=useArchiveLoader(scaffold.vm,notify,zoneOfSprite,playedZone(scaffold.vm))
+  let entry:Entry|null=null, fetching=false
   let load:Load='loading', fault='', tries=0, begun=false, received=0, start=DOWNLOAD, shown=''
 
+  function ready(request:Entry) {
+    return load==='loaded'&&art.ready(request.zone,request.act,request.generation)
+  }
   function status():LoadStatus {
     const percent=begun ? start+Math.floor((100-start)*art.progress()) : received
-    return {load:art.fault() ? 'failed' : load,zones:ZONES.filter(art.ready),percent,fault:fault||art.fault()}
+    const problem=load==='loaded' ? art.fault() : fault
+    const readyZone=entry&&ready(entry) ? entry.zone : 0
+    return {load:problem ? 'failed' : load,zones:ZONES.filter(zone=>art.ready(zone)),readyZone,percent,fault:problem}
   }
   function notify() {
+    if(abort.signal.aborted) return
     const now=status(), key=Object.values(now).join('|')
     if(key===shown) return
     shown=key
-    if(now.zones.length===ZONES.length&&!performance.getEntriesByName(MARKS.art).length) performance.mark(MARKS.art)
+    if(art.settled()&&!performance.getEntriesByName(MARKS.art).length) performance.mark(MARKS.art)
     changed()
   }
   async function run() {
     const cache:RequestCache=tries++ ? 'reload' : 'default'
-    const archive=await fetchCampaign(file,percent=>{received=percent;notify()},{cache,signal:abort.signal})
+    const archive=await fetchCampaign(file,percent=>{received=percent;notify()},cache,abort.signal)
+    abort.signal.throwIfAborted()
     begun=true
-    await loadCampaign(scaffold,archive)
+    await loadCampaign(scaffold,archive,abort.signal)
   }
   return {
-    status,art,
-    stop:()=>abort.abort(),
-    want(zone:number) {
+    status,art,ready,
+    signal:abort.signal,
+    stop() {
+      abort.abort()
+      art.stop()
+      entry=null
+    },
+    want(zone:number,act:number) {
+      abort.signal.throwIfAborted()
+      stageForMap(zone,act)
+      const request=entry={zone,act,generation:art.want(zone,act)}
       // a zone asked for once the game is in has the whole meter to itself
       start=load==='loaded' ? 0 : DOWNLOAD
-      art.want(zone)
       notify()
+      return request
     },
     load() {
+      if(fetching||abort.signal.aborted) return
       if(load==='loaded') return art.retry()
       if(begun) return location.reload()
+      fetching=true
       load='loading'
       fault=''
       received=0
       notify()
-      run().then(()=>load='loaded',error=>{
+      run().then(()=>{
+        if(!abort.signal.aborted) load='loaded'
+      },error=>{
         if(abort.signal.aborted) return
+        if(begun) art.stop()
         console.error(error)
         load='failed'
         fault=error.message||'Unable to load the game.'
-      }).then(notify)
+      }).finally(()=>{
+        fetching=false
+        notify()
+      })
     }
   }
 }

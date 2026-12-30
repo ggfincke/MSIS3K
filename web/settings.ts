@@ -1,6 +1,8 @@
 // web/settings.ts
 // keep display and input preferences independent from native progress and optional media
 
+import {stages,zones as campaign} from './maps.ts'
+
 type Value = string | number | boolean
 export type Values = Record<string,Value>
 export type Row = {key:string, label:string, help:string, choices?:Value[], initial?:Value, binding?:boolean}
@@ -9,15 +11,22 @@ const choice = (key:string,label:string,help:string,choices:Value[],initial=choi
   ({key,label,help,choices,initial})
 const toggle = (key:string,label:string,help:string,initial=true) => choice(key,label,help,[true,false],initial)
 const action = (key:string,label:string,help:string):Row => ({key,label,help})
-const binding = (key:string,label:string,initial:Value):Row =>
-  ({key,label,initial,binding:true,help:'Select to assign a new control. Escape cancels.'})
+const binding = (key:string,label:string,initial:Value):Row => ({
+  key,label,initial,binding:true,help:key.endsWith('Boost')
+    ? 'Jump + Special in air with 7 emeralds and 50 rings activates Super. Select to rebind. Escape cancels.'
+    : 'Select to assign a new control. Escape cancels.'
+})
 const level = (key:string,label:string,help:string,initial:number) =>
   choice(key,label,help,[...new Set([...Array.from({length:21},(_,i)=>i*5),initial])].sort((a,b)=>a-b),initial)
 
-export const zones = ['Angel Island','Hydrocity','Marble Garden','Carnival Night','IceCap','Launch Base']
-const tracks = zones.flatMap((zone,i)=>[1,2].map(act=>choice('track'+String(i*2+act).padStart(2,'0'),zone+' '+act,
+export const zones = campaign.map(({id})=>id==='icecap' ? 'IceCap' :
+  id.split('-').map(word=>word[0].toUpperCase()+word.slice(1)).join(' '))
+// only carnival night, icecap & launch base have prototype variants in s3 a.i.r.
+const tracks = stages.map(({stage,zone,shown,singleton,id})=>choice(
+  'track'+String(stage).padStart(2,'0'),zones[zone-1]+(singleton?'':' '+shown),
   'Inherit the soundtrack or pick a local variant. Missing tracks use the original.',
-  i<3?['inherit','original','remastered']:['inherit','original','remastered','prototype'])))
+  ['carnival-night','icecap','launch-base'].includes(id)
+    ? ['inherit','original','remastered','prototype'] : ['inherit','original','remastered']))
 
 export const groups:Group[] = [
   {label:'Display',basic:[
@@ -69,9 +78,9 @@ export const groups:Group[] = [
     toggle('speed','Show speed','Show absolute horizontal speed in pixels per tick.',false)
   ]},
   {label:'Controls',basic:[
-    binding('keyJump','Jump and homing','KeyZ'),binding('keyBoost','Boost','KeyX'),
+    binding('keyJump','Jump and homing','KeyZ'),binding('keyBoost','Boost / Special','KeyX'),
     binding('keyPause','Pause','Enter'),toggle('controller','Gamepad','Enable gamepad controls during play. Menu controls stay available.'),
-    binding('padJump','Gamepad jump',0),binding('padBoost','Gamepad boost',2)
+    binding('padJump','Gamepad jump',0),binding('padBoost','Gamepad boost / Special',2)
   ],more:[
     binding('keyUp','Look up','ArrowUp'),binding('keyDown','Roll and stomp','ArrowDown'),
     binding('keyLeft','Move left','ArrowLeft'),binding('keyRight','Move right','ArrowRight'),

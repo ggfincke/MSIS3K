@@ -5,9 +5,71 @@ from engine.core.tables import read_table
 from collections.abc import Callable
 from typing import TypedDict
 
-from engine.core.blocks import V, add, broadcast, call, div, floor, math, procedure, when
+from engine.core.blocks import L, V, add, broadcast, call, div, floor, math, procedure, when
 from engine.objects.rows import abs_, all_, any_, get, near, put
 from engine.player.physics import carried_tick
+
+
+def _plus(base, *terms):
+    out = base
+    for term in terms:
+        if not (isinstance(term, (int, float)) and not isinstance(term, bool) and term == 0):
+            out = out + term
+    return out
+
+
+# descriptor positions return world coordinates. use the same right/up displacements as the tile probes
+def layer_position(c, dx=0, dy=0):
+    layer = c['tileLayer']
+    return _plus(get('home_x'), layer.get('offsetX', 0), dx), _plus(get('home_y'), layer.get('offsetY', 0), dy)
+
+
+# set cameraRelative on the row to keep it loaded and draw from the same camera sample
+def camera_position(dx, dy):
+    return V.camera_x + dx, V.camera_y + dy
+
+
+# the camera advances after contacts. shift only the picture, including any attached effects
+def draw_position(c, row, x, y):
+    if not c.get('cameraRelative'):
+        return x, y
+    anchored = get('camera_relative', row)
+    return (x + anchored * (V.camera_x - V.obj_motion_camera_x),
+            y + anchored * (V.camera_y - V.obj_motion_camera_y))
+
+
+# update the box before the runtime admits platforms. a retracted solid can still draw and run its motion
+def replace_collision(c, enabled, width, top, *, solid=True):
+    standing = [V.obj_standing]
+    if c['chars']:
+        standing.append(V.s3k_p2_obj_standing)
+    literal = isinstance(enabled, (int, float)) and not isinstance(enabled, bool)
+    platform = int(enabled) if literal else add(0, enabled)
+    solid_val = (platform if literal else get('is_platform')) if solid else 0
+    drop = [when(row.eq(V.obj_i), [row.set(0)]) for row in standing]
+    if literal and platform == 1:
+        release = []
+    elif literal and platform == 0:
+        release = drop
+    else:
+        release = when(any_(*(row.eq(V.obj_i) for row in standing)), [when(~get('is_platform').eq(1), drop)])
+    return [
+        put('is_platform', platform), put('is_solid', solid_val),
+        put('width', width), put('top', top),
+        release,
+    ]
+
+
+# a one-based chunk cell in the live map, shared by foreground drawing and collision
+def replace_chunk(act, cell, chunk):
+    return when(V.s3k_act.eq(act), [L[f'act{act}_layout'].replace(cell, chunk)])
+
+
+# a damageKinds test, using the player's wrap-aware delta and the row's current hit box
+def dynamic_hazard(c, kind, armed, *, dx=0, dy=0):
+    return all_(c['is'](kind), armed, get('active') > 0, get('cooldown').eq(0),
+                abs_(_plus(V.obj_player_dx, dx)) < get('width') + 8,
+                abs_(c['wdy'](_plus(V.obj_player_dy, dy))) < get('top') + V.collision_radius)
 
 
 # an invisible block's or hurt block's subtype packs its half width in the high nybble & its height in eighths in the

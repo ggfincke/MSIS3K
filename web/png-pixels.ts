@@ -8,9 +8,11 @@ export interface Pixels {width:number, height:number, data:Uint8ClampedArray<Arr
 export type Canvas = (width:number, height:number)=>Pixels
 
 const HEAD=33, FRAME=12, NAMES={header:0x49484452,data:0x49444154,end:0x49454e44}
+// a full screen of pixels takes longer than a frame of play can spare, & the browser unpacks one off the page's thread
+const LARGE=1<<17
 
 /**
- * Decode an 8-bit rgba png with one data chunk, no row filters & only clear or solid pixels.
+ * Decode a small 8-bit rgba png with one data chunk, no row filters & only clear or solid pixels.
  *
  * Returns null for any other png. The browser has to decode those, since its rounding of partly clear
  * pixels & its color handling can't be matched here.
@@ -22,7 +24,7 @@ export function decodePng(file:Uint8Array<ArrayBuffer>,inflate:Inflate,canvas:Ca
   // depth 8, rgba, & the standard compression, filter & interlace methods
   if(view.getUint32(24)!==0x08060000||file[28]!==0) return null
   const width=view.getUint32(16), height=view.getUint32(20), length=view.getUint32(HEAD), end=HEAD+FRAME+length
-  if(!width||!height||view.getUint32(HEAD+4)!==NAMES.data) return null
+  if(!width||!height||width*height>LARGE||view.getUint32(HEAD+4)!==NAMES.data) return null
   if(end+FRAME!==file.length||view.getUint32(end)!==0||view.getUint32(end+4)!==NAMES.end) return null
   const stride=width*4
   let rows:Uint8Array

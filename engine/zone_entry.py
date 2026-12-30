@@ -6,6 +6,7 @@ from pathlib import Path
 
 from engine.core.acts import act_names
 from engine.core.js_compat import js_entries, js_loads, js_string, js_truthy, node_path_join
+from engine.core.maps import BY_ID
 from engine.objects.runtime import read_placement_patches, read_placements
 
 
@@ -23,9 +24,31 @@ def _text(value):
 CHARACTERS = ('tails', 'knuckles')
 
 
+def _monitor_faces(zone, catalog, oneup):
+    zones = oneup['zones']
+    if zone in zones or zone not in BY_ID or BY_ID[zone]['issuer'] < BY_ID['mushroom-hill']['issuer']:
+        return oneup
+    monitors = [item for item in catalog['objects'] if item.get('kind') == 'monitor']
+    if not monitors:
+        return oneup
+    if any(item.get('wet') for item in monitors):
+        raise ValueError(f'{zone} needs its own underwater monitor faces')
+    # the dry frame uses the common icon tiles and palette line zero in every zone
+    images = {image['name']: image for image in oneup['images']}
+    faces = {}
+    for character in CHARACTERS:
+        dry = [images[rows[character][0]] for rows in zones.values()]
+        identity = {(row['rgbaSha256'], row['width'], row['height'], row['pivot']['x'], row['pivot']['y'])
+                    for row in dry}
+        if len(identity) != 1 or any(row.get('wet') for row in dry):
+            raise ValueError(f'{zone} has no shared dry {character} monitor face')
+        faces[character] = [dry[0]['name']]
+    return {**oneup, 'zones': {**zones, zone: faces}}
+
+
 # the zone's media catalog (gzipped when gzip: angel island's json passed github's 100 MB limit) w/ the shared player
 # catalog plus the zone's polish-assets.json, whose sonic art & animations append so the poses keep their costume
-# numbers (a redefinition raises); sounds are act 1's, act 2's, polish's & CHARACTERS', & polish's characters theirs
+# numbers (a redefinition raises); sounds are the maps', polish's & CHARACTERS', & polish's characters theirs
 def load_zone_catalog(zone_root, *, label, gzip=False):
     # a zone twin may hand its folder as a Path
     zone_root = str(zone_root)
@@ -55,12 +78,16 @@ def load_zone_catalog(zone_root, *, label, gzip=False):
         # carried pose
         'characterPoses': characters['sonic'],
         # player 1's 1-up face per zone (tools/media/prepare-oneup-assets.py), which a characters build swaps in
-        'oneUp': characters['oneUp'],
+        'oneUp': _monitor_faces(Path(zone_root).name, catalog, characters['oneUp']),
     }
     # the characters' own sounds follow (tails' flight); only a characters build's cues play them (engine/presentation/audio.py)
     character_sounds = [sound for name in CHARACTERS for sound in characters[name].get('sounds', [])]
-    return {'catalog': catalog, 'sounds': [*catalog['sounds'], *catalog['act2']['sounds'], *catalog['polish']['sounds'],
-                                           *character_sounds]}
+    # act 1 is the catalog root. single-map zones have no act2 section
+    extra_maps = sorted(int(key[3:]) for key in catalog if key.startswith('act') and key[3:].isdigit() and int(key[3:]) > 1)
+    sounds = [*catalog['sounds']]
+    for act in extra_maps:
+        sounds.extend(catalog[act_names(act)['key']].get('sounds', []))
+    return {'catalog': catalog, 'sounds': [*sounds, *catalog['polish']['sounds'], *character_sounds]}
 
 
 # each built act's decoded data by act key ('act1', 'act2'), read once per compose for every factory that reads it: its

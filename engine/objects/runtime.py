@@ -4,14 +4,18 @@
 from engine.core.tables import read_table
 import hashlib
 import math as pymath
+import operator
+from collections import Counter
 from collections.abc import Callable
+from dataclasses import dataclass, replace
 from functools import reduce
 from pathlib import Path
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
-from engine.player import assist, tails
+from engine.player import assist, super_forms, tails
 from engine.objects import monitor
-from engine.core.acts import act_dir, for_act
+from engine.core.acts import act_dir, dispatch_act
+from engine.core.maps import zone_maps
 from engine.objects.animals import ANIMAL_KIND, animal_rows, animal_state_kinds, create_animals
 from engine.core.animate import flicker
 from engine.core.blocks import (HISTORICAL, L, V, add, block, broadcast, call, clamp, costume, floor, held, list_, math,
@@ -23,11 +27,12 @@ from engine.core.fence import placer
 from engine.objects.giant_ring import create_giant_ring
 from engine.core.js_compat import (coalesce, js_and, js_dumps, js_entries, js_loads, js_string, js_truthy, keyed,
                               ordered_unique)
-from engine.objects.dispatch import KindDispatch, check_kind_writes, list_writes, statement_nodes
+from engine.objects.dispatch import (KindDispatch, _inputs, _list_id, _literal,
+                                     _variable_id, check_kind_writes, list_writes, statement_nodes)
 from engine.objects.draw import SLOTS_PER_FRAME, draw_alias_of, object_draw_tables, wet_cuts
-from engine.objects.kinds import (BOSS_STATE, CARRIER_STATE, default_boss_state, default_carrier, engine_kinds,
-                                 starpost_ball)
-from engine.objects.rows import abs_, all_, any_, by_act, damage, get, near, put, standing_carry
+from engine.objects.kinds import (BOSS_STATE, CARRIER_STATE, default_boss_state, default_carrier, draw_position,
+                                 engine_kinds, starpost_ball)
+from engine.objects.rows import abs_, all_, any_, by_act, damage, get, near, on_screen, put, standing_carry
 from engine.objects.terrain import FLOOR, OBJECT_TERRAIN, object_tile_point
 from engine.presentation.raster import png, read_png
 from engine.player.tiles import ray_probe
@@ -125,7 +130,8 @@ def read_placements(decoded, act, patches=None):
         if o is None or [o['x'], o['y']] != patch['at'] or (patch['list'] == 'objects' and o.get('index') != index):
             raise ValueError(f"placement patch act {act} {patch['list']} {index} does not find its placement at "
                              f"{patch['at']}")
-        rows[index] = {**o, 'x': patch['to'][0], 'y': patch['to'][1]} if 'to' in patch else {**o, 'parked': True}
+        rows[index] = ({**o, 'x': patch['to'][0], 'y': patch['to'][1]} if 'to' in patch else
+                       {**o, 'parked': True, 'reason': patch.get('reason')})
     return placements
 
 
@@ -275,6 +281,8 @@ class ObjectModule(TypedDict):
     procedures: list
     # the boss slot's hit points, which each objects_reset starts w/
     hp: NotRequired[int]
+    # true when the zone's carrier sets obj_tunnel_previous for rides that skip TouchResponse
+    touchless: NotRequired[bool]
 
 
 # the zone's extra draw passes: the row test and the receivers before & after pass 0's
@@ -326,6 +334,15 @@ class ObjectDescriptor(TypedDict, total=False):
     metadata: Callable[[dict], dict | None]
     # (o, act, state) -> a placement's kind, or None to skip it
     kindOf: Callable[[dict, int, dict], str | None]
+    # a skipped or deliberately inactive placement needs its own source-backed reason
+    nonGameplay: Callable[[dict, int], str | None]
+    # name the procedure that handles the kind or writes its fixed row
+    behavior: dict[str, str]
+    # per-kind world positions before contacts, or custom hit rules for super tails' birds
+    positions: dict[str, Callable]
+    tileLayer: dict
+    ringRelease: ObjectFragment
+    birdTargets: Callable[[dict], dict]
     # initRow(row, o, act, rows=, assets=) may push rows that precede the row
     initRow: Callable[..., None]
     # childRows(row, o, act, rows=) may push rows that follow it
@@ -351,6 +368,8 @@ class ObjectDescriptor(TypedDict, total=False):
     poseReset: ObjectFragment
     resetTail: ObjectFragment
     spawnProjectile: ObjectFragment
+    # (c) -> condition under which s3k_spawn_projectile emits sfx_projectile, or None for always
+    projectileSfx: Callable[[dict], Block | None]
     spawnEffectHead: ObjectFragment
     spawnEffectTail: ObjectFragment
     proceduresAfterEffects: ObjectFragment
@@ -404,9 +423,10 @@ class ObjectDescriptor(TypedDict, total=False):
 OBJECT_FIELDS = (
     'kinds', 'enemies', 'invisible', 'solidKinds', 'faceKinds', 'fullTopKinds', 'faceSlopes', 'platformKinds',
     'targetKinds', 'draw', 'metadata',
-    'kindOf', 'initRow', 'childRows', 'pools', 'tailRows', 'reach', 'retained', 'checkFill', 'setup',
+    'kindOf', 'nonGameplay', 'behavior', 'positions', 'tileLayer', 'ringRelease', 'birdTargets',
+    'initRow', 'childRows', 'pools', 'tailRows', 'reach', 'retained', 'checkFill', 'setup',
     'declarationsAfterSprings', 'knuckles', 'machinery', 'poses', 'homeResets', 'resetState', 'poseReset', 'resetTail',
-    'spawnProjectile', 'spawnEffectHead', 'spawnEffectTail', 'proceduresAfterEffects',
+    'spawnProjectile', 'projectileSfx', 'spawnEffectHead', 'spawnEffectTail', 'proceduresAfterEffects',
     'enemyMotion', 'machineryContact', 'machineryContactP2', 'machineryMotion', 'boss', 'respawnHead', 'respawnTail',
     'rowEach', 'platformSideContact', 'platformBottomContact', 'platformCrushContact', 'platformTopContact',
     'projectileHead', 'projectileTail', 'nearMotion',
@@ -620,14 +640,14 @@ _SPRING_DOWN_PROFILE = read_table('assets/tables/engine-objects-runtime.json', '
 
 
 def create_objects(*, zone: ObjectDescriptor | None = None, manifest, view, acts, placements=None,  # noqa: PLR0913
-                   assets=None, act2_assets=None, pin=None, tier=None, art_root=None, oneup=None):
+                   assets=None, act2_assets=None, pin=None, tier=None, art_root=None, oneup=None, bird_art=None):
     """Builds the object runtime for one zone: the obj_* row table, the camera window, engine kinds, contacts & draw.
 
     `placements` holds each act's read_placements result by act number, and `pin` (opt-in) is the zone's row pin, which
     a build holding its acts must match. `oneup` is the catalog's oneUp section (player 1's 1-up face). Zones & tools
     call it w/ these keywords, hence the noqa. More on the hooks & params: engine/NOTES.md#create_objects.
     """
-    objects = _ObjectsBuilder(zone, manifest, view, acts, placements)
+    objects = _ObjectsBuilder(zone, manifest, view, acts, placements, bird_art)
     return objects.build(assets, act2_assets, pin, tier, art_root, oneup)
 
 
@@ -638,14 +658,27 @@ class _ObjectsBuilder:
     are called.
     """
 
-    def __init__(self, zone, manifest, view, acts, placements):
+    def __init__(self, zone, manifest, view, acts, placements, bird_art=None):
         self.zone = {} if zone is None else zone
         self.placements = {} if placements is None else placements
         for key, _ in js_entries(self.zone):
             if key not in OBJECT_FIELDS:
                 raise ValueError('Unknown object descriptor field ' + js_string(key))
         self.manifest, self.view, self.acts = manifest, view, acts
-        self.wrap = any(js_truthy(keyed(manifest['acts'], act).get('wrap')) for act in acts)
+        zone_id = manifest['id']
+        self.sk = super_forms.enabled(zone_id)
+        self.birds = False
+        self.bird_art = bird_art
+        if self.sk:
+            maps = [entry for entry in zone_maps(zone_id) if entry['act'] in acts]
+            if not maps or [entry['act'] for entry in maps] != list(acts):
+                raise ValueError(f'{zone_id} needs held internal maps in order, got {acts}')
+            self.birds = any(2 in entry['modes'] for entry in maps)
+        self.inverts = super_forms.inverted_zone(zone_id)
+        self.layer = self.zone.get('tileLayer', {})
+        self.wrap = 'wrapHeight' in self.layer or any(js_truthy(keyed(manifest['acts'], act).get('wrap')) for act in acts)
+        self.period = self.layer.get('wrapHeight', V.s3k_wrap_px)
+        self.path_wrap = self.wdy if self.sk and self.wrap else None
         self.place = placer(view)
         self.both = len(acts) > 1
         # the playable characters' sidekick (engine/player/characters.py), turbowarp only
@@ -680,11 +713,11 @@ class _ObjectsBuilder:
     def wdy(self, d):
         if not self.wrap:
             return d
-        return sub(d, V.s3k_wrap_px * block('operator_round', {'NUM': d / V.s3k_wrap_px}))
+        return sub(d, self.period * block('operator_round', {'NUM': d / self.period}))
 
     # |d| < r for a draw admission, which a wrapping act tests as (d + r) mod P < 2r w/o folding d first
     def within(self, d, r):
-        return (d + r) % V.s3k_wrap_px < 2 * r if self.wrap else abs_(d) < r
+        return (d + r) % self.period < 2 * r if self.wrap else abs_(d) < r
 
     def has(self, act):
         return act in self.acts
@@ -697,6 +730,15 @@ class _ObjectsBuilder:
         intake = asset_input if isinstance(asset_input, (list, tuple)) else coalesce(asset_input.get('objects'), [])
         self.giant_art = [a for a in intake if _giant_ring_art(a)]
         self.assets = [a for a in intake if not _giant_ring_art(a)]
+        if self.birds:
+            if self.bird_art is None:
+                birds = [a for a in self.assets if a.get('kind') == 'super-tails-bird'
+                         and not a.get('wet') and not a.get('paletteVariant')]
+                self.bird_art = sorted(birds, key=lambda a: a['frame'])
+            self.assets = [a for a in self.assets if a.get('kind') != 'super-tails-bird']
+            frames = [a.get('frame', i) for i, a in enumerate(self.bird_art)]
+            if frames != list(range(4 if self.inverts else 2)):
+                raise ValueError('Super Tails needs both bird frames in order, plus both inverted frames in Death Egg')
         zone = self.zone
         # a stamping zone draws its rows itself, so the costume-table policy & any objects sprite art would go unread
         if js_truthy(zone.get('stamp')) and js_truthy(zone.get('draw')):
@@ -720,10 +762,14 @@ class _ObjectsBuilder:
         self.rows = []
         # each act's object & ring row spans, which the camera window walks
         self.spans = {}
+        self.placements_by_map = {}
+        self.positions = zone.get('positions', {})
         # what the zone's hooks & fragments read; it fills in as the rows & the runtime take shape; c['wdy'](d) folds a
         # zone kind's own y difference across a wrapping act's seam (identity in a build w/o one)
         self.c = {'view': self.view, 'acts': self.acts, 'has': self.has, 'both': self.both, 'site': self.site,
-                  'rows': self.rows, 'spans': self.spans, 'place': self.place, 'wdy': self.wdy}
+                  'rows': self.rows, 'spans': self.spans, 'place': self.place, 'wdy': self.wdy,
+                  'gravity': V.s3k_gravity if self.inverts else 1, 'inverts': self.inverts, 'chars': self.chars,
+                  'zoneId': self.manifest['id'], 'tileLayer': self.layer}
         # a parked placement's row (read_placement_patches) by number, which s3k_object_home keeps inactive
         self.parked_rows = []
 
@@ -737,6 +783,8 @@ class _ObjectsBuilder:
     def _placement_row(self, o, act, state):
         zone = self.zone
         kind = zone['kindOf'](o, act, state) if zone.get('kindOf') is not None else _kind_of_id(self.kinds, o['id'])
+        if self.sk and kind == 'unsupported':
+            raise ValueError(f"{self.manifest['id']} map {act} has unknown placement {o}")
         if kind is None:
             return None
         y = _negate(o['y'])
@@ -759,20 +807,39 @@ class _ObjectsBuilder:
     def _add_placements(self, placement, act):
         rows, zone = self.rows, self.zone
         state, objects_first = {}, len(rows) + 1
-        for o in placement['objects']:
+        records = self.placements_by_map[act] = []
+        for index, o in enumerate(placement['objects']):
+            if self.sk and o.get('index') != index:
+                raise ValueError(f'Map {act} expected source object {index}, got {o}')
+            first = len(rows)
             row = self._placement_row(o, act, state)
             if row is None:
+                if self.sk:
+                    reason = _call(zone, 'nonGameplay', o, act)
+                    records.append(_excluded(o, reason))
                 continue
             # the zone's initRow may push rows that precede this one, and its childRows the rows that follow it
             _call(zone, 'initRow', row, o, act, rows=rows, assets=self.assets)
             rows.append(row)
+            root = len(rows)
             if o.get('parked'):
                 self._park(row)
             _call(zone, 'childRows', row, o, act, rows=rows)
+            if self.sk:
+                record = _placement_record(o, row, root, first, len(rows))
+                if reason := _call(zone, 'nonGameplay', o, act):
+                    if row['active'] or row['visible'] or record['children']:
+                        raise ValueError(f'Only a dormant placement can use a non-gameplay reason: {o}')
+                    record.update(_excluded(o, reason))
+                    if not o.get('parked'):
+                        self.parked_rows.append(root)
+                records.append(record)
             if o.get('parked') and rows[-1] is not row:
                 raise ValueError('a parked placement has no children: act ' + str(act) + ' object ' + str(o['index']))
         objects_last = len(rows)
         for o in placement['rings']:
+            if self.sk and o.get('parked') and not str(o.get('reason') or '').strip():
+                raise ValueError(f'Map {act} has an unexplained parked ring {o}')
             y = _negate(o['y'])
             rows.append({'kind': 'ring', 'x': o['x'], 'y': y, 'origin_x': o['x'], 'origin_y': y, 'active': 1,
                          'visible': 1, 'source': -1})
@@ -797,17 +864,22 @@ class _ObjectsBuilder:
         self.pool_kinds = ordered_unique(row['kind'] for row in pool_rows)
         # * act 2's range starts at the shared pools so both acts loop over the projectile, ring & pool slots
         self.act1_count = len(rows)
-        if self.has(2):
-            self._add_placements(keyed(self.placements, 2), 2)
-        # a zone's rows after act 2's, which act 2's pass ticks last
-        self.tail_rows = _fragment(zone, 'tailRows', c) if self.has(2) else []
-        self.first_tail = len(rows) + 1 if self.tail_rows else 0
-        rows.extend(self.tail_rows)
-        self.row_ranges = {
-            **({'act1': {'start': 1, 'count': self.act1_count, **self.spans[1]}} if self.has(1) else {}),
-            **({'act2': {'start': first_projectile, 'count': len(rows) - first_projectile + 1, **self.spans[2]}}
-               if self.has(2) else {}),
-        }
+        self.tail_rows, self.first_tail = [], 0
+        self.row_ranges = {}
+        for act in self.acts:
+            # the original two ranges include the adjacent pool. a later arena gets its own disjoint
+            # range and a separate pool walk, so it never resets or renders the preceding map.
+            start = 1 if act == 1 else first_projectile if act == 2 or not self.has(2) else len(rows) + 1
+            if act != 1:
+                self._add_placements(keyed(self.placements, act), act)
+            if act == 2:
+                self.tail_rows = _fragment(zone, 'tailRows', c)
+                self.first_tail = len(rows) + 1 if self.tail_rows else 0
+                rows.extend(self.tail_rows)
+            span = {'start': start, 'count': len(rows) - start + 1, **self.spans[act]}
+            if any(row.get('cameraRelative') for row in rows[start - 1:]):
+                span['cameraRelative'] = True
+            self.row_ranges[f'act{act}'] = span
         _set_homes(rows)
 
     # ---- the camera window's build-time tables ----
@@ -821,6 +893,11 @@ class _ObjectsBuilder:
         rows = self.rows
         reach = [None] * len(rows)
         for i, row in enumerate(rows):
+            if row.get('cameraRelative'):
+                if row['kind'] not in self.positions:
+                    raise ValueError(f"Camera-relative row {i + 1} has no position hook")
+                reach[i] = [-10**9, 10**9]
+                continue
             if js_truthy(row.get('parent')):
                 parent = row['parent'] - 1
                 reach[i] = reach[parent] if 0 <= parent < len(rows) else None
@@ -834,6 +911,7 @@ class _ObjectsBuilder:
 
     def _window_tables(self):
         reach = self._row_reaches()
+        self.c['cameraRelative'] = any(row.get('cameraRelative') for row in self.rows)
         self.max_before, self.min_after = _reach_bounds(self.spans, reach)
         # rows a global reads by number or that hold a one-way trigger never reset when the window leaves them
         self.unloads = [0 if row['kind'] in _RETAINED_KINDS or js_truthy(_call(self.zone, 'retained', row, self.rows))
@@ -856,6 +934,8 @@ class _ObjectsBuilder:
     def attacking(self):
         tests = [V.hit_request > 0, V.homing_active, V.rolling, V.stomp_active, V.boost_active,
                  V.air_boost_ticks > 0, V.obj_invincibility_ticks > 0]
+        if self.sk:
+            tests.append(V.s3k_super_active.eq(1) & V.s3k_p2_pass.eq(0) if self.chars else V.s3k_super_active.eq(1))
         if characters_live(self.view):
             cone = tails.attack_cone(self.c)
             tests += [V.s3k_char_attack.eq(1), *([V.s3k_char_attack.eq(2) & cone] if cone is not None else [])]
@@ -878,7 +958,7 @@ class _ObjectsBuilder:
                   'rowIs': dispatch.row_test, 'kindList': dispatch.flag_list, 'inKinds': dispatch.in_list})
         c['z'] = coalesce(_call(self.zone, 'setup', c), {})
         self.giant = create_giant_ring(view=self.view, acts=self.acts, rows=rows, row_ranges=self.row_ranges,
-                                       giant_art=self.giant_art, wdy=self.wdy,
+                                       giant_art=self.giant_art, wdy=self.wdy, zone_id=self.manifest['id'],
                                        palette_sets=(self.zone.get('draw') or {}).get('paletteSets', []))
 
     # ---- the art: which frames this build carries, & the draw table (or the zone's own stamp) ----
@@ -889,8 +969,8 @@ class _ObjectsBuilder:
     # the frames of every kind an act 2 row draws whose art the act 2 intake re-emitted under an h2- name
     # * a kind's frames keep their first-seen order (js's Map of Sets), as dict keys
     def _act2_frames(self):
-        if self.has(2):
-            act2_draw_kinds = {self._drawn_kind(row) for row in self.rows[self.row_ranges['act2']['start'] - 1:]}
+        if any(act != 1 for act in self.acts):
+            act2_draw_kinds = {self._drawn_kind(row) for row in self.rows[self.first_projectile - 1:]}
         else:
             act2_draw_kinds = set()
         act2_frames = {}
@@ -915,14 +995,15 @@ class _ObjectsBuilder:
         ] if kind not in act2_frames}
         self.drawn = drawn = self.assets if self.has(1) else [a for a in self.assets if a.get('kind') in drawn_art]
         cross_act_art = coalesce(draw.get('crossActArt'), [])
-        drawn2 = [a for a in self.act2_assets if (self.has(1) if a.get('kind') in cross_act_art else self.has(2))]
+        later = any(act != 1 for act in self.acts)
+        drawn2 = [a for a in self.act2_assets if (self.has(1) if a.get('kind') in cross_act_art else later)]
         self.frame_set = {}
         for a in drawn:
             if not any(js_truthy(a.get(key)) for key in ('wet', 'paletteCyclePhase', 'paletteVariant')):
                 self.frame_set.setdefault(a.get('kind'), {})[a.get('frame')] = None
         # the sprite keeps one costume per distinct image (engine/world/terrain.py art_list), so frames w/ equal pixels share
         # one
-        self.entries = [*drawn, *drawn2]
+        self.entries = [*drawn, *drawn2, *(self.bird_art if self.birds else [])]
         self.art = art_list(self.entries)
 
     # a stamping zone's draw (zone['stamp']) stands in for the draw table
@@ -932,7 +1013,11 @@ class _ObjectsBuilder:
         if self.stamping:
             self.draw_tables = None
             return
-        self.draw_tables = object_draw_tables(rows=self.rows, row_ranges=self.row_ranges, acts=self.acts,
+        # both private arenas use the preceding act's palette bank. their own mappings have distinct kinds
+        map_banks = {act: 2 if act == 3 else act for act in self.acts}
+        self.draw_tables = object_draw_tables(rows=self.rows, row_ranges=self.row_ranges,
+                                              acts=ordered_unique(map_banks.values()),
+                                              map_banks=map_banks if self.sk and not self.site and self.both else None,
                                               entries=self.entries, number=self.art['number'], drawn=self.drawn,
                                               act2_frames=self.act2_frames, frame_set=self.frame_set, policy=self.draw,
                                               flash_rows=coalesce(_call(self.draw, 'flashRows', self.c), {}),
@@ -968,19 +1053,44 @@ class _ObjectsBuilder:
         draw_tables['lists'].update(cut['lists'], cut_table=[art['number'](name) for name in cut['names']])
 
     # a characters build's 1-up faces (the catalog's oneUp zones, tools/media/prepare-oneup-assets.py) join the sprite after
-    # every other costume, so the table's numbers stay; oneup holds the monitor sheets & each character's (dry, wet)
-    # costume numbers, the dry one standing in where the zone has no water
+    # every other costume, so the table's numbers stay; each monitor sheet group holds its (dry, wet) costume numbers
+    # per character, resolving paletteVariants[label] twins (e.g. death-egg's flip-y) when the catalog supplies them
     def _oneup_art(self, oneup):
         self.oneup = None
         frames = coalesce(coalesce(oneup, {}).get('zones'), {}).get(self.manifest['id'])
-        sheets = [] if self.draw_tables is None else self.draw_tables['idsOf'](lambda sheet: sheet.kind == 'monitor')
+        sheets = ([] if self.draw_tables is None
+                  else [sheet for sheet in self.draw_tables['sheets'] if sheet.kind == 'monitor'])
         if not self.chars or frames is None or not sheets:
             return
         images = {image['name']: image for image in oneup['images']}
-        records = [images[name] for character in ('tails', 'knuckles') for name in frames[character]]
+        palette_sets = ['intro'] if self.draw.get('paletteSets') is None else self.draw['paletteSets']
+
+        def variant(name, sheet):
+            if not sheet.set:
+                return name
+            twin = (images[name].get('paletteVariants') or {}).get(palette_sets[sheet.set - 1])
+            return twin if twin in images else name
+
+        by_sheet = [
+            (sheet.id, tuple(tuple(variant(name, sheet) for name in frames[character])
+                             for character in ('tails', 'knuckles')))
+            for sheet in sheets
+        ]
+        used = ordered_unique([
+            *(name for character in ('tails', 'knuckles') for name in frames[character]),
+            *(name for _, pair in by_sheet for names in pair for name in names),
+        ])
+        records = [images[name] for name in used]
         self.art = art = art_list([*self.entries, *(self.cut['entries'] if self.cut else []), *records])
-        self.oneup = {'sheets': sheets, 'costumes': [[art['number'](frames[character][0]), art['number'](frames[character][-1])]
-                                                     for character in ('tails', 'knuckles')]}
+        groups = {}
+        for sheet_id, pair in by_sheet:
+            costumes = tuple((art['number'](names[0]), art['number'](names[-1])) for names in pair)
+            groups.setdefault(costumes, []).append(sheet_id)
+        self.oneup = {
+            'sheets': [sheet.id for sheet in sheets],
+            'groups': [{'sheets': ids, 'costumes': [list(pair) for pair in costumes]}
+                       for costumes, ids in groups.items()],
+        }
 
     # ---- the row columns ----
 
@@ -1046,6 +1156,11 @@ class _ObjectsBuilder:
             list_('obj_win_unload', self.unloads), list_('obj_win_roam', []),
         ])
         declarations.extend(scalar(id) for id in _VARIABLES)
+        if self.c['cameraRelative']:
+            declarations.extend([
+                scalar('obj_motion_camera_x'), scalar('obj_motion_camera_y'),
+                list_('obj_camera_relative', [int(bool(row.get('cameraRelative'))) for row in self.rows]),
+            ])
         declarations.append(scalar('obj_invincibility_ticks'))
         # a zone that lists palette sets owns its selector's value: 0 draws the base art, k the k-th set's twins
         if js_truthy(self.draw.get('paletteSets')):
@@ -1061,6 +1176,8 @@ class _ObjectsBuilder:
         self.animals = animals = create_animals(self.c, zone['animals']) if js_truthy(zone.get('animals')) else None
         self.first_animal = next((i for i, row in enumerate(self.rows) if row['kind'] == ANIMAL_KIND), -1) + 1
         declarations.extend(animals['declarations'] if animals else [])
+        if self.birds:
+            declarations.extend(_bird_declarations())
         declarations.extend(self.giant['declarations'])
         declarations.extend(scalar(id) for id in _RING_SCALARS)
         declarations.extend([
@@ -1100,10 +1217,16 @@ class _ObjectsBuilder:
     def _window_spans(self):
         rows, spans = self.rows, self.spans
         self.pools = pools = [self.first_projectile, self.act1_count]
-        act1_misplaced = self.has(1) and (spans[1]['objects'][0] != 1 or spans[1]['rings'][1] + 1 != pools[0])
-        act2_misplaced = self.has(2) and (spans[2]['objects'][0] != pools[1] + 1
-                                          or spans[2]['rings'][1] + len(self.tail_rows) != len(rows))
-        if act1_misplaced or act2_misplaced:
+        cursor = 1
+        for act in self.acts:
+            if act != 1 and cursor == pools[0]:
+                cursor = pools[1] + 1
+            first, last = spans[act]['objects']
+            rings, end = spans[act]['rings']
+            if first != cursor or rings != last + 1:
+                raise ValueError(f'Object row spans are out of order on map {act}')
+            cursor = end + 1 + (len(self.tail_rows) if act == 2 else 0)
+        if (pools[1] + 1 if cursor == pools[0] else cursor) != len(rows) + 1:
             raise ValueError('Object row spans are out of their expected order')
         self.has_window_paths = any(
             row['kind'] == 'path' for act in self.acts for row in rows[spans[act]['objects'][0] - 1:spans[act]['objects'][1]]
@@ -1138,7 +1261,8 @@ class _ObjectsBuilder:
                              load_row=load_obj),
                        _walk(rings, 'obj_win_ring_lo', 'obj_win_ring_hi', False, self.unload_ring, row_test)]
         else:
-            cursors = [_walk(objects, 'obj_win_obj_lo', 'obj_win_obj_hi', paths, self.unload_row, row_test),
+            load = _load_row(paths, row_test, self.path_wrap)
+            cursors = [_walk(objects, 'obj_win_obj_lo', 'obj_win_obj_hi', paths, self.unload_row, row_test, load_row=load),
                        _walk(rings, 'obj_win_ring_lo', 'obj_win_ring_hi', False, self.unload_ring, row_test)]
         windowed = [_tick_rows(V[f'obj_win_{name}_lo'], V[f'obj_win_{name}_hi'] - V[f'obj_win_{name}_lo'] + 1, row)
                     for name, row in (('obj', 's3k_object_row'), ('ring', self.ring_row))]
@@ -1155,18 +1279,38 @@ class _ObjectsBuilder:
         # * the animal rows close the pools; each runs its motion before its row tick, near sonic or not, as source
         # objects do, so one left behind is still deleted off screen, and no other row pays a kind test for it
         if self.animals:
-            pool.extend([V.obj_i.set(first_animal), repeat(pools[1] - first_animal + 1, [
+            animals = [V.obj_i.set(first_animal), repeat(pools[1] - first_animal + 1, [
                 when(get('active') > 0, [call('s3k_animal_motion')]), when(_pool_row_busy(), [call('s3k_object_row')]),
                 V.obj_i.change(1),
-            ])])
+            ])]
+            # lava reef's flying capsule moves before its waiting children refresh their offsets
+            if act == 3 and self.manifest['id'] == 'lava-reef':
+                return [cursors, pool, windowed, animals]
+            pool.extend(animals)
         if act == 1:
             return [cursors, windowed, pool]
-        return [cursors, pool, windowed, _tick_rows(self.first_tail, len(self.tail_rows)) if self.tail_rows else []]
+        tail = _tick_rows(self.first_tail, len(self.tail_rows)) if self.tail_rows and act == 2 else []
+        return [cursors, pool, windowed, tail]
+
+    def _arena_pools(self, blocks):
+        if not self.has(2) or not any(act > 2 for act in self.acts):
+            return []
+        return [when(V.s3k_act > 2, [
+            V.obj_i.set(self.pools[0]), repeat(self.pools[1] - self.pools[0] + 1, [blocks, V.obj_i.change(1)]),
+        ])]
+
+    def _reset_checkpoint(self):
+        clear = [V.obj_checkpoint_priority.set(0), V.obj_checkpoint_number.set(0), V.s3k_player_priority.set(0)]
+        if self.sk:
+            return when(V.s3k_restoring_post.eq(1), [V.s3k_player_priority.set(V.obj_checkpoint_priority)], else_=clear)
+        return clear
 
     # s3k_object_home, the roam list's pair, the zone's boss & objects_reset
     def _home_and_reset(self):
         zone, c, procedures, spans = self.zone, self.c, self.procedures, self.spans
         reload_inactive = self.dispatch.row_test('projectile', 'scattered-ring', *self.pool_kinds)
+        if self.sk:
+            reload_inactive = ~(V.obj_i < self.pools[0]) & ~(V.obj_i > self.pools[1])
         if self.parked_rows:
             reload_inactive = any_(reload_inactive, any_(*(V.obj_i.eq(n) for n in self.parked_rows)))
         procedures.append(_object_home(_fragment(zone, 'homeResets', c), reload_inactive))
@@ -1177,7 +1321,7 @@ class _ObjectsBuilder:
                 procedure('s3k_ring_unload', [_unload_row(sparkles=True)], label='unload ring row'),
             ])
             if self.has_window_paths:
-                procedures.append(procedure('s3k_object_load', _load_row(True, self.dispatch.row_test),
+                procedures.append(procedure('s3k_object_load', _load_row(True, self.dispatch.row_test, self.path_wrap),
                                             label='load object row'))
             if self.both:
                 load_obj = [call('s3k_object_load')] if self.has_window_paths else None
@@ -1202,9 +1346,10 @@ class _ObjectsBuilder:
         # act switch keeps both (HCZ1BGE_DoTransition & MGZ1BGE_Transition leave them alone)
         procedures.append(procedure('objects_reset', [
             monitor.clear_icons(),
+            call('s3k_birds_clear') if self.birds else [],
+            self._arena_pools(call('s3k_object_home')),
             V.obj_i.set(V.obj_row_start), repeat(V.obj_row_count, [call('s3k_object_home'), V.obj_i.change(1)]),
-            _fragment(zone, 'resetState', c), V.obj_checkpoint_priority.set(0), V.obj_checkpoint_number.set(0),
-            V.s3k_player_priority.set(0),
+            _fragment(zone, 'resetState', c), self._reset_checkpoint(),
             V.obj_boss_hp.set(boss['hp']) if 'hp' in boss else [], V.obj_boss_phase.set(0), V.obj_boss_started.set(0),
             V.obj_boss_defeated.set(0), V.obj_standing.set(0), V.obj_trigger_bits.set(0),
             coalesce(self.knuckles.get('reset'), []),
@@ -1216,8 +1361,7 @@ class _ObjectsBuilder:
             V.s3k_sidekick_was.set(0) if self.chars else [],
             # the window starts empty at each span's first row, w/ nothing roaming, so the closing pass loads it from
             # scratch
-            for_act(self.acts, 1, _window_seed(spans[1]) if self.has(1) else [],
-                    _window_seed(spans[2]) if self.has(2) else []),
+            dispatch_act(self.acts, lambda act: _window_seed(spans[act])),
             L.obj_win_roam.clear(),
             # the act switch comes after this tick's own pass, which already counted invincibility down once
             when(V.obj_invincibility_ticks > 0, [V.obj_invincibility_ticks.change(1)]),
@@ -1231,18 +1375,20 @@ class _ObjectsBuilder:
         procedures.extend([
             *OBJECT_TERRAIN,
             _scattered_ring_reset(first_scattered_ring),
-            _scatter_rings(first_scattered_ring),
+            _scatter_rings(first_scattered_ring, self.inverts),
             _attracted_ring_drop(first_scattered_ring, self.view, self.within),
-            _scattered_ring_motion(first_scattered_ring),
+            _scattered_ring_motion(first_scattered_ring, self.inverts),
             _object_delta(self.wrap, self.wdy),
             *([
                 procedure('s3k_object_step', [put('x', get('x') + get('vx')), put('y', get('y') + get('vy'))],
                           label='move row by velocity'),
                 procedure('s3k_object_damage', damage(), label='damage player from row'),
             ] if self.site else []),
-            procedure('s3k_shield_object_motion',
-                      self.chain('s3k_shield_object_motion', [engine_kinds['ring']['motion'](c)])),
-            _spawn_projectile(first_projectile, _fragment(zone, 'spawnProjectile', c)),
+            *([procedure('s3k_shield_object_motion',
+                         self.chain('s3k_shield_object_motion', [engine_kinds['ring']['motion'](c)]))]
+              if self.live('ring') else []),
+            _spawn_projectile(first_projectile, _fragment(zone, 'spawnProjectile', c),
+                              _call(zone, 'projectileSfx', c)),
         ])
         effect_head = _fragment(zone, 'spawnEffectHead', c)
         procedures.append(_spawn_effect(first_projectile, effect_head, _fragment(zone, 'spawnEffectTail', c)))
@@ -1261,33 +1407,60 @@ class _ObjectsBuilder:
             procedures.append(procedure('s3k_enemy_motion', chain('s3k_enemy_motion', self.enemy_motion)))
         # a build w/ a moving spike row (subtype low nybble 1) moves it after the zone's machinery, & its away fragment
         # runs on every window row (s3k_object_row)
-        self.moving_spikes = any(row['kind'] == 'spikes' and js_and(_number(row.get('subtype')), 15) == 1
+        moves = (1, 2) if self.sk else (1,)
+        self.moving_spikes = any(row['kind'] == 'spikes' and js_and(_number(row.get('subtype')), 15) in moves
                                  for row in self.rows)
         if zone.get('machineryMotion') is not None:
             machinery_motion = zone['machineryMotion'](c, engine_kinds)
         else:
             machinery_motion = [engine_kinds['checkpoint']['motion'](c), engine_kinds['spring']['motion'](c)]
-        procedures.append(procedure('s3k_machinery_motion', chain('s3k_machinery_motion', [
-            machinery_motion, engine_kinds['spikes']['motion'](c) if self.moving_spikes else [],
-        ])))
+        motion = [machinery_motion, engine_kinds['spikes']['motion'](c) if self.moving_spikes else []]
+        self.has_machinery_motion = _some(motion)
+        if self.has_machinery_motion:
+            procedures.append(procedure('s3k_machinery_motion', chain('s3k_machinery_motion', motion)))
         procedures.extend(self.giant['procedures'](self._ring_release()))
         # the engine declares the boss vocabulary objects_reset, the physics, game & audio read
         self.declarations.extend([*(scalar(id) for id in BOSS_STATE), *self.boss['declarations']])
         procedures.extend(self.boss['procedures'])
         respawn_head = _fragment(zone, 'respawnHead', c)
+        if self.birds:
+            respawn_head = [call('s3k_birds_clear'), respawn_head]
+        if self.sk and self.animals:
+            # the saved layout excludes freed animals, their capsule links and floating score labels
+            respawn_head = [respawn_head, V.obj_i.set(self.first_animal), repeat(self.pools[1] - self.first_animal + 1, [
+                call('s3k_object_home'), put('range', 0), put('parent', 0), put('subtype', 0), V.obj_i.change(1),
+            ])]
         procedures.append(_respawn_sync(respawn_head, self.pose_reset, _fragment(zone, 'respawnTail', c),
-                                        _relist(self.view, self.within)))
+                                        _relist(c, self.within, self._arena_pools)))
 
     # a giant ring's award frees sonic from a zone carrier through the zone's s3k_machinery_reset, but only where that
     # reset is the player's alone: one that writes rows (hydrocity's fans & water walls) or calls on would reset the
     # stage under a ring. a boss's hold (or the tails assist's) is not the zone's carrier
     def _ring_release(self):
+        rider = V.obj_controlled & ~V.obj_boss_controlled
+        if self.sk and 'ringRelease' in self.zone:
+            release = _fragment(self.zone, 'ringRelease', self.c)
+            if not _some(release):
+                raise ValueError('A carrier release must detach the rider')
+            return [when(rider, release)]
         resets = [entry for entry in self.machinery['procedures'] if entry['id'] == 's3k_machinery_reset']
         calls = any(node.get('nodeKind') == 'procedureCall' for entry in resets
                     for node in statement_nodes(entry['file']['body']['blocks']))
         if not resets or calls or list_writes(resets):
+            if self.sk and self.live('special-ring'):
+                raise ValueError("A carrier with a stage reset needs a player-only ringRelease")
             return []
-        return [when(V.obj_controlled & ~V.obj_boss_controlled, [call('s3k_machinery_reset')])]
+        return [when(rider, [call('s3k_machinery_reset')])]
+
+    def _positions(self):
+        steps = []
+        for kind, locate in self.positions.items():
+            if self.live(kind):
+                x, y = locate(self.c)
+                steps.append(when(self.dispatch.row_test(kind), [
+                    V.obj_ax.set(x), V.obj_ay.set(y), put('x', V.obj_ax), put('y', V.obj_ay),
+                ]))
+        return steps
 
     # s3k_object_row & objects_motion, which runs each act's window pass
     def _row_procedures(self):
@@ -1299,17 +1472,23 @@ class _ObjectsBuilder:
         near_motion = _fragment(zone, 'nearMotion', c)
         self.row_params = _RowParams(
             view=self.view, within=self.within, wrap=self.wrap, wdy=self.wdy, on_kind=self.on_kind, is_=self.is_,
-            gate_runs=self.dispatch.gate_runs, row_each=row_each,
+            gate_runs=self.dispatch.gate_runs, row_each=row_each, positions=self._positions(), sk=self.sk,
             spikes_away=spikes_away, projectile_head=projectile_head, projectile_tail=projectile_tail,
             enemy_motion=_some(self.enemy_motion), near_motion=near_motion, giant_motion=self.giant['motion'](c),
-            site=self.site,
+            site=self.site, machinery_motion=self.has_machinery_motion, ring_motion=self.live('ring'),
         )
         procedures.append(_object_row(self.row_params))
-        procedures.append(monitor.rise_icons())
-        windows = (self._window_act(1) if self.has(1) else [], self._window_act(2) if self.has(2) else [])
+        procedures.append(monitor.rise_icons(inverts=self.inverts))
+        windows = {act: self._window_act(act) for act in self.acts}
         sparkling = all_(get('active').eq(2), self.dispatch.row_test('ring')) if self.ring_span_rows else None
-        procedures.append(_objects_motion(view=self.view, within=self.within, acts=self.acts, windows=windows,
-                                          after_window=_fragment(zone, 'afterWindow', c),
+        after_window = _fragment(zone, 'afterWindow', c)
+        if self.birds:
+            after_window = [after_window, _retire_birds()]
+        # machinery can reverse gravity after the input sample. detach before standing_carry reads the old row
+        if self.inverts:
+            after_window = [after_window, super_forms.sync_gravity()]
+        procedures.append(_objects_motion(c=c, within=self.within, windows=windows,
+                                          after_window=after_window,
                                           first_scattered_ring=self.first_scattered_ring, sparkling=sparkling))
 
     # the faces, solids & platforms, the zone's set pieces, homing's target pick & the zone's second boss
@@ -1318,9 +1497,9 @@ class _ObjectsBuilder:
         dispatch = self.dispatch
         procedures.extend([
             _directional_face(wrap=self.wrap, wdy=self.wdy, kind_id=dispatch.id, full_top_kinds=self.full_top_kinds,
-                              face_slopes=self.face_slopes, slope_kinds=self.slope_kinds, chars=self.chars),
+                              face_slopes=self.face_slopes, slope_kinds=self.slope_kinds, c=c),
             _directional_sweep(),
-            _directional_solid(dispatch.id, self.chars),
+            _directional_solid(dispatch.id, self.chars, self.inverts),
             _platform_contact(wrap=self.wrap, wdy=self.wdy, row_is=dispatch.row_test,
                               zone=zone, c=c, chars=self.chars),
             _platform_land(zone, c),
@@ -1329,9 +1508,10 @@ class _ObjectsBuilder:
         story = coalesce(_call(zone, 'story', c), {'declarations': [], 'procedures': []})
         declarations.extend(story['declarations'])
         procedures.extend(story['procedures'])
-        procedures.append(_target_los())
+        procedures.append(_target_los(self.layer))
+        self.target_exclusions = _fragment(zone, 'targetExclusions', c)
         procedures.append(_choose_target(view=self.view, wrap=self.wrap, wdy=self.wdy,
-                                         exclusions=_fragment(zone, 'targetExclusions', c),
+                                         exclusions=self.target_exclusions,
                                          recheck_exclusions=zone.get('recheckTargetExclusions', False)))
         boss2 = coalesce(_call(zone, 'boss2', c), {'declarations': [], 'procedures': []})
         declarations.extend(boss2['declarations'])
@@ -1341,12 +1521,14 @@ class _ObjectsBuilder:
     def _contact_procedures(self):
         zone, c, procedures = self.zone, self.c, self.procedures
         procedures.extend([
-            _object_defeat(self.animals is not None),
-            *_path_procedures(self.rows, self.row_ranges, self.dispatch.row_test, self.site and self.live('path')),
-            _path_contact(), _path_tick(self.chars),
+            *_defeat_procedures(self.animals is not None, self.birds),
+            *_path_procedures(self.rows, self.row_ranges, self.dispatch.row_test, self.site and self.live('path'),
+                              self.path_wrap),
+            _path_contact(self.path_wrap), _path_tick(self.chars, deferred=self.manifest['id'] == 'sandopolis'),
         ])
         if self.chars:
-            procedures.extend([_path_reset_p2(self.rows, self.row_ranges), _path_contact_p2()])
+            procedures.extend([_path_reset_p2(self.rows, self.row_ranges, self.path_wrap),
+                               _path_contact_p2(self.path_wrap)])
         # the push slot after the contact pass
         procedures.extend(_fragment(zone, 'proceduresAfterContacts', c))
         if _some(self.machinery_contact):
@@ -1356,18 +1538,26 @@ class _ObjectsBuilder:
         # tests name other kinds or shot states (marble garden's arrow is a state 2 shot)
         damage_kinds = _fragment(zone, 'damageKinds', c)
         contacts_head = _fragment(zone, 'contactsHead', c)
+        if self.birds:
+            rules = _call(zone, 'birdTargets', c) or {}
+            procedures.extend(_bird_procedures(c, rules, self.target_exclusions))
+            contacts_head = [contacts_head, call('s3k_birds_tick')]
         enemy_contact = _fragment(zone, 'enemyContact', c)
         # a zone w/o its own sidekick fragment touches him as it touches sonic
         enemy_contact_p2 = _fragment(zone, 'enemyContactP2', c) if 'enemyContactP2' in zone else enemy_contact
         contacts_drop = _fragment(zone, 'contactsDrop', c)
         giant_contact = self.giant['contact'](c)
         after_contacts = _fragment(zone, 'afterContacts', c)
+        if self.birds:
+            after_contacts = [after_contacts, _retire_birds()]
         params = _ContactParams(
             head=contacts_head, live=self.live, on_kind=self.on_kind, is_=self.is_, dispatch=self.dispatch,
             attacking=self.attacking, enemy_contact=enemy_contact, enemy_contact_p2=enemy_contact_p2,
             contacts_drop=contacts_drop,
             giant_contact=giant_contact, damage_kinds=damage_kinds, machinery_contact=_some(self.machinery_contact),
             after_contacts=after_contacts, stray_rings=self.stray_rings, chars=self.chars, site=self.site,
+            inverts=self.inverts, sk=self.sk,
+            touchless=self.live(_TOUCHLESS_TUNNEL) or bool(self.machinery.get('touchless')),
         )
         procedures.extend(_object_contacts(params))
         if self.chars:
@@ -1387,17 +1577,25 @@ class _ObjectsBuilder:
     def _finish_procedures(self):
         dispatch, procedures = self.dispatch, self.procedures
         self.declarations.extend(dispatch.gate_declarations())
+        if self.sk:
+            for entry in procedures:
+                if not entry['file'].get('body', {}).get('blocks'):
+                    raise ValueError(f"Empty object procedure {entry['id']}")
         # the ring row follows the row it specializes, once every procedure its calls reach is built
         if self.ring_row != 's3k_object_row':
             at = next(i for i, entry in enumerate(procedures) if entry['id'] == 's3k_object_row') + 1
             procedures.insert(at, _ring_row(dispatch, self.rows, _object_row(self.row_params, sparkle=True),
                                             procedures))
         check_kind_writes(procedures)
+        if self.sk:
+            self._check_placements()
         # * vanilla scratch-vm doesn't short-circuit and, so a scratch build's object ifs on an and nest instead (after
         # the dispatch's proofs, which read the ifs as built)
         self.vanilla = self.site
         if self.vanilla:
-            self.procedures = [nest_and_procedure(entry) for entry in procedures]
+            # the two-player contact loops already approach the editor's json depth limit
+            flat = {'object_contacts', 'object_contacts_p2'} if self.chars else set()
+            self.procedures = [entry if entry['id'] in flat else nest_and_procedure(entry) for entry in procedures]
 
     # ---- the objects sprite: the slot walk & its row draw ----
 
@@ -1417,6 +1615,10 @@ class _ObjectsBuilder:
             drawn_row = _costume_row(draw_tables=self.draw_tables, draw=self.draw, c=self.c, wdy=self.wdy,
                                      place=self.place, cut=self.cut, oneup=self.oneup)
             draw_body = [_slot_walk(drawn_row, passes)]
+        if self.birds:
+            frames = [self.art['number'](a['name']) for a in self.bird_art]
+            local.extend([scalar('bird_draw_slot'), list_('bird_costumes', frames)])
+            draw_body.append(_draw_birds(self.c))
         render = procedure('s3k_objects_draw', draw_body)
         if self.vanilla:
             render = nest_and_procedure(render)
@@ -1436,12 +1638,69 @@ class _ObjectsBuilder:
 
     # ---- the result & its receipt ----
 
+    def _check_placements(self):
+        bodies = {p['id']: p['file']['body']['blocks'] for p in self.procedures}
+        owners = self.zone.get('behavior', {})
+        subtypes = self._items_of('subtype')
+        for act, records in self.placements_by_map.items():
+            coverage = _PlacementCoverage(self.dispatch, bodies, act, records, subtypes)
+            for record in records:
+                if 'reason' in record:
+                    continue
+                kind, row = record['kind'], record['row']
+                owner = owners.get(kind)
+                if owner is not None and row in coverage.handlers.get(owner, ()):
+                    record['procedure'] = owner
+                    continue
+                if owner is None and (self.rows[row - 1]['is_platform'] or row in coverage.handled):
+                    continue
+                raise ValueError(f"Map {act} object {record['index']} ({kind}) has no runtime behavior")
+
+    def _accounting(self):
+        if not self.sk:
+            return {}
+        pools = Counter(row['kind'] for row in self.rows[self.pools[0] - 1:self.pools[1]])
+        maps = {}
+        total = sum(pools.values()) + len(self.tail_rows)
+        for act, records in self.placements_by_map.items():
+            layout = keyed(self.placements, act)
+            children = sum(record.get('children', 0) for record in records)
+            roots = sum('row' in record for record in records)
+            rings = len(layout['rings'])
+            total += roots + children + rings
+            maps[f'act{act}'] = {
+                'placements': len(records), 'roots': roots, 'children': children, 'rings': rings,
+                'nonGameplay': sum('reason' in record for record in records), 'records': records,
+                'parkedRings': [{'index': i, 'reason': ring['reason']} for i, ring in enumerate(layout['rings'])
+                                if ring.get('parked')],
+            }
+        if total != len(self.rows):
+            raise ValueError(f'Accounted for {total} of {len(self.rows)} object rows')
+        return {'placementAccounting': {'maps': maps, 'pools': dict(pools), 'tail': len(self.tail_rows),
+                                        'birdSlots': 4 if self.birds else 0}}
+
+    # the same id can change roles between maps. use each resolved kind where the intake records it
+    def _source_counts(self):
+        counts, unsupported = {}, {}
+        for act in self.acts if self.sk else (1, 2):
+            placement = keyed(self.placements, act)
+            if placement is None:
+                continue
+            prefix = f'act{act}' if act != 1 else ''
+            counts[prefix + 'OriginalObjects' if prefix else 'originalObjects'] = len(placement['objects'])
+            counts[prefix + 'OriginalRings' if prefix else 'originalRings'] = len(placement['rings'])
+            if self.sk:
+                ids = sorted({r['id'] for r in self.placements_by_map[act]
+                              if 'reason' not in r and r.get('kind') in (None, 'unsupported')})
+            else:
+                ids = _unsupported(self.kinds, placement)
+            unsupported[prefix + 'UnsupportedOriginalIds' if prefix else 'unsupportedOriginalIds'] = ids
+        return counts, unsupported
+
     # the receipt: the draw table's, the window's, the placement counts, the ring spill's & the zone's own fields
     def _receipt(self, zone_metadata):
-        rows, placements, kinds = self.rows, self.placements, self.kinds
-        unsupported = (('unsupportedOriginalIds', _unsupported(kinds, keyed(placements, 1))),
-                       ('act2UnsupportedOriginalIds', _unsupported(kinds, keyed(placements, 2))))
-        unsupported_ids = {key: ids for key, ids in unsupported if ids is not None}
+        rows = self.rows
+        counts, unsupported = self._source_counts()
         # the receipt's objectWindow.wallRow names the first tail row
         return {
             'drawTable': self.native['metadata'] if self.stamping else self.draw_tables['metadata'],
@@ -1452,18 +1711,16 @@ class _ObjectsBuilder:
                           'Obj_PathSwap; rows keep their numbers and order, the window brackets them with monotone '
                           'reach cursors',
             },
-            **_act_field(placements, 'originalObjects', 1, lambda p: len(p['objects'])),
-            **_act_field(placements, 'originalRings', 1, lambda p: len(p['rings'])),
-            **_act_field(placements, 'act2OriginalObjects', 2, lambda p: len(p['objects'])),
-            **_act_field(placements, 'act2OriginalRings', 2, lambda p: len(p['rings'])),
+            **counts,
             'stateRows': len(rows), 'rowRanges': self.row_ranges, 'projectileSlots': 16,
             'ringSpill': {
                 'slots': 32, 'lifetimeTicks': 255, 'pickupDelayTicks': 64, 'gravity': 24 / 256, 'floorRebound': .75,
                 'source': 'skdisasm Obj_Bouncing_Ring; explicit pickup delay and per-tick floor sweep adapted',
             },
             'enemyCounts': {kind: sum(1 for row in rows if row['kind'] == kind) for kind in self.enemies},
-            **unsupported_ids,
+            **unsupported,
             **zone_metadata,
+            **self._accounting(),
             'rows': [{key: row[key] for key in ('kind', 'source', 'x', 'y', 'subtype') if key in row} for row in rows],
         }
 
@@ -1477,7 +1734,7 @@ class _ObjectsBuilder:
         if not self.stamping and self.live('monitor'):
             wet = any(entry['name'] == 'monitor-2-wet' for entry in self.assets)
             targets.append(monitor.icon_target(chars=self.chars, place=self.place, wdy=self.wdy, wet=wet,
-                                               interpolated=self.view['interpolated']))
+                                               interpolated=self.view['interpolated'], inverts=self.inverts))
         return {
             'declarations': self.declarations, 'procedures': self.procedures, 'rowsFill': 'obj_rows_fill',
             'targets': targets, 'fencedTargets': [sprite['name'] for sprite in targets],
@@ -1487,6 +1744,1842 @@ class _ObjectsBuilder:
             **zone_rows,
             'metadata': self._receipt(zone_metadata),
         }
+
+
+_ROW_LISTS = {'obj_' + name for name in _COLUMNS}
+_COMPARISONS = {'operator_equals': operator.eq, 'operator_lt': operator.lt, 'operator_gt': operator.gt}
+_ARITHMETIC = {'operator_add': operator.add, 'operator_subtract': operator.sub, 'operator_multiply': operator.mul}
+_CURSOR_LISTS = frozenset({'obj_nearby', 'obj_win_roam', 'bird_candidates', 'obj_platforms', 'obj_nearby_paths'})
+_CURSOR_START_VARS = frozenset({'obj_win_obj_lo', 'obj_row_start'})
+_KIND_SCALARS = frozenset({'obj_current_kind', 'obj_current_kind_id'})
+_JS_SPACE = (' \t\n\r\v\f\xa0\ufeff\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007'
+             '\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000')
+# unique hashable sentinels for scratch values whose python identity would collide (NaN != NaN, True == 1)
+_NAN = object()
+_BOOL_TRUE = ('bool', True)
+_BOOL_FALSE = ('bool', False)
+_MAX_SUBTYPE_VALUES = 16
+_MAX_OVERRIDES = 8
+_MAX_ATOM_VARIANTS = 16
+_MAX_BOUND_PAD = 4096
+_MAX_PAIR_CROSS = 2048
+
+
+@dataclass(frozen=True)
+class _CoverageState:
+    # possible (val, tag, overrides, pinned) atoms for obj_i:
+    # val is a canonical scratch scalar or None; tag is None (unknown), '' (unplaced), or kind name;
+    # overrides holds path-local (row_int, subtype_val_or_None) writes; pinned keeps surviving group leaders
+    rows: frozenset
+    # 0 unselected, 1 cursor-addressed (row writes validate), 2 guard-selected (any action validates)
+    mode: int
+    # tracked cursor aliases: (var_id, values_frozenset, mode)
+    env: frozenset
+    # canonical affine differences across obj_i & env: (var, leader, delta) where val(var) - val(leader) == delta
+    relations: frozenset = frozenset()
+
+
+_EMPTY_COVERAGE = _CoverageState(frozenset(), 0, frozenset())
+
+
+# ---- scratch scalar semantics (mirrors scratch-vm util/cast.js & scratch3_operators.js) ----
+
+def _norm_val(raw):
+    if raw is None or raw is _NAN or raw is _BOOL_TRUE or raw is _BOOL_FALSE:
+        return raw
+    if isinstance(raw, bool):
+        return _BOOL_TRUE if raw else _BOOL_FALSE
+    if isinstance(raw, int):
+        return raw
+    if isinstance(raw, float):
+        if pymath.isnan(raw):
+            return _NAN
+        if raw == 0.0:
+            return 0
+        if pymath.isfinite(raw) and raw.is_integer() and abs(raw) < 2 ** 53:
+            return int(raw)
+        return raw
+    return raw if isinstance(raw, str) else None
+
+
+def _is_finite_num(val):
+    return isinstance(val, int) or (isinstance(val, float) and pymath.isfinite(val))
+
+
+def _js_string_number(raw):
+    text = raw.strip(_JS_SPACE)
+    if not text:
+        return 0.0
+    if not text.isascii() or '_' in text:
+        return pymath.nan
+    if text in ('Infinity', '+Infinity'):
+        return pymath.inf
+    if text == '-Infinity':
+        return -pymath.inf
+    if text[:2].lower() in ('0x', '0b', '0o'):
+        if len(text) <= 2 or text[2] in '+-':
+            return pymath.nan
+        try:
+            return float(int(text, 0))
+        except ValueError:
+            return pymath.nan
+        except OverflowError:
+            return pymath.inf
+    if any(ch in text.lower() for ch in 'in'):
+        return pymath.nan
+    try:
+        return float(text)
+    except ValueError:
+        return pymath.nan
+
+
+def _js_number(val):
+    if val is _NAN:
+        return pymath.nan
+    if val is _BOOL_TRUE:
+        return 1.0
+    if val is _BOOL_FALSE:
+        return 0.0
+    if isinstance(val, (int, float)):
+        return float(val)
+    return _js_string_number(val) if isinstance(val, str) else 0.0
+
+
+def _cast_number(val):
+    num = _js_number(val)
+    return 0.0 if pymath.isnan(num) else num
+
+
+def _cast_string(val):
+    if val is _NAN:
+        return 'NaN'
+    if val is _BOOL_TRUE:
+        return 'true'
+    if val is _BOOL_FALSE:
+        return 'false'
+    return val if isinstance(val, str) else js_string(val)
+
+
+def _cast_compare(a, b):
+    n1 = pymath.nan if isinstance(a, str) and not a.strip(_JS_SPACE) else _js_number(a)
+    n2 = pymath.nan if isinstance(b, str) and not b.strip(_JS_SPACE) else _js_number(b)
+    if pymath.isnan(n1) or pymath.isnan(n2):
+        s1, s2 = _cast_string(a).lower(), _cast_string(b).lower()
+        return -1 if s1 < s2 else 1 if s1 > s2 else 0
+    return 0 if n1 == n2 else (-1 if n1 < n2 else 1)
+
+
+def _cast_bool(val):
+    if val is _BOOL_TRUE:
+        return True
+    if val is _BOOL_FALSE or val is _NAN:
+        return False
+    if isinstance(val, str):
+        return val not in ('', '0') and val.lower() != 'false'
+    return bool(val)
+
+
+def _to_repeat_count(val):
+    num = _cast_number(val)
+    if num < .5:
+        return 0
+    if num > 2 ** 53:
+        return pymath.inf
+    whole = pymath.floor(num)
+    return whole + (num - whole >= .5)
+
+
+def _list_index(val, total_rows):
+    if type(val) is int:
+        return val if 1 <= val <= total_rows else None
+    if val is None:
+        return None
+    if isinstance(val, str) and val == 'last':
+        return total_rows if total_rows > 0 else None
+    num = _cast_number(val)
+    if not pymath.isfinite(num):
+        return None
+    idx = pymath.floor(num)
+    return idx if 1 <= idx <= total_rows else None
+
+
+def _eval_binary(op, a, b):
+    na, nb = _cast_number(a), _cast_number(b)
+    if op in _ARITHMETIC:
+        return _norm_val(_ARITHMETIC[op](na, nb))
+    if op == 'operator_divide':
+        if nb == 0.0:
+            return _NAN if na == 0.0 else (pymath.inf if na > 0 else -pymath.inf)
+        return _norm_val(na / nb)
+    if op == 'operator_mod':
+        if nb == 0.0 or not pymath.isfinite(na):
+            return _NAN
+        return _norm_val(na if pymath.isinf(nb) else na % nb)
+    return None
+
+
+def _eval_mathop(fn, a):
+    na = _cast_number(a)
+    if fn == 'abs':
+        return _norm_val(abs(na))
+    if fn == 'floor':
+        return _norm_val(pymath.floor(na) if pymath.isfinite(na) else na)
+    if fn == 'ceiling':
+        return _norm_val(pymath.ceil(na) if pymath.isfinite(na) else na)
+    if fn == 'sqrt':
+        return _norm_val(pymath.sqrt(na)) if na >= 0 else _NAN
+    return None
+
+
+# ---- canonical affine variable relations ----
+
+def _rel_map(relations):
+    return {var: (leader, delta) for var, leader, delta in relations}
+
+
+def _rel_canon(mapping):
+    groups = {}
+    for var, (group, offset) in mapping.items():
+        groups.setdefault(group, []).append((var, offset))
+    out = []
+    for members in groups.values():
+        if len(members) < 2:
+            continue
+        leader, base = min(members, key=lambda item: item[0])
+        for var, offset in members:
+            out.append((var, leader, _norm_val(offset - base)))
+    return frozenset(out)
+
+
+def _rel_drop(relations, var):
+    if not relations:
+        return relations
+    rm = _rel_map(relations)
+    if var not in rm:
+        return relations
+    rm.pop(var)
+    return _rel_canon(rm)
+
+
+def _rel_shift(relations, var, step):
+    if not relations:
+        return relations
+    rm = _rel_map(relations)
+    if var not in rm:
+        return relations
+    if not _is_finite_num(step):
+        rm.pop(var)
+        return _rel_canon(rm)
+    leader, delta = rm[var]
+    rm[var] = (leader, _norm_val(delta + step))
+    return _rel_canon(rm)
+
+
+def _rel_link(relations, var, target, delta):
+    if var == target:
+        return _rel_shift(relations, var, delta)
+    if not _is_finite_num(delta):
+        return _rel_drop(relations, var)
+    rm = _rel_map(relations)
+    rm.pop(var, None)
+    leader, base = rm.get(target, (target, 0))
+    rm[target] = (leader, base)
+    rm[var] = (leader, _norm_val(base + delta))
+    return _rel_canon(rm)
+
+
+def _rel_diff(rm, vals_of, u, v):
+    if u == v:
+        return 0
+    if u in rm and v in rm and rm[u][0] == rm[v][0]:
+        return _norm_val(rm[v][1] - rm[u][1])
+    su, sv = vals_of(u), vals_of(v)
+    if len(su) == 1 and len(sv) == 1:
+        xu, xv = next(iter(su)), next(iter(sv))
+        if _is_finite_num(xu) and _is_finite_num(xv):
+            return _norm_val(xv - xu)
+    return None
+
+
+def _rel_join(a_rel, a_vals, b_rel, b_vals, shared):
+    if len(shared) < 2:
+        return frozenset()
+    rma, rmb = _rel_map(a_rel), _rel_map(b_rel)
+    vars_list = sorted(shared)
+    adj = {v: [] for v in vars_list}
+    for i, u in enumerate(vars_list):
+        for v in vars_list[i + 1:]:
+            diff = _rel_diff(rma, a_vals, u, v)
+            if diff is not None and diff == _rel_diff(rmb, b_vals, u, v):
+                adj[u].append((v, diff))
+                adj[v].append((u, _norm_val(-diff)))
+    mapping = {}
+    for root in vars_list:
+        if root in mapping or not adj[root]:
+            continue
+        mapping[root] = (root, 0)
+        stack = [root]
+        while stack:
+            cur = stack.pop()
+            _, cur_off = mapping[cur]
+            for nxt, d in adj[cur]:
+                if nxt not in mapping:
+                    mapping[nxt] = (root, _norm_val(cur_off + d))
+                    stack.append(nxt)
+    return _rel_canon(mapping)
+
+
+# ---- static AST inspection helpers ----
+
+def _list_read(value):
+    if isinstance(value, dict) and value.get('valueKind') == 'block' and value['value'].get('opcode') == 'data_itemoflist':
+        return _list_id(value['value']), _inputs(value['value'])['INDEX']
+    return None, None
+
+
+# direct variable references in arithmetic/comparison trees (never list subscripts like obj_n in obj_nearby[obj_n])
+def _expr_vars(value, *, include_subtype_index=False):
+    if not isinstance(value, dict) or value.get('valueKind') != 'block':
+        return ()
+    node = value['value']
+    op = node.get('opcode')
+    if op == 'data_variable':
+        vid = node['fields'][0]['value']['value']['id']
+        return () if vid == 's3k_act' or vid in _KIND_SCALARS else (vid,)
+    if op in _ARITHMETIC or op in ('operator_divide', 'operator_mod'):
+        inp = _inputs(node)
+        return _expr_vars(inp['NUM1'], include_subtype_index=include_subtype_index) + _expr_vars(
+            inp['NUM2'], include_subtype_index=include_subtype_index)
+    if op in ('operator_round', 'operator_mathop'):
+        return _expr_vars(_inputs(node)['NUM'], include_subtype_index=include_subtype_index)
+    if op in _COMPARISONS or op in ('operator_and', 'operator_or'):
+        inp = _inputs(node)
+        return _expr_vars(inp['OPERAND1'], include_subtype_index=include_subtype_index) + _expr_vars(
+            inp['OPERAND2'], include_subtype_index=include_subtype_index)
+    if op == 'operator_not':
+        return _expr_vars(_inputs(node)['OPERAND'], include_subtype_index=include_subtype_index)
+    if include_subtype_index and op == 'data_itemoflist' and _list_id(node) == 'obj_subtype':
+        return _expr_vars(_inputs(node)['INDEX'], include_subtype_index=True)
+    return ()
+
+
+# affine cursor variable references (v, v +- literal, literal + v) for cursor-alias discovery
+def _cursor_expr_vars(value):
+    if not isinstance(value, dict) or value.get('valueKind') != 'block':
+        return ()
+    node = value['value']
+    op = node.get('opcode')
+    if op == 'data_variable':
+        return (node['fields'][0]['value']['value']['id'],)
+    if op in ('operator_add', 'operator_subtract'):
+        inp = _inputs(node)
+        a, b = inp['NUM1'], inp['NUM2']
+        if b.get('valueKind') == 'literal':
+            return _cursor_expr_vars(a)
+        if op == 'operator_add' and a.get('valueKind') == 'literal':
+            return _cursor_expr_vars(b)
+    return ()
+
+
+def _add_val(val, step):
+    if type(val) is int and type(step) is int:
+        return val + step
+    return _eval_binary('operator_add', val, step)
+
+
+def _rel_translate(var, src, src_val, rm):
+    if var == src:
+        return src_val
+    if src_val is None or var not in rm or src not in rm or rm[var][0] != rm[src][0]:
+        return None
+    diff = _norm_val(rm[var][1] - rm[src][1])
+    if diff == 0:
+        return src_val
+    return _add_val(src_val, diff) if _is_finite_num(src_val) else None
+
+
+def _collect_cursor_refs(bodies):
+    tracked, used, set_edges, all_edges = set(), set(), [], []
+    for blocks in bodies.values():
+        for node in statement_nodes(blocks):
+            op = node.get('opcode', '')
+            if op in ('data_setvariableto', 'data_changevariableby'):
+                vid = node['fields'][0]['value']['value']['id']
+                rhs = _cursor_expr_vars(_inputs(node)['VALUE'])
+                if vid == 'obj_i':
+                    tracked.update(rhs)
+                elif rhs:
+                    all_edges.append((vid, rhs))
+                    if op == 'data_setvariableto':
+                        set_edges.append((vid, rhs))
+            elif op in ('data_itemoflist', 'data_replaceitemoflist') and _list_id(node) in _ROW_LISTS:
+                tracked.update(_cursor_expr_vars(_inputs(node)['INDEX']))
+            elif op in _COMPARISONS:
+                sides = tuple(_inputs(node).values())
+                for val in sides:
+                    used.update(_expr_vars(val))
+                for this, other in ((sides[0], sides[1]), (sides[1], sides[0])):
+                    if _variable_id(this) == 'obj_i' and (ov := _variable_id(other)):
+                        tracked.add(ov)
+            elif op == 'control_repeat':
+                used.update(_expr_vars(_inputs(node).get('TIMES', {})))
+    return tracked, used, set_edges, all_edges
+
+
+# follow row indices through copies (including nested cursor aliases used only in guards or repeat counts)
+def _cursor_vars(bodies):
+    tracked, used, set_edges, all_edges = _collect_cursor_refs(bodies)
+    derived = (tracked - _CURSOR_START_VARS) | {'obj_i'}
+    changed = True
+    while changed:
+        changed = False
+        for vid, rhs in set_edges:
+            if vid not in derived and vid not in _CURSOR_START_VARS and (set(rhs) & derived):
+                derived.add(vid)
+                changed = True
+    tracked.update(derived & used)
+    tracked -= {'obj_i', *_CURSOR_START_VARS}
+    changed = True
+    while changed:
+        changed = False
+        for vid, rhs in all_edges:
+            if vid in tracked:
+                more = set(rhs) - tracked - {'obj_i', *_CURSOR_START_VARS}
+                if more:
+                    tracked.update(more)
+                    changed = True
+    return frozenset(tracked)
+
+
+def _always_stops(bodies, blocks, *, caller_halt=False, seen=frozenset()):
+    for node in blocks:
+        if node.get('nodeKind') == 'procedureCall':
+            pid = node['procedureId']
+            if pid in bodies and pid not in seen and _always_stops(bodies, bodies[pid], caller_halt=True,
+                                                                   seen=seen | {pid}):
+                return True
+            continue
+        op = node.get('opcode', '')
+        if op == 'control_stop':
+            option = node['fields'][0]['value']['value']
+            if option == 'all' or (not caller_halt and option == 'this script'):
+                return True
+        elif op == 'control_forever':
+            if not caller_halt or not _has_script_stop(_inputs(node)['SUBSTACK']['value']['blocks']):
+                return True
+        elif op == 'control_if_else':
+            inp = _inputs(node)
+            if (_always_stops(bodies, inp['SUBSTACK']['value']['blocks'], caller_halt=caller_halt, seen=seen)
+                    and _always_stops(bodies, inp['SUBSTACK2']['value']['blocks'], caller_halt=caller_halt, seen=seen)):
+                return True
+    return False
+
+
+def _has_script_stop(blocks):
+    return any(node.get('opcode') == 'control_stop' and node['fields'][0]['value']['value'] == 'this script'
+               for node in statement_nodes(blocks))
+
+
+def _expr_reads_kind(value, written):
+    for node in statement_nodes([value]) if isinstance(value, dict) and value.get('valueKind') != 'block' else (
+            statement_nodes([value['value']]) if isinstance(value, dict) else ()):
+        if node.get('opcode') == 'data_variable':
+            vid = node['fields'][0]['value']['value']['id']
+            if (vid == 'obj_current_kind' and not written[0]) or (vid == 'obj_current_kind_id' and not written[1]):
+                return True
+    return False
+
+
+# check if blocks can read obj_current_kind / obj_current_kind_id before writing them
+def _reads_kind_before_write(bodies, blocks, written=(False, False), seen=frozenset()):
+    for node in blocks:
+        if node.get('nodeKind') == 'procedureCall':
+            pid = node['procedureId']
+            if pid in bodies and pid not in seen:
+                reads, written = _reads_kind_before_write(bodies, bodies[pid], written, seen | {pid})
+                if reads:
+                    return True, written
+            continue
+        op, inp = node.get('opcode', ''), _inputs(node)
+        if any(val.get('valueKind') != 'statementSequence' and _expr_reads_kind(val, written) for val in inp.values()):
+            return True, written
+        if op == 'data_setvariableto':
+            vid = node['fields'][0]['value']['value']['id']
+            written = (written[0] or vid == 'obj_current_kind', written[1] or vid == 'obj_current_kind_id')
+        elif op == 'control_if_else':
+            r1, w1 = _reads_kind_before_write(bodies, inp['SUBSTACK']['value']['blocks'], written, seen)
+            r2, w2 = (True, written) if r1 else _reads_kind_before_write(
+                bodies, inp['SUBSTACK2']['value']['blocks'], written, seen)
+            if r1 or r2:
+                return True, written
+            written = (w1[0] and w2[0], w1[1] and w2[1])
+        elif 'SUBSTACK' in inp:
+            if _reads_kind_before_write(bodies, inp['SUBSTACK']['value']['blocks'], written, seen)[0]:
+                return True, written
+    return False, written
+
+
+def _reachable_procs(bodies, root):
+    seen, stack = set(), [root]
+    while stack:
+        pid = stack.pop()
+        if pid in seen or pid not in bodies:
+            continue
+        seen.add(pid)
+        for node in statement_nodes(bodies[pid]):
+            if node.get('nodeKind') == 'procedureCall' and node['procedureId'] in bodies:
+                stack.append(node['procedureId'])
+    return seen
+
+
+def _ov_set(overrides, row, val):
+    updated = dict(overrides)
+    updated[row] = val
+    if len(updated) > _MAX_OVERRIDES:
+        return frozenset()
+    return frozenset(updated.items())
+
+
+def _narrow_vals_by_delta(vals, kept, delta):
+    has_none = None in kept
+    if delta == 0:
+        return frozenset(v for v in vals if v in kept or (has_none and v is None))
+    if not has_none and all(_is_finite_num(x) for x in kept):
+        targets = {_add_val(x, delta) for x in kept}
+        return frozenset(v for v in vals if v in targets or v is None)
+    return vals
+
+
+class _PlacementCoverage:
+    """Follow gameplay calls with correlated cursor values, aliases, and per-path subtype overrides."""
+
+    def __init__(self, dispatch, bodies, act, records, subtypes):
+        self.dispatch, self.bodies, self.act = dispatch, bodies, act
+        self.total_rows = len(subtypes)
+        self.kinds = {r['row']: r['kind'] for r in records if 'reason' not in r}
+        self.cursor_vars = _cursor_vars(bodies)
+        self.lo_bound, self.hi_bound = self._cursor_bounds()
+        self.row_reads_incoming_kind = (
+            _reads_kind_before_write(bodies, bodies['s3k_object_row'])[0] if 's3k_object_row' in bodies else False
+        )
+        self.row_unplaced_guards = self._row_unplaced_guards()
+        self.handled, self.handlers = set(), {}
+        self.returns = []
+        self.subtypes = {row: {_norm_val(subtypes[row - 1])} for row in self.kinds}
+        # a reachable write can enable another branch on a later tick. only revisit
+        # the map when a new pair appears, never widen unrelated rows or entire columns
+        while True:
+            before = sum(len(s) for s in self.subtypes.values())
+            self.visited = {}
+            initial_rows = frozenset((row, None, frozenset(), frozenset()) for row in self.kinds)
+            entry = _CoverageState(initial_rows, 0, frozenset())
+            for root in ('objects_motion', 'object_contacts', 'object_contacts_p2', 's3k_platform_contact',
+                         's3k_machinery_controlled', 's3k_controlled_tick'):
+                self._visit(root, entry)
+            if sum(len(s) for s in self.subtypes.values()) == before:
+                break
+
+    def _cursor_bounds(self):
+        lo, hi = 0, self.total_rows + 1
+        tracked = self.cursor_vars | {'obj_i'}
+        for blocks in self.bodies.values():
+            for node in statement_nodes(blocks):
+                if node.get('opcode') not in _COMPARISONS:
+                    continue
+                inp = _inputs(node)
+                sides = (inp['OPERAND1'], inp['OPERAND2'])
+                if not any(set(_cursor_expr_vars(side)) & tracked for side in sides):
+                    continue
+                for side in sides:
+                    val = self._eval_const(side)
+                    if _is_finite_num(val):
+                        if -_MAX_BOUND_PAD <= val < lo:
+                            lo = pymath.floor(val) - 1
+                        if hi < val <= self.total_rows + _MAX_BOUND_PAD:
+                            hi = pymath.ceil(val) + 1
+        return lo, hi
+
+    def _row_unplaced_guards(self):
+        if 's3k_object_row' not in self.bodies:
+            return frozenset()
+        targets = set()
+        for pid in _reachable_procs(self.bodies, 's3k_object_row'):
+            for node in statement_nodes(self.bodies[pid]):
+                if node.get('opcode') not in _COMPARISONS:
+                    continue
+                inp = _inputs(node)
+                sides = (inp['OPERAND1'], inp['OPERAND2'])
+                if not any('obj_i' in _expr_vars(side) for side in sides):
+                    continue
+                for side in sides:
+                    val = self._eval_const(side)
+                    if _is_finite_num(val):
+                        row = _list_index(val, self.total_rows)
+                        if row is not None and row not in self.kinds:
+                            targets.add(row)
+        return frozenset(targets)
+
+    def _eval_const(self, value):
+        if not isinstance(value, dict):
+            return None
+        kind = value.get('valueKind')
+        if kind == 'literal':
+            return _norm_val(value['value'])
+        if kind != 'block':
+            return None
+        node = value['value']
+        op, inp = node.get('opcode'), _inputs(node)
+        if op == 'data_variable':
+            return self.act if _variable_id(value) == 's3k_act' else None
+        if op in _ARITHMETIC or op in ('operator_divide', 'operator_mod'):
+            a, b = self._eval_const(inp['NUM1']), self._eval_const(inp['NUM2'])
+            return None if a is None or b is None else _eval_binary(op, a, b)
+        if op == 'operator_round':
+            a = self._eval_const(inp['NUM'])
+            if a is None:
+                return None
+            num = _cast_number(a)
+            if not pymath.isfinite(num):
+                return _norm_val(num)
+            whole = pymath.floor(num)
+            return _norm_val(whole + (num - whole >= .5))
+        if op == 'operator_mathop':
+            a = self._eval_const(inp['NUM'])
+            return None if a is None else _eval_mathop(node['fields'][0]['value']['value'], a)
+        return None
+
+    # ---- state helpers & join ----
+
+    @staticmethod
+    def _env_map(state):
+        return {v: (vals, mode) for v, vals, mode in state.env}
+
+    @staticmethod
+    def _vals_of(state):
+        env = {v: vals for v, vals, _ in state.env}
+        obj_vals = frozenset(a[0] for a in state.rows)
+        return lambda var: obj_vals if var == 'obj_i' else env.get(var, frozenset())
+
+    def _clean_pins(self, rows, env_keys, relations):
+        if not any(a[3] for a in rows):
+            return rows
+        rm = _rel_map(relations)
+        obj_group = rm['obj_i'][0] if 'obj_i' in rm else None
+        return frozenset((
+            val, tag, ov,
+            frozenset(
+                (v, pv) for v, pv in pinned
+                if ov and v in env_keys and (obj_group is None or rm.get(v, (None,))[0] != obj_group)
+            ) if pinned else pinned,
+        ) for val, tag, ov, pinned in rows)
+
+    def _compact_rows(self, rows):
+        # bound per-(val, tag) override branching so conditional loops cannot grow 2^k atoms
+        if len(rows) <= _MAX_ATOM_VARIANTS or not any(a[2] or a[3] for a in rows):
+            return rows
+        by_key = {}
+        for val, tag, ov, pin in rows:
+            by_key.setdefault((val, tag), []).append((ov, pin))
+        if all(len(variants) <= _MAX_ATOM_VARIANTS for variants in by_key.values()):
+            return rows
+        out = set()
+        for (val, tag), variants in by_key.items():
+            if len(variants) <= _MAX_ATOM_VARIANTS:
+                out.update((val, tag, ov, pin) for ov, pin in variants)
+            else:
+                common_ov = frozenset.intersection(*(ov for ov, _ in variants))
+                out.add((val, tag, common_ov, frozenset()))
+        return frozenset(out)
+
+    def _join(self, a, b):
+        if not a.rows:
+            return b
+        if not b.rows or a == b:
+            return a
+        ea, eb = self._env_map(a), self._env_map(b)
+        shared_env = ea.keys() & eb.keys()
+        env = frozenset((v, ea[v][0] | eb[v][0], min(ea[v][1], eb[v][1])) for v in shared_env)
+        need_rel = bool(shared_env) and (
+            bool(a.relations) or bool(b.relations)
+            or any(len(ea[v][0]) == 1 and len(eb[v][0]) == 1 for v in shared_env)
+        )
+        relations = (
+            _rel_join(a.relations, self._vals_of(a), b.relations, self._vals_of(b), shared_env | {'obj_i'})
+            if need_rel else frozenset()
+        )
+        rows = self._compact_rows(self._clean_pins(a.rows | b.rows, shared_env, relations))
+        return _CoverageState(rows, min(a.mode, b.mode), env, relations)
+
+    def _join_all(self, states):
+        # combine long cursor walks in pairs instead of copying every prefix
+        while len(states) > 1:
+            pending = iter(states)
+            states = [self._join(first, next(pending, _EMPTY_COVERAGE)) for first in pending]
+        return states[0] if states else _EMPTY_COVERAGE
+
+    def _mark(self, name, rows):
+        targets = {idx for val, _, _, _ in rows if (idx := _list_index(val, self.total_rows)) in self.kinds}
+        if targets:
+            self.handlers.setdefault(name, set()).update(targets)
+            self.handled.update(targets)
+
+    # ---- procedure & statement walk ----
+
+    def _visit(self, name, state):
+        # unloading can call home from motion, but initial state alone isn't gameplay
+        if name in ('s3k_object_home', 's3k_ring_row'):
+            return state
+        if name not in self.bodies:
+            if state.mode == 2:
+                self._mark(name, state.rows)
+            return state
+        entry = replace(state, mode=0) if name == 's3k_object_row' and state.mode == 1 else state
+        key = name, entry
+        if key not in self.visited:
+            self.visited[key] = _EMPTY_COVERAGE
+            # stop this script returns from the innermost custom block to its caller
+            self.returns.append([])
+            after = self._walk(name, self.bodies[name], entry)
+            returned = self.returns.pop()
+            self.visited[key] = self._join_all([after, *returned])
+        return self.visited[key]
+
+    def _walk(self, name, blocks, state):
+        for node in blocks:
+            if not state.rows:
+                break
+            opcode = node.get('opcode', '')
+            if node.get('nodeKind') == 'procedureCall':
+                state = self._visit(node['procedureId'], state)
+            elif opcode.startswith('control_'):
+                state = self._control(name, node, state)
+            elif opcode in ('data_setvariableto', 'data_changevariableby'):
+                vid = node['fields'][0]['value']['value']['id']
+                state = self._assign_obj_i(node, state) if vid == 'obj_i' else self._assign_var(name, vid, node, state)
+            else:
+                state = self._effect(name, node, state)
+        return state
+
+    # ---- unified Scratch expression evaluation ----
+
+    def _is_evaluable(self, value, env_keys):
+        if not isinstance(value, dict):
+            return False
+        kind = value.get('valueKind')
+        if kind == 'literal':
+            return True
+        if kind != 'block':
+            return False
+        node = value['value']
+        op, inp = node.get('opcode'), _inputs(node)
+        if op == 'data_variable':
+            vid = _variable_id(value)
+            return vid in ('s3k_act', 'obj_i', 'obj_current_kind', 'obj_current_kind_id') or vid in env_keys
+        if op == 'data_itemoflist':
+            return _list_id(node) == 'obj_subtype' and self._is_evaluable(inp['INDEX'], env_keys)
+        if op in _ARITHMETIC or op in ('operator_divide', 'operator_mod'):
+            return self._is_evaluable(inp['NUM1'], env_keys) and self._is_evaluable(inp['NUM2'], env_keys)
+        if op == 'operator_round':
+            return self._is_evaluable(inp['NUM'], env_keys)
+        if op == 'operator_mathop':
+            return (node['fields'][0]['value']['value'] in ('abs', 'floor', 'ceiling', 'sqrt')
+                    and self._is_evaluable(inp['NUM'], env_keys))
+        if op in _COMPARISONS or op in ('operator_and', 'operator_or'):
+            return self._is_evaluable(inp['OPERAND1'], env_keys) and self._is_evaluable(inp['OPERAND2'], env_keys)
+        if op == 'operator_not':
+            return self._is_evaluable(inp['OPERAND'], env_keys)
+        return False
+
+    def _resolve_related(self, var, atom, extra, rm):
+        if atom is not None:
+            for pv, pval in atom[3]:
+                if (val := _rel_translate(var, pv, pval, rm)) is not None:
+                    return (val,)
+            if (val := _rel_translate(var, 'obj_i', atom[0], rm)) is not None:
+                return (val,)
+        if extra:
+            for ev, eval_ in extra.items():
+                if (val := _rel_translate(var, ev, eval_, rm)) is not None:
+                    return (val,)
+        return None
+
+    def _resolve_var(self, var, state, atom, extra, env=None, rm=None):
+        if var == 's3k_act':
+            return (self.act,)
+        if var == 'obj_i':
+            if atom is not None:
+                return None if atom[0] is None else (atom[0],)
+            vals = {a[0] for a in state.rows}
+            return None if None in vals or not vals else tuple(vals)
+        if var == 'obj_current_kind':
+            return (atom[1],) if atom is not None and atom[1] is not None else None
+        if var == 'obj_current_kind_id':
+            return (self.dispatch.ids.get(atom[1], 0),) if atom is not None and atom[1] is not None else None
+        if rm is None:
+            rm = _rel_map(state.relations)
+        if (related := self._resolve_related(var, atom, extra, rm)) is not None:
+            return related
+        if env is None:
+            env = self._env_map(state)
+        if var in env:
+            vals = env[var][0]
+            if len(vals) == 1:
+                only = next(iter(vals))
+                return None if only is None else (only,)
+            if atom is None and extra is None and None not in vals and len(vals) <= 64:
+                return tuple(vals)
+        return None
+
+    def _read_subtype_values(self, row, atom):
+        if row is None:
+            return ('',)
+        if atom is not None:
+            for r, v in atom[2]:
+                if r == row:
+                    return None if v is None else (v,)
+        if row in self.kinds:
+            subs = self.subtypes[row]
+            return None if None in subs else tuple(subs)
+        return None
+
+    def _eval_list_read(self, node, state, atom, extra, ctx):
+        if _list_id(node) != 'obj_subtype':
+            return None
+        idx_vals = self._eval_values(_inputs(node)['INDEX'], state, atom, extra, ctx)
+        if idx_vals is None:
+            return None
+        out = []
+        for iv in idx_vals:
+            subs = self._read_subtype_values(_list_index(iv, self.total_rows), atom)
+            if subs is None:
+                return None
+            out.extend(subs)
+        return tuple(dict.fromkeys(out))
+
+    def _eval_bool_op(self, op, inp, state, atom, extra, ctx):
+        if op == 'operator_not':
+            la = self._eval_values(inp['OPERAND'], state, atom, extra, ctx)
+            return None if la is None else tuple(dict.fromkeys(_BOOL_FALSE if _cast_bool(a) else _BOOL_TRUE for a in la))
+        la = self._eval_values(inp['OPERAND1'], state, atom, extra, ctx)
+        lb = self._eval_values(inp['OPERAND2'], state, atom, extra, ctx)
+        if la is None or lb is None or len(la) * len(lb) > 64:
+            return None
+        if op in _COMPARISONS:
+            cmp_op = _COMPARISONS[op]
+            return tuple(dict.fromkeys(
+                _BOOL_TRUE if cmp_op(_cast_compare(a, b), 0) else _BOOL_FALSE for a in la for b in lb
+            ))
+        is_and = op == 'operator_and'
+        return tuple(dict.fromkeys(
+            _BOOL_TRUE if ((_cast_bool(a) and _cast_bool(b)) if is_and else (_cast_bool(a) or _cast_bool(b)))
+            else _BOOL_FALSE for a in la for b in lb
+        ))
+
+    def _eval_values(self, value, state, atom=None, extra=None, ctx=None):
+        if not isinstance(value, dict):
+            return None
+        kind = value.get('valueKind')
+        if kind == 'literal':
+            val = _norm_val(value['value'])
+            return None if val is None else (val,)
+        if kind != 'block':
+            return None
+        node = value['value']
+        op, inp = node.get('opcode'), _inputs(node)
+        if op == 'data_variable':
+            env, rm = ctx if ctx is not None else (None, None)
+            return self._resolve_var(_variable_id(value), state, atom, extra, env, rm)
+        if op in _ARITHMETIC or op in ('operator_divide', 'operator_mod'):
+            la = self._eval_values(inp['NUM1'], state, atom, extra, ctx)
+            lb = self._eval_values(inp['NUM2'], state, atom, extra, ctx)
+            if la is None or lb is None or len(la) * len(lb) > 64:
+                return None
+            return tuple(dict.fromkeys(_eval_binary(op, a, b) for a in la for b in lb))
+        if op == 'operator_round':
+            la = self._eval_values(inp['NUM'], state, atom, extra, ctx)
+            if la is None:
+                return None
+            return tuple(dict.fromkeys(
+                _norm_val(n) if not pymath.isfinite(n := _cast_number(a))
+                else _norm_val(pymath.floor(n) + (n - pymath.floor(n) >= .5)) for a in la
+            ))
+        if op == 'operator_mathop':
+            la = self._eval_values(inp['NUM'], state, atom, extra, ctx)
+            if la is None:
+                return None
+            res = [_eval_mathop(node['fields'][0]['value']['value'], a) for a in la]
+            return None if any(r is None for r in res) else tuple(dict.fromkeys(res))
+        if op == 'data_itemoflist':
+            return self._eval_list_read(node, state, atom, extra, ctx)
+        if op in _COMPARISONS or op in ('operator_not', 'operator_and', 'operator_or'):
+            return self._eval_bool_op(op, inp, state, atom, extra, ctx)
+        return None
+
+    # extract (src_var_or_None, delta, exact_copy) for affine cursor expressions
+    def _affine_source(self, value, state):
+        const = self._eval_const(value)
+        if const is not None:
+            return None, const, True
+        var = _variable_id(value)
+        if var == 'obj_i' or var in self._env_map(state):
+            return var, 0, True
+        if isinstance(value, dict) and value.get('valueKind') == 'block':
+            node = value['value']
+            op = node.get('opcode')
+            if op in ('operator_add', 'operator_subtract'):
+                inp = _inputs(node)
+                a, b = inp['NUM1'], inp['NUM2']
+                cb = self._eval_const(b)
+                if cb is not None and _is_finite_num(cb):
+                    src = self._affine_source(a, state)
+                    if src is not None and src[0] is not None:
+                        step = cb if op == 'operator_add' else -cb
+                        return src[0], _norm_val(src[1] + step), False
+                if op == 'operator_add':
+                    ca = self._eval_const(a)
+                    if ca is not None and _is_finite_num(ca):
+                        src = self._affine_source(b, state)
+                        if src is not None and src[0] is not None:
+                            return src[0], _norm_val(src[1] + ca), False
+        return None
+
+    def _shift_val(self, val, delta, exact_copy):
+        if val is None:
+            return None
+        return val if exact_copy and delta == 0 else _add_val(val, delta)
+
+    def _pin_before_leave(self, rows, leaving_var, relations):
+        rm = _rel_map(relations)
+        if leaving_var not in rm:
+            return rows
+        group, leave_off = rm[leaving_var]
+        peers = [v for v, (g, _) in rm.items() if g == group and v != leaving_var]
+        if not peers:
+            return rows
+        new_leader = min(peers)
+        delta = _norm_val(rm[new_leader][1] - leave_off)
+        if leaving_var == 'obj_i':
+            if not any(a[2] for a in rows):
+                return rows
+            return frozenset((
+                val, tag, ov,
+                frozenset({**dict(pin), new_leader: self._shift_val(val, delta, delta == 0)}.items())
+                if ov and val is not None and (delta == 0 or _is_finite_num(val)) else pin,
+            ) for val, tag, ov, pin in rows)
+        if not any(a[3] for a in rows):
+            return rows
+        out = set()
+        for val, tag, ov, pin in rows:
+            pdict = dict(pin)
+            if leaving_var in pdict:
+                old_val = pdict.pop(leaving_var)
+                if old_val is not None and (delta == 0 or _is_finite_num(old_val)):
+                    pdict[new_leader] = self._shift_val(old_val, delta, delta == 0)
+                pin = frozenset(pdict.items())
+            out.add((val, tag, ov, pin))
+        return frozenset(out)
+
+    def _retag_atoms(self, atoms):
+        tags = {tag for _, tag, _, _ in atoms}
+        vals = {val for val, _, _, _ in atoms}
+        if len(tags) > 1 and len(vals) > 1:
+            return frozenset((val, None, ov, pin) for val, _, ov, pin in atoms)
+        return atoms
+
+    def _assign_obj_i_change(self, value, state):
+        step = self._eval_const(value)
+        if step is not None and _is_finite_num(step):
+            if step == 0 and all(_is_finite_num(a[0]) for a in state.rows):
+                return state
+            rows = frozenset(
+                (_add_val(val, step) if val is not None else None, tag, ov, pin) for val, tag, ov, pin in state.rows
+            )
+            return replace(state, rows=rows, relations=_rel_shift(state.relations, 'obj_i', step))
+        rows = self._pin_before_leave(state.rows, 'obj_i', state.relations)
+        out = set()
+        for atom in rows:
+            deltas = self._eval_values(value, state, atom)
+            if deltas is None or atom[0] is None:
+                out.add((None, atom[1], atom[2], atom[3]))
+            else:
+                out.update((_add_val(atom[0], d), atom[1], atom[2], atom[3]) for d in deltas)
+        new_mode = state.mode if all(a[0] is not None for a in out) else 0
+        return replace(state, rows=frozenset(out), mode=new_mode, relations=_rel_drop(state.relations, 'obj_i'))
+
+    def _assign_obj_i_affine(self, aff, state):
+        src, delta, exact_copy = aff
+        if src is None:
+            rows = self._pin_before_leave(state.rows, 'obj_i', state.relations)
+            return replace(state, rows=frozenset((delta, tag, ov, pin) for _, tag, ov, pin in rows),
+                           mode=1, relations=_rel_drop(state.relations, 'obj_i'))
+        if src == 'obj_i':
+            new_rows = frozenset((self._shift_val(val, delta, exact_copy), tag, ov, pin) for val, tag, ov, pin in state.rows)
+            can_link = exact_copy or all(_is_finite_num(a[0]) for a in state.rows)
+            rel = _rel_shift(state.relations, 'obj_i', delta) if can_link else _rel_drop(state.relations, 'obj_i')
+            return replace(state, rows=new_rows, relations=rel)
+        env = self._env_map(state)
+        src_vals, src_mode = env[src]
+        rm = _rel_map(state.relations)
+        if src in rm and 'obj_i' in rm and rm[src][0] == rm['obj_i'][0]:
+            total_step = _norm_val(rm[src][1] - rm['obj_i'][1] + delta)
+            new_rows = frozenset(
+                (self._shift_val(val, total_step, exact_copy and total_step == 0), tag, ov, pin)
+                for val, tag, ov, pin in state.rows
+            )
+            can_link = (exact_copy and total_step == 0) or all(_is_finite_num(a[0]) for a in state.rows)
+            rel = _rel_shift(state.relations, 'obj_i', total_step) if can_link else _rel_drop(state.relations, 'obj_i')
+            return replace(state, rows=new_rows, mode=src_mode, relations=rel)
+        rows = self._pin_before_leave(state.rows, 'obj_i', state.relations)
+        out, unpinned = set(), []
+        for _, tag, ov, pin in rows:
+            matched_pin = next((v for pv, pval in pin if (v := _rel_translate(src, pv, pval, rm)) is not None), None)
+            if matched_pin is not None:
+                out.add((self._shift_val(matched_pin, delta, exact_copy), tag, ov, pin))
+            else:
+                unpinned.append((tag, ov, pin))
+        if unpinned:
+            distinct_ctx = {(tag, ov, pin) for tag, ov, pin in unpinned}
+            if len(distinct_ctx) * len(src_vals) <= 64:
+                out.update(
+                    (self._shift_val(sv, delta, exact_copy), tag, ov, pin)
+                    for tag, ov, pin in distinct_ctx for sv in src_vals
+                )
+            else:
+                tags = {tag for tag, _, _ in distinct_ctx}
+                tag = next(iter(tags)) if len(tags) == 1 else None
+                common_ov = frozenset.intersection(*(ov for _, ov, _ in distinct_ctx))
+                out.update((self._shift_val(sv, delta, exact_copy), tag, common_ov, frozenset()) for sv in src_vals)
+        can_link = exact_copy or all(_is_finite_num(sv) for sv in src_vals)
+        rel = _rel_link(state.relations, 'obj_i', src, delta) if can_link else _rel_drop(state.relations, 'obj_i')
+        return replace(state, rows=self._clean_pins(self._retag_atoms(frozenset(out)), env.keys(), rel),
+                       mode=src_mode, relations=rel)
+
+    def _assign_obj_i(self, node, state):
+        value = _inputs(node)['VALUE']
+        if node['opcode'] == 'data_changevariableby':
+            return self._assign_obj_i_change(value, state)
+        var = _variable_id(value)
+        if var == 'obj_i':
+            return state
+        if var in _CURSOR_START_VARS or (
+            isinstance(value, dict) and value.get('valueKind') == 'block'
+            and value['value'].get('opcode') == 'data_itemoflist' and _list_id(value['value']) in _CURSOR_LISTS
+        ):
+            rows = self._pin_before_leave(state.rows, 'obj_i', state.relations)
+            tags = {tag for _, tag, _, _ in rows}
+            tag = next(iter(tags)) if len(tags) == 1 else None
+            # keep only subtype overrides agreed by every incoming path to avoid N x M explosion on list loads
+            common_ov = frozenset.intersection(*(ov for _, _, ov, _ in rows)) if rows else frozenset()
+            new_rows = frozenset((r, tag, common_ov, frozenset()) for r in self.kinds)
+            return replace(state, rows=new_rows, mode=0, relations=_rel_drop(state.relations, 'obj_i'))
+        if (aff := self._affine_source(value, state)) is not None:
+            return self._assign_obj_i_affine(aff, state)
+        if not self._is_evaluable_state(value, state):
+            rows = self._pin_before_leave(state.rows, 'obj_i', state.relations)
+            return replace(state, rows=frozenset((None, tag, ov, pin) for _, tag, ov, pin in rows),
+                           mode=0, relations=_rel_drop(state.relations, 'obj_i'))
+        rows = self._pin_before_leave(state.rows, 'obj_i', state.relations)
+        ctx = (self._env_map(state), _rel_map(state.relations))
+        out = set()
+        for atom in rows:
+            vals = self._eval_values(value, state, atom, None, ctx)
+            if vals is None:
+                out.add((None, atom[1], atom[2], atom[3]))
+            else:
+                out.update((v, atom[1], atom[2], atom[3]) for v in vals)
+        has_known = any(a[0] is not None for a in out)
+        evars = _expr_vars(value)
+        new_mode = state.mode if has_known and 'obj_i' in evars else (1 if has_known and not evars else 0)
+        return replace(state, rows=frozenset(out), mode=new_mode, relations=_rel_drop(state.relations, 'obj_i'))
+
+    def _assign_var(self, name, vid, node, state):
+        value = _inputs(node)['VALUE']
+        if vid == 'obj_current_kind_id':
+            return self._sync_kind_scalar(value, state)
+        if vid not in self.cursor_vars:
+            if state.mode == 2 and vid != 'obj_current_kind':
+                self._mark(name, state.rows)
+            return state
+        env = self._env_map(state)
+        rows = state.rows
+        rel = state.relations
+        if node['opcode'] == 'data_changevariableby':
+            step = self._eval_const(value)
+            if vid in env and step is not None and _is_finite_num(step):
+                vals, mode = env[vid]
+                new_vals = frozenset(_eval_binary('operator_add', v, step) if v is not None else None for v in vals)
+                env[vid] = (new_vals, mode)
+                rel = _rel_shift(rel, vid, step)
+                rows = frozenset((
+                    val, tag, ov,
+                    frozenset((pv, _eval_binary('operator_add', pval, step) if pv == vid else pval) for pv, pval in pin),
+                ) for val, tag, ov, pin in rows)
+            else:
+                rows = self._pin_before_leave(rows, vid, rel)
+                env.pop(vid, None)
+                rel = _rel_drop(rel, vid)
+            return replace(state, rows=self._clean_pins(rows, env.keys(), rel),
+                           env=frozenset((v, vs, m) for v, (vs, m) in env.items()), relations=rel)
+
+        # data_setvariableto
+        aff = self._affine_source(value, state)
+        if aff is not None:
+            src, delta, exact_copy = aff
+            if src is None:
+                rows = self._pin_before_leave(rows, vid, rel)
+                env[vid] = (frozenset({delta}), 1)
+                rel = _rel_drop(rel, vid)
+            else:
+                if src == 'obj_i':
+                    src_vals, src_mode = frozenset(a[0] for a in rows), state.mode
+                else:
+                    src_vals, src_mode = env[src]
+                if src != vid:
+                    rows = self._pin_before_leave(rows, vid, rel)
+                new_vals = frozenset(self._shift_val(v, delta, exact_copy) for v in src_vals)
+                if new_vals and new_vals != {None}:
+                    env[vid] = (new_vals, src_mode)
+                    can_link = exact_copy or all(_is_finite_num(v) for v in src_vals)
+                    rel = _rel_link(rel, vid, src, delta) if can_link else _rel_drop(rel, vid)
+                else:
+                    env.pop(vid, None)
+                    rel = _rel_drop(rel, vid)
+        elif _variable_id(value) in _CURSOR_START_VARS or (
+            isinstance(value, dict) and value.get('valueKind') == 'block'
+            and value['value'].get('opcode') == 'data_itemoflist' and _list_id(value['value']) in _CURSOR_LISTS
+        ):
+            rows = self._pin_before_leave(rows, vid, rel)
+            env[vid] = (frozenset(self.kinds), 0)
+            rel = _rel_drop(rel, vid)
+        else:
+            rows = self._pin_before_leave(rows, vid, rel)
+            rel = _rel_drop(rel, vid)
+            vals = self._eval_over_state(value, state)
+            if vals:
+                mode = 1 if not _expr_vars(value, include_subtype_index=True) else (
+                    state.mode if 'obj_i' in _expr_vars(value) else 0)
+                env[vid] = (frozenset(vals), mode)
+            else:
+                env.pop(vid, None)
+        return replace(state, rows=self._clean_pins(rows, env.keys(), rel),
+                       env=frozenset((v, vs, m) for v, (vs, m) in env.items()), relations=rel)
+
+    def _is_evaluable_state(self, expr, state):
+        env_keys = {v for v, _, _ in state.env} if state.env else ()
+        return self._is_evaluable(expr, env_keys)
+
+    def _eval_over_state(self, expr, state):
+        if not self._is_evaluable_state(expr, state):
+            return None
+        ctx = (self._env_map(state), _rel_map(state.relations))
+        out = set()
+        for atom in state.rows:
+            vals = self._eval_values(expr, state, atom, None, ctx)
+            if vals is None:
+                return None
+            out.update(vals)
+        return out if out and None not in out else None
+
+    def _sync_kind_scalar(self, value, state):
+        col, idx_expr = _list_read(value)
+        if col == 'obj_kind_id' and _variable_id(idx_expr) == 'obj_i':
+            return replace(state, rows=frozenset(
+                (val, self.kinds.get(_list_index(val, self.total_rows), ''), ov, pin)
+                for val, _, ov, pin in state.rows
+            ))
+        out = set()
+        for atom in state.rows:
+            val, _, ov, pin = atom
+            tag = None
+            if col == 'obj_kind_id':
+                idx_vals = self._eval_values(idx_expr, state, atom) or self._eval_values(idx_expr, state)
+                if idx_vals is not None:
+                    ks = {self.kinds.get(_list_index(iv, self.total_rows), '') for iv in idx_vals}
+                    tag = next(iter(ks)) if len(ks) == 1 else None
+            else:
+                vals = self._eval_values(value, state, atom)
+                if vals is not None and len(vals) == 1:
+                    num = next(iter(vals))
+                    if _is_finite_num(num):
+                        ks = {k for k, cid in self.dispatch.ids.items() if cid == num} or {''}
+                        tag = next(iter(ks)) if len(ks) == 1 else None
+            out.add((val, tag, ov, pin))
+        return replace(state, rows=self._retag_atoms(frozenset(out)))
+
+    # ---- effects & row/subtype writes ----
+
+    def _effect(self, name, node, state):
+        if node.get('opcode') == 'data_replaceitemoflist' and _list_id(node) in _ROW_LISTS:
+            return self._row_write(name, node, state)
+        if state.mode == 2:
+            self._mark(name, state.rows)
+        return state
+
+    def _index_mode_and_targets(self, index, state):
+        aff = self._affine_source(index, state)
+        rm = _rel_map(state.relations)
+        env = self._env_map(state)
+        if aff is not None:
+            src, delta, exact_copy = aff
+            if src is None:
+                idx = _list_index(delta, self.total_rows)
+                return ({idx} if idx in self.kinds else set()), 1, False
+            if src == 'obj_i':
+                targets = {
+                    idx for val, _, _, _ in state.rows
+                    if (idx := _list_index(self._shift_val(val, delta, exact_copy), self.total_rows)) in self.kinds
+                }
+                return targets, state.mode, True
+            src_vals, src_mode = env[src]
+            linked = src in rm and 'obj_i' in rm and rm[src][0] == rm['obj_i'][0]
+            targets = {
+                idx for sv in src_vals
+                if (idx := _list_index(self._shift_val(sv, delta, exact_copy), self.total_rows)) in self.kinds
+            }
+            return targets, src_mode, linked
+        vals = self._eval_over_state(index, state)
+        if vals is not None:
+            targets = {idx for v in vals if (idx := _list_index(v, self.total_rows)) in self.kinds}
+            evars = set(_expr_vars(index))
+            linked = 'obj_i' in evars
+            mode = state.mode if linked else (1 if not evars else 0)
+            return targets, mode, linked
+        return set(), 0, False
+
+    def _row_write(self, name, node, state):
+        inputs = _inputs(node)
+        index = inputs['INDEX']
+        is_subtype = _list_id(node) == 'obj_subtype'
+        if _variable_id(index) == 'obj_i':
+            if state.mode >= 1:
+                self._mark(name, state.rows)
+        else:
+            targets, idx_mode, linked = self._index_mode_and_targets(index, state)
+            if targets and (idx_mode >= 1 or (linked and state.mode == 2)):
+                self.handlers.setdefault(name, set()).update(targets)
+                self.handled.update(targets)
+        return self._subtype_write(state, index, inputs['ITEM']) if is_subtype else state
+
+    def _record_subtype(self, row, val):
+        if row not in self.kinds:
+            return
+        subs = self.subtypes[row]
+        if None in subs:
+            return
+        subs.add(val)
+        if len(subs) > _MAX_SUBTYPE_VALUES:
+            subs.clear()
+            subs.add(None)
+
+    def _unlinked_groups(self, exprs, state):
+        evars = set()
+        for expr in exprs:
+            evars.update(_expr_vars(expr, include_subtype_index=True))
+        rm = _rel_map(state.relations)
+        env = self._env_map(state)
+        obj_group = rm['obj_i'][0] if 'obj_i' in rm else None
+        groups = {}
+        for v in evars:
+            if v == 'obj_i' or v not in env or len(env[v][0]) <= 1:
+                continue
+            leader = rm[v][0] if v in rm else v
+            if obj_group is not None and leader == obj_group:
+                continue
+            groups.setdefault(leader, env[leader][0])
+        return groups
+
+    def _subtype_write(self, state, index, item):
+        unlinked = self._unlinked_groups((index, item), state)
+        env = self._env_map(state)
+        ctx = (env, _rel_map(state.relations))
+        # avoid cartesian atom fanout on unlinked pool slots (e.g. s3k_animal_spawn writing subtype on 16 pool slots)
+        targets, _, _ = self._index_mode_and_targets(index, state) if unlinked else (set(), 0, False)
+        out = set()
+        for atom in state.rows:
+            val, tag, ov, pin = atom
+            pin_vars = {pv for pv, _ in pin}
+            open_leaders = [leader for leader in unlinked if leader not in pin_vars]
+            if not open_leaders:
+                self._apply_subtype_write(state, atom, index, item, None, ctx, out)
+            elif (len(open_leaders) == 1 and targets
+                  and len(state.rows) * len(env[open_leaders[0]][0]) <= 64):
+                leader = open_leaders[0]
+                for lv in env[leader][0]:
+                    if lv is None:
+                        out.add((val, tag, frozenset(), pin))
+                    else:
+                        self._apply_subtype_write(state, atom, index, item, {leader: lv}, ctx, out)
+            else:
+                for r in targets:
+                    if (item_vals := self._eval_values(item, state, atom, None, ctx)) is not None:
+                        for sv in item_vals:
+                            self._record_subtype(r, sv)
+                cleaned = frozenset((r, v) for r, v in ov if r not in targets) if targets else ov
+                out.add((val, tag, cleaned, pin if cleaned else frozenset()))
+        return replace(state, rows=frozenset(out))
+
+    def _apply_subtype_write(self, state, atom, index, item, extra, ctx, out):
+        val, tag, ov, pin = atom
+        idx_vals = self._eval_values(index, state, atom, extra, ctx)
+        if idx_vals is None:
+            out.add((val, tag, frozenset(), pin))
+            return
+        item_vals = self._eval_values(item, state, atom, extra, ctx)
+        new_pin = pin
+        if extra:
+            pdict = dict(pin)
+            pdict.update(extra)
+            new_pin = frozenset(pdict.items())
+        for iv in idx_vals:
+            row = _list_index(iv, self.total_rows)
+            if row is None or row not in self.kinds:
+                # out-of-range writes are no-ops; unplaced pool/child rows stay unknown
+                out.add(atom)
+                continue
+            if item_vals is None:
+                out.add((val, tag, _ov_set(ov, row, None), new_pin))
+            else:
+                for sv in item_vals:
+                    self._record_subtype(row, sv)
+                    out.add((val, tag, _ov_set(ov, row, sv), new_pin))
+
+    # ---- control flow & loops ----
+
+    def _window_converged(self, cur, nxt, entry_has_ov, seen_vals):
+        if cur.mode or nxt.mode or nxt.env != cur.env or nxt.relations != cur.relations:
+            return False
+        if entry_has_ov:
+            return False
+        if any(a[3] or any(r in self.kinds and v is None for r, v in a[2]) for a in nxt.rows):
+            return False
+        if self.row_reads_incoming_kind:
+            return nxt.rows <= cur.rows
+        for v in {a[0] for a in nxt.rows} - seen_vals:
+            row = _list_index(v, self.total_rows)
+            if row in self.kinds or row in self.row_unplaced_guards:
+                return False
+        return True
+
+    def _control(self, name, node, state):
+        opcode, inputs = node['opcode'], _inputs(node)
+        if opcode == 'control_stop':
+            option = node['fields'][0]['value']['value']
+            if option == 'this script':
+                self.returns[-1].append(state)
+            return _EMPTY_COVERAGE if option in ('this script', 'all') else state
+        if 'SUBSTACK' not in inputs:
+            return state
+        body = inputs['SUBSTACK']['value']['blocks']
+        if opcode in ('control_if', 'control_if_else'):
+            return self._control_if(name, inputs, body, state)
+        if opcode == 'control_repeat_until':
+            return self._iterate_loop(name, body, state, cond=inputs['CONDITION'])
+        if opcode == 'control_forever':
+            return self._iterate_loop(name, body, state)
+        # the camera window walks lo..hi in row order; stop early only once cross-iteration state converges
+        if (name == 'objects_motion' and not state.mode and len(body) == 2
+                and body[0].get('procedureId') == 's3k_object_row'
+                and js_dumps(node) == js_dumps(_tick_rows(V.obj_win_obj_lo, V.obj_win_obj_hi - V.obj_win_obj_lo + 1)[1])
+                and self.kinds.keys() <= {a[0] for a in state.rows}):
+            return self._iterate_window(name, body, state)
+        return self._control_repeat(name, inputs.get('TIMES', {}), body, state)
+
+    def _iterate_window(self, name, body, state):
+        seen, exits, visited_by_ctx = set(), [], {}
+        entry_has_ov = any(a[2] or a[3] for a in state.rows)
+        limit = max(self.hi_bound - self.lo_bound + 256, 4096)
+        while state.rows and state not in seen:
+            seen.add(state)
+            exits.append(state)
+            seen_vals = visited_by_ctx.setdefault((state.env, state.relations), set())
+            seen_vals.update(a[0] for a in state.rows)
+            nxt = self._walk(name, body, state)
+            if self._window_converged(state, nxt, entry_has_ov, seen_vals):
+                exits.append(nxt)
+                break
+            state = self._bound_state(nxt, widen=len(seen) >= limit)
+        return self._join_all(exits)
+
+    def _control_if(self, name, inputs, body, state):
+        yes, positive = self._guard(inputs['CONDITION'], True, state)
+        no, negative = self._guard(inputs['CONDITION'], False, state)
+        other = inputs['SUBSTACK2']['value']['blocks'] if 'SUBSTACK2' in inputs else []
+        yes_in = replace(yes, mode=max(yes.mode, 2)) if positive and yes.rows else yes
+        no_in = replace(no, mode=max(no.mode, 2)) if negative and no.rows else no
+        left = self._walk(name, body, yes_in)
+        right = self._walk(name, other, no_in)
+        # only a real stop in the other arm extends a kind guard past the conditional
+        if not left.rows:
+            if yes.rows or not negative or _always_stops(self.bodies, body):
+                return right
+            return replace(right, mode=min(right.mode, state.mode))
+        if not right.rows:
+            if no.rows or not positive or _always_stops(self.bodies, other):
+                return left
+            return replace(left, mode=min(left.mode, state.mode))
+        return self._join(left, right)
+
+    def _control_repeat(self, name, times, body, state):
+        const = self._eval_const(times)
+        if const is not None:
+            return self._repeat(name, body, state, _to_repeat_count(const))
+        if not self._is_evaluable_state(times, state):
+            return self._repeat(name, body, state, None)
+        unlinked = self._unlinked_groups((times,), state)
+        ctx = (self._env_map(state), _rel_map(state.relations))
+        if not unlinked:
+            # repeat evaluates TIMES once per entry atom before the body can advance the cursor
+            groups = {}
+            for atom in state.rows:
+                vals = self._eval_values(times, state, atom, None, ctx)
+                if vals is None:
+                    groups.setdefault(None, set()).add(atom)
+                else:
+                    for v in vals:
+                        groups.setdefault(_to_repeat_count(v), set()).add(atom)
+            if len(groups) == 1:
+                only_count = next(iter(groups))
+                return self._repeat(name, body, state, only_count)
+            return self._join_all([
+                self._repeat(name, body, self._narrow_rows(state, frozenset(atoms)), count)
+                for count, atoms in groups.items()
+            ])
+        if len(unlinked) == 1 and not ('obj_i' in _expr_vars(times, include_subtype_index=True)):
+            leader, lvals = next(iter(unlinked.items()))
+            groups = {}
+            for lv in lvals:
+                vals = None if lv is None else self._eval_values(times, state, None, {leader: lv}, ctx)
+                if vals is None:
+                    groups.setdefault(None, set()).add(lv)
+                else:
+                    for v in vals:
+                        groups.setdefault(_to_repeat_count(v), set()).add(lv)
+            if len(groups) == 1:
+                return self._repeat(name, body, state, next(iter(groups)))
+            env = self._env_map(state)
+            return self._join_all([
+                self._repeat(name, body, self._narrow_var(state, leader, frozenset(vs), env[leader][1])[0], count)
+                for count, vs in groups.items()
+            ])
+        return self._repeat(name, body, state, None)
+
+    def _repeat(self, name, body, state, count):
+        if count is None or count == pymath.inf:
+            return self._iterate_loop(name, body, state, repeat=count is None)
+        seen = {}
+        while count and state.rows:
+            if state in seen:
+                count %= seen[state] - count
+                if not count:
+                    break
+            seen[state] = count
+            state = self._walk(name, body, state)
+            count -= 1
+        return state
+
+    def _bound_val(self, val):
+        if _is_finite_num(val) and not (self.lo_bound <= val <= self.hi_bound):
+            return None
+        return val
+
+    def _bound_state(self, state, *, widen=False):
+        if not state.rows:
+            return state
+        if widen:
+            rows = frozenset((None, None, frozenset(), frozenset()) for _ in (0,))
+            return _CoverageState(rows, 0, frozenset())
+        lo, hi = self.lo_bound, self.hi_bound
+        row_oob = any(_is_finite_num(a[0]) and not (lo <= a[0] <= hi) for a in state.rows)
+        env_oob = any(any(_is_finite_num(x) and not (lo <= x <= hi) for x in vals) for _, vals, _ in state.env)
+        if not row_oob and not env_oob:
+            return state
+        rel = state.relations
+        new_rows = state.rows
+        if row_oob:
+            rel = _rel_drop(rel, 'obj_i')
+            new_rows = frozenset((self._bound_val(val), tag, ov, pin) for val, tag, ov, pin in state.rows)
+        new_env = state.env
+        if env_oob:
+            built = []
+            for v, vals, mode in state.env:
+                bvals = frozenset(self._bound_val(x) for x in vals)
+                if None in bvals and None not in vals:
+                    rel = _rel_drop(rel, v)
+                if bvals != {None}:
+                    built.append((v, bvals, mode))
+            new_env = frozenset(built)
+        env_keys = {v for v, _, _ in new_env}
+        return _CoverageState(self._clean_pins(new_rows, env_keys, rel), state.mode, new_env, rel)
+
+    def _iterate_loop(self, name, body, state, *, repeat=False, cond=None):
+        # only a completed iteration can reach the next guard. extrapolating a stride
+        # skips stops and can admit rows beyond the first successful until test
+        seen, exits = set(), []
+        limit = max(self.hi_bound - self.lo_bound + 256, 4096)
+        while state.rows and state not in seen:
+            seen.add(state)
+            if repeat:
+                exits.append(state)
+            elif cond is not None:
+                leave, selected = self._guard(cond, True, state)
+                if leave.rows:
+                    exits.append(replace(leave, mode=2) if selected else leave)
+                state, selected = self._guard(cond, False, state)
+                if not state.rows:
+                    break
+                if selected:
+                    state = replace(state, mode=2)
+            state = self._bound_state(self._walk(name, body, state), widen=len(seen) >= limit)
+        return self._join_all(exits)
+
+    # ---- guards, comparisons & narrowing ----
+
+    def _narrow_rows(self, state, kept):
+        if not kept:
+            return _EMPTY_COVERAGE
+        if kept == state.rows:
+            return state
+        rm = _rel_map(state.relations)
+        env = self._env_map(state)
+        if 'obj_i' in rm:
+            group, obj_off = rm['obj_i']
+            kept_vals = {a[0] for a in kept}
+            for var, (g, off) in rm.items():
+                if var != 'obj_i' and g == group and var in env:
+                    vvals, vmode = env[var]
+                    nvals = _narrow_vals_by_delta(vvals, kept_vals, _norm_val(off - obj_off))
+                    env[var] = (nvals or vvals, vmode)
+        return replace(state, rows=kept, env=frozenset((v, vs, m) for v, (vs, m) in env.items()))
+
+    def _filter_pinned_atoms(self, rows, var, kept, rm):
+        if not any(a[3] for a in rows):
+            return rows
+        return frozenset(
+            atom for atom in rows
+            if all((v := _rel_translate(var, pv, pval, rm)) is None or v in kept for pv, pval in atom[3])
+        )
+
+    def _narrow_var(self, state, var, kept, mode):
+        if not kept:
+            return _EMPTY_COVERAGE, False
+        rm = _rel_map(state.relations)
+        env = self._env_map(state)
+        env[var] = (kept, mode)
+        rows = state.rows
+        if var in rm:
+            group, var_off = rm[var]
+            for peer, (g, off) in rm.items():
+                if peer == var or g != group:
+                    continue
+                delta = _norm_val(off - var_off)
+                if peer == 'obj_i':
+                    allowed = _narrow_vals_by_delta({a[0] for a in rows}, kept, delta)
+                    rows = frozenset(a for a in rows if a[0] in allowed)
+                elif peer in env:
+                    pvals, pmode = env[peer]
+                    env[peer] = (_narrow_vals_by_delta(pvals, kept, delta), pmode)
+        rows = self._filter_pinned_atoms(rows, var, kept, rm)
+        if not rows or any(not vs for vs, _ in env.values()):
+            return _EMPTY_COVERAGE, False
+        return replace(state, rows=rows, env=frozenset((v, vs, m) for v, (vs, m) in env.items())), False
+
+    # an unknown runtime condition leaves both branches open, but neither proves selection
+    def _guard(self, value, truth, state):
+        if not state.rows:
+            return _EMPTY_COVERAGE, False
+        if value.get('valueKind') != 'block':
+            val = _norm_val(_literal(value))
+            return (state, False) if _cast_bool(val) == truth else (_EMPTY_COVERAGE, False)
+        node = value['value']
+        opcode, inputs = node.get('opcode'), _inputs(node)
+        if opcode == 'operator_not':
+            return self._guard(inputs['OPERAND'], not truth, state)
+        if opcode in ('operator_and', 'operator_or'):
+            if (opcode == 'operator_and') == truth:
+                left, first = self._guard(inputs['OPERAND1'], truth, state)
+                right, second = self._guard(inputs['OPERAND2'], truth, left)
+                return right, first or second
+            left, first = self._guard(inputs['OPERAND1'], truth, state)
+            right, second = self._guard(inputs['OPERAND2'], truth, state)
+            if not left.rows:
+                return right, second
+            if not right.rows:
+                return left, first
+            return self._join(left, right), first and second
+        if opcode not in _COMPARISONS:
+            return state, False
+        return self._comparison(node, inputs['OPERAND1'], inputs['OPERAND2'], truth, state)
+
+    def _comparison(self, node, left, right, truth, state):
+        compare = _COMPARISONS[node['opcode']]
+        # kind tests first (handles obj_kind_id[expr], obj_kind[expr], flag lists, and kind scalars)
+        if compare is operator.eq:
+            target, kinds = self._kind_target(node, left, right, state)
+            if kinds is not None:
+                return self._filter_kind(target, kinds, truth, state)
+
+        # quick O(1) reject when either operand reads an untracked runtime value (e.g. obj_x, player_x, stage_ticks)
+        env_keys = {v for v, _, _ in state.env} if state.env else ()
+        if not (self._is_evaluable(left, env_keys) and self._is_evaluable(right, env_keys)):
+            return state, False
+
+        # check if both sides are pure constants
+        lconst, rconst = self._eval_const(left), self._eval_const(right)
+        if lconst is not None and rconst is not None:
+            return (state, False) if compare(_cast_compare(lconst, rconst), 0) == truth else (_EMPTY_COVERAGE, False)
+
+        unlinked = self._unlinked_groups((left, right), state)
+        lvars = set(_expr_vars(left, include_subtype_index=True))
+        rvars = set(_expr_vars(right, include_subtype_index=True))
+        all_vars = lvars | rvars
+        rm = _rel_map(state.relations)
+        obj_group = rm['obj_i'][0] if 'obj_i' in rm else None
+        touches_obj = 'obj_i' in all_vars or any(v in rm and rm[v][0] == obj_group for v in all_vars)
+
+        # case 1: depends only on obj_i (and vars linked to obj_i / singletons / subtype reads)
+        if not unlinked:
+            return self._compare_on_atoms((left, right), compare, truth, state, (lconst, rconst))
+
+        # case 2: depends on one unlinked env group and not obj_i (e.g. b == 2, saved == 1, subtype[saved] == 0)
+        if len(unlinked) == 1 and not touches_obj:
+            return self._compare_on_var_group((left, right), compare, truth, state, next(iter(unlinked)), (lconst, rconst))
+
+        # case 3: obj_i compared directly against one unlinked env var/group (e.g. saved == obj_i, obj_i < saved)
+        if len(unlinked) == 1 and touches_obj:
+            return self._compare_obj_and_group(left, right, compare, truth, state, next(iter(unlinked)))
+
+        return state, False
+
+    def _subtype_narrow_atom(self, atom, expr, other_vals, compare, truth, reverse, state):
+        col, idx_expr = _list_read(expr)
+        if col != 'obj_subtype':
+            return None
+        idx_vals = self._eval_values(idx_expr, state, atom)
+        if idx_vals is None or len(idx_vals) != 1:
+            return None
+        row = _list_index(idx_vals[0], self.total_rows)
+        if row is None or row not in self.kinds or any(r == row for r, _ in atom[2]):
+            return None
+        subs = self.subtypes[row]
+        if None in subs or len(subs) <= 1:
+            return None
+        kept = [
+            sv for sv in subs
+            if any(compare(_cast_compare(ov, sv) if reverse else _cast_compare(sv, ov), 0) == truth for ov in other_vals)
+        ]
+        if not kept:
+            return []
+        if len(kept) == 1:
+            return [(atom[0], atom[1], _ov_set(atom[2], row, kept[0]), atom[3])]
+        return [atom]
+
+    def _compare_on_atoms(self, sides, compare, truth, state, consts):
+        left, right = sides
+        lconst, rconst = consts
+        lvars = set(_expr_vars(left, include_subtype_index=True))
+        rvars = set(_expr_vars(right, include_subtype_index=True))
+        ctx = (self._env_map(state), _rel_map(state.relations))
+        # cursor equality against a constant (or constant-valued var independent of obj_i) proves selection
+        one_const = (lconst is not None and bool(rvars)) or (rconst is not None and bool(lvars))
+        l_sub = _list_read(left)[0] == 'obj_subtype'
+        r_sub = _list_read(right)[0] == 'obj_subtype'
+        if not one_const and compare is operator.eq and truth and not (l_sub or r_sub):
+            l_single = not ('obj_i' in lvars) and 'obj_i' in rvars and (lv := self._eval_values(left, state, None, None, ctx)) and len(lv) == 1
+            r_single = not ('obj_i' in rvars) and 'obj_i' in lvars and (rv := self._eval_values(right, state, None, None, ctx)) and len(rv) == 1
+            one_const = bool(l_single or r_single)
+        selects = truth and compare is operator.eq and one_const and not (l_sub or r_sub)
+        kept = set()
+        any_unknown_expr = False
+        for atom in state.rows:
+            lvals = self._eval_values(left, state, atom, None, ctx)
+            rvals = self._eval_values(right, state, atom, None, ctx)
+            if lvals is None or rvals is None:
+                if atom[0] is None and selects:
+                    continue
+                if atom[0] is not None:
+                    any_unknown_expr = True
+                kept.add(atom)
+                continue
+            if l_sub and not r_sub:
+                narrowed = self._subtype_narrow_atom(atom, left, rvals, compare, truth, False, state)
+                if narrowed is not None:
+                    kept.update(narrowed)
+                    continue
+            if r_sub and not l_sub:
+                narrowed = self._subtype_narrow_atom(atom, right, lvals, compare, truth, True, state)
+                if narrowed is not None:
+                    kept.update(narrowed)
+                    continue
+            if any(compare(_cast_compare(lv, rv), 0) == truth for lv in lvals for rv in rvals):
+                kept.add(atom)
+        if not kept:
+            return _EMPTY_COVERAGE, False
+        return self._narrow_rows(state, frozenset(kept)), (selects and not any_unknown_expr)
+
+    def _compare_on_var_group(self, sides, compare, truth, state, leader, consts):
+        left, right = sides
+        lconst, rconst = consts
+        env = self._env_map(state)
+        lvals_all, lmode = env[leader]
+        selects = truth and compare is operator.eq and (lconst is not None or rconst is not None) and (
+            _list_read(left)[0] != 'obj_subtype' and _list_read(right)[0] != 'obj_subtype'
+        )
+        has_sub = _list_read(left)[0] == 'obj_subtype' or _list_read(right)[0] == 'obj_subtype'
+        kept_vals = set()
+        for lv in lvals_all:
+            if lv is None:
+                if not selects:
+                    kept_vals.add(None)
+                continue
+            extra = {leader: lv}
+            if has_sub and any(a[2] for a in state.rows):
+                matched = False
+                for atom in state.rows:
+                    if any(pv == leader and pval != lv for pv, pval in atom[3]):
+                        continue
+                    la = self._eval_values(left, state, atom, extra)
+                    lb = self._eval_values(right, state, atom, extra)
+                    if la is None or lb is None or any(compare(_cast_compare(a, b), 0) == truth for a in la for b in lb):
+                        matched = True
+                        break
+                if matched:
+                    kept_vals.add(lv)
+            else:
+                la = self._eval_values(left, state, None, extra)
+                lb = self._eval_values(right, state, None, extra)
+                if la is None or lb is None or any(compare(_cast_compare(a, b), 0) == truth for a in la for b in lb):
+                    kept_vals.add(lv)
+        if not kept_vals:
+            return _EMPTY_COVERAGE, False
+        target_var = _variable_id(right if lconst is not None else left)
+        new_mode = 2 if (selects and target_var == leader) else lmode
+        state, _ = self._narrow_var(state, leader, frozenset(kept_vals), new_mode)
+        if selects and target_var and target_var != leader and target_var in self._env_map(state):
+            env2 = self._env_map(state)
+            env2[target_var] = (env2[target_var][0], 2)
+            state = replace(state, env=frozenset((v, vs, m) for v, (vs, m) in env2.items()))
+        return state, False
+
+    def _compare_obj_and_group(self, left, right, compare, truth, state, leader):
+        env = self._env_map(state)
+        lvals_all, lmode = env[leader]
+        # fast O(N) path for direct obj_i == var (common in contact/target tests on large maps)
+        vl, vr = _variable_id(left), _variable_id(right)
+        if compare is operator.eq and ((vl == 'obj_i' and vr in env) or (vr == 'obj_i' and vl in env)):
+            other = vr if vl == 'obj_i' else vl
+            ovals, omode = env[other]
+            if truth:
+                if None in ovals or any(a[0] is None for a in state.rows):
+                    return state, False
+                kept_rows = frozenset(a for a in state.rows if a[0] in ovals)
+                kept_o = frozenset(v for v in ovals if any(a[0] == v for a in kept_rows))
+                if not kept_rows or not kept_o:
+                    return _EMPTY_COVERAGE, False
+                state = self._narrow_rows(state, kept_rows)
+                state, _ = self._narrow_var(state, other, kept_o, omode)
+                rel = _rel_link(state.relations, 'obj_i', other, 0)
+                return replace(state, relations=rel), (omode == 2)
+            return state, False
+        if len(state.rows) * len(lvals_all) > _MAX_PAIR_CROSS:
+            return state, False
+        kept_rows, kept_vals = set(), set()
+        for atom in state.rows:
+            for lv in lvals_all:
+                if lv is None:
+                    kept_rows.add(atom)
+                    kept_vals.add(None)
+                    continue
+                extra = {leader: lv}
+                la = self._eval_values(left, state, atom, extra)
+                lb = self._eval_values(right, state, atom, extra)
+                if la is None or lb is None or any(compare(_cast_compare(a, b), 0) == truth for a in la for b in lb):
+                    kept_rows.add(atom)
+                    kept_vals.add(lv)
+        if not kept_rows or not kept_vals:
+            return _EMPTY_COVERAGE, False
+        state = self._narrow_rows(state, frozenset(kept_rows))
+        state, _ = self._narrow_var(state, leader, frozenset(kept_vals), lmode)
+        return state, False
+
+    def _kind_target(self, node, left, right, state):
+        kinds = self.dispatch._test_kinds(node)
+        if kinds is not None:
+            return 'scalar', kinds
+        for operand, other in ((left, right), (right, left)):
+            const = self._eval_const(other)
+            if const is None:
+                continue
+            num = const if _is_finite_num(const) else None
+            if _variable_id(operand) == 'obj_current_kind_id' and num is not None:
+                return 'scalar', {kind for kind, code in self.dispatch.ids.items() if code == num}
+            col, idx_expr = _list_read(operand)
+            if col == 'obj_kind_id' and num is not None:
+                return idx_expr, {kind for kind, code in self.dispatch.ids.items() if code == num}
+            if col == 'obj_kind' and isinstance(const, str):
+                return idx_expr, {const.lower()}
+            if col in self.dispatch.lists and const in (1, '1'):
+                sub_col, sub_idx = _list_read(idx_expr)
+                if sub_col == 'obj_kind_id':
+                    return sub_idx, set(self.dispatch.lists[col])
+        return None, None
+
+    def _filter_kind(self, target, kinds, truth, state):
+        if target == 'scalar':
+            if truth:
+                kept = frozenset(a for a in state.rows if (a[1] in kinds) or (a[1] is None and bool(kinds)))
+                selects = bool(kept) and all(
+                    a[1] is not None and self.kinds.get(_list_index(a[0], self.total_rows)) in kinds for a in kept
+                )
+            else:
+                kept = frozenset(a for a in state.rows if a[1] is None or a[1] not in kinds)
+                selects = False
+            return (self._narrow_rows(state, kept), selects) if kept else (_EMPTY_COVERAGE, False)
+        var = _variable_id(target)
+        if var == 'obj_i':
+            match = frozenset(a for a in state.rows if self.kinds.get(_list_index(a[0], self.total_rows)) in kinds)
+            kept = match if truth else state.rows - match
+            return (self._narrow_rows(state, kept), truth) if kept else (_EMPTY_COVERAGE, False)
+        env = self._env_map(state)
+        if var in env:
+            vvals, vmode = env[var]
+            match = frozenset(v for v in vvals if self.kinds.get(_list_index(v, self.total_rows)) in kinds)
+            kept = match if truth else vvals - match
+            return self._narrow_var(state, var, kept, 2 if truth else vmode)
+        const = self._eval_const(target)
+        if const is not None:
+            row = _list_index(const, self.total_rows)
+            if row in self.kinds:
+                return (state, False) if ((self.kinds[row] in kinds) == truth) else (_EMPTY_COVERAGE, False)
+            return (state, False) if (not truth) else (_EMPTY_COVERAGE, False)
+        # computed index expression (e.g. obj_kind_id[i + 1] == ...)
+        kept = set()
+        for atom in state.rows:
+            vals = self._eval_values(target, state, atom)
+            if vals is None:
+                kept.add(atom)
+            elif any((self.kinds.get(_list_index(v, self.total_rows)) in kinds) == truth for v in vals):
+                kept.add(atom)
+        return (self._narrow_rows(state, frozenset(kept)), False) if kept else (_EMPTY_COVERAGE, False)
+
+
+def _excluded(o, reason):
+    if not isinstance(reason, str) or not reason.strip():
+        raise ValueError(f'Non-gameplay placement needs a reason: {o}')
+    return {'index': o['index'], 'id': o['id'], 'reason': reason}
+
+
+def _placement_record(o, row, root, first, last):
+    kind = row['kind']
+    if not kind or kind == 'unsupported':
+        raise ValueError(f'No object kind after initRow for {o}')
+    record = {'index': o['index'], 'id': o['id'], 'kind': kind, 'row': root, 'children': last - first - 1}
+    if o.get('parked'):
+        record.update(_excluded(o, o.get('reason')))
+    elif kind == 'still-sprite':
+        if o.get('label') != 'Obj_StillSprite':
+            raise ValueError(f'Unexpected fixed decoration {o}')
+        record.update(_excluded(o, 'Obj_StillSprite draws a fixed mapping without collision.'))
+    return record
 
 
 def _giant_ring_art(a):
@@ -1531,12 +3624,6 @@ def _unsupported(kinds, placement):
         return None
     ids = ordered_unique(o['id'] for o in placement['objects'] if _kind_of_id(kinds, o['id']) == 'unsupported')
     return sorted(ids)
-
-
-# a receipt field js leaves out when its act has no placements (an undefined value)
-def _act_field(placements, key, act, read):
-    placement = keyed(placements, act)
-    return {} if placement is None else {key: read(placement)}
 
 
 # ---- the procedures create_objects assembles; each takes the zone's fragments it splices, already built ----
@@ -1603,10 +3690,15 @@ def _object_roam():
     ])
 
 
+def _path_y(wdy, y, player=V.player_y):
+    return player + wdy(y - player) if wdy else y
+
+
 # Obj_PathSwap: a path entering the window takes sonic's current side; an entering row stops roaming
-def _load_row(paths, row_is):
+def _load_row(paths, row_is, wdy=None):
     path_side = when(row_is('path'), [
-        put('timer', ~(V.player_x < get('x'))), when(get('state'), [put('timer', ~(V.player_y > get('y')))]),
+        put('timer', ~(V.player_x < get('x'))),
+        when(get('state'), [put('timer', ~(V.player_y > _path_y(wdy, get('y'))))]),
     ])
     return [path_side if paths else [], call('s3k_object_unroam')]
 
@@ -1694,7 +3786,7 @@ def _scattered_ring_reset(first):
 
 
 # the damage routine calls this only after an unshielded hit has transferred the ring count
-def _scatter_rings(first):
+def _scatter_rings(first, inverts):
     spoke = V.obj_ring_row - first + 1
     return procedure('s3k_scatter_rings', [
         call('s3k_scattered_ring_reset'), V.obj_ring_count.set(V.ring_loss),
@@ -1702,7 +3794,7 @@ def _scatter_rings(first):
         V.obj_ring_ticks.set(255), V.obj_ring_row.set(first), repeat(V.obj_ring_count, [
             _ring_put('active', 1), _ring_put('timer', 255), _ring_put('cooldown', 64), _ring_put('state', 0),
             _ring_put('frame', 0), _ring_put('x', V.player_x), _ring_put('y', V.player_y),
-            _ring_put('vx', L.obj_ring_launch_x[spoke]), _ring_put('vy', L.obj_ring_launch_y[spoke]),
+            _ring_put('vx', L.obj_ring_launch_x[spoke]), _ring_put('vy', _vertical(L.obj_ring_launch_y[spoke], inverts)),
             V.obj_ring_spawned.change(1), V.obj_ring_row.change(1),
         ]),
     ])
@@ -1736,20 +3828,22 @@ def _attracted_ring_drop(first, view, within):
 # negative floor distance recovers a ring that crosses sideways into a rising tile
 # * RingCheckFloorDist feels for floors on the main path, whichever path sonic spilled them from; his own is put back
 # after the walk, & every physics sensor caller supplies fresh query params
-def _scattered_ring_motion(first):
+def _scattered_ring_motion(first, inverts):
     step_y = V.obj_ring_step_y
     floor_sweep = [
         V.s3k_sensor_x.set(_ring_data('x')), V.s3k_sensor_y.set(V.obj_ring_floor_y),
-        V.s3k_sensor_direction.set(0), V.s3k_sensor_mask.set(FLOOR),
+        V.s3k_sensor_direction.set(1 - V.s3k_gravity if inverts else 0), V.s3k_sensor_mask.set(FLOOR),
         V.s3k_sensor_min.set(-16), V.s3k_sensor_max.set(0 - step_y + .25), call('s3k_sensor'),
         when(V.s3k_sensor_found & ~(V.s3k_sensor_distance > 0 - step_y), [
-            _ring_put('y', V.obj_ring_floor_y - V.s3k_sensor_distance + 8), _ring_put('vy', _ring_data('vy') * -.75),
+            _ring_put('y', V.obj_ring_floor_y - _vertical(V.s3k_sensor_distance, inverts) + _vertical(8, inverts)),
+            _ring_put('vy', _ring_data('vy') * -.75),
         ]),
     ]
     ring_tick = [
-        _ring_put('timer', _ring_data('timer') - 1), V.obj_ring_floor_y.set(_ring_data('y') - 8),
-        step_y.set(_ring_data('vy')), _ring_put('x', _ring_data('x') + _ring_data('vx')),
-        _ring_put('y', _ring_data('y') + _ring_data('vy')), _ring_put('vy', _ring_data('vy') - 24 / 256),
+        _ring_put('timer', _ring_data('timer') - 1), V.obj_ring_floor_y.set(_ring_data('y') - _vertical(8, inverts)),
+        step_y.set(_vertical(_ring_data('vy'), inverts)), _ring_put('x', _ring_data('x') + _ring_data('vx')),
+        _ring_put('y', _ring_data('y') + _ring_data('vy')),
+        _ring_put('vy', _ring_data('vy') - _vertical(24 / 256, inverts)),
         when(step_y < 0, floor_sweep),
         _ring_put('frame', floor(V.obj_ring_accum / 512) % 4), when(_ring_data('timer') < 1, [_ring_put('active', 0)]),
     ]
@@ -1805,15 +3899,16 @@ def effect_slot_start():
     ]
 
 
-def _spawn_projectile(first_projectile, zone_shot):
+def _spawn_projectile(first_projectile, zone_shot, sfx_when=None):
     slot = V.obj_projectile_slot
+    sound = broadcast('sfx_projectile') if sfx_when is None else when(sfx_when, [broadcast('sfx_projectile')])
     return procedure('s3k_spawn_projectile', [
         *free_slot_search(first_projectile),
         when(slot > 0, [
             put('active', 1, slot), put('parent', V.obj_i, slot), put('timer', 180, slot), put('state', 0, slot),
             put('x', get('x') - 20 * get('flip'), slot), put('y', get('y') + 7, slot),
             put('vx', -2 * get('flip'), slot), put('vy', 1, slot), put('frame', 2, slot),
-            zone_shot, broadcast('sfx_projectile'),
+            zone_shot, sound,
         ]),
     ])
 
@@ -1855,12 +3950,14 @@ def _spawn_effect(first_projectile, head, tail):
 # the draw list around the camera w/o a motion pass: every live, visible row of the act in view, in row order
 # * a row the window has not reached is at home, where its first tick finds it, so the picture is the next pass's; no
 # row moves or counts a tick here
-def _relist(view, within):
-    shown = all_(get('active') > 0, get('visible').eq(1), abs_(get('x') - V.camera_x) < view['halfWidth'] + 80,
-                 within(get('y') - V.camera_y, view['height'] / 2 + 70))
-    return [L.obj_slots.clear(), V.obj_i.set(V.obj_row_start), repeat(V.obj_row_count, [
-        when(shown, [L.obj_slots.append(V.obj_i)]), V.obj_i.change(1),
-    ])]
+def _relist(c, within, arena_pools):
+    view = c['view']
+    x, y = draw_position(c, V.obj_i, get('x'), get('y'))
+    shown = all_(get('active') > 0, get('visible').eq(1), abs_(x - V.camera_x) < view['halfWidth'] + 80,
+                 within(y - V.camera_y, view['height'] / 2 + 70))
+    admit = when(shown, [L.obj_slots.append(V.obj_i)])
+    return [L.obj_slots.clear(), arena_pools(admit), V.obj_i.set(V.obj_row_start),
+            repeat(V.obj_row_count, [admit, V.obj_i.change(1)])]
 
 
 # the respawn (engine/game.py s3k_dead_respawn) frees sonic from every object at the checkpoint
@@ -1884,6 +3981,8 @@ def _respawn_sync(head, pose_reset, tail, relist):
 # the pieces _ObjectsBuilder._row_procedures hands _object_row
 class _RowParams(TypedDict):
     view: dict
+    sk: bool
+    positions: list
     # (d, r) -> |d| < r for a draw admission, wrapping or not
     within: Callable[..., object]
     wrap: bool
@@ -1900,6 +3999,8 @@ class _RowParams(TypedDict):
     projectile_tail: object
     # whether an enemy motion exists (s3k_enemy_motion is called only then)
     enemy_motion: bool
+    machinery_motion: bool
+    ring_motion: bool
     # the zone's nearMotion fragment & the giant ring's motion
     near_motion: object
     giant_motion: object
@@ -1937,11 +4038,14 @@ def _object_row(params: _RowParams, *, sparkle=False):
     def nearby():
         return near(800, 560)
 
+    remember = [V.obj_new_x.set(get('x')), V.obj_new_y.set(get('y'))]
+    dy = get('y') - V.obj_new_y
     near_sonic = when(nearby(), gate_runs([
-        L.obj_nearby.append(V.obj_i), V.obj_new_x.set(get('x')), V.obj_new_y.set(get('y')),
-        call('s3k_enemy_motion') if enemy_motion else [], call('s3k_machinery_motion'), near_motion, giant_motion,
-        call('s3k_shield_object_motion'),
-        put('dx', get('x') - V.obj_new_x), put('dy', get('y') - V.obj_new_y),
+        L.obj_nearby.append(V.obj_i), [] if params['positions'] else remember,
+        call('s3k_enemy_motion') if enemy_motion else [],
+        call('s3k_machinery_motion') if params['machinery_motion'] else [], near_motion, giant_motion,
+        call('s3k_shield_object_motion') if params['ring_motion'] else [],
+        put('dx', get('x') - V.obj_new_x), put('dy', wdy(dy) if params['sk'] else dy),
         when(get('is_platform').eq(1), [L.obj_platforms.append(V.obj_i)]),
     ]))
     # draw admission: 80 px past each side of the view & 70 px past its top and bottom (|dx| < 400, |dy| < 250 at 640
@@ -1951,6 +4055,7 @@ def _object_row(params: _RowParams, *, sparkle=False):
         abs_(get('x') - V.camera_x) < view['halfWidth'] + 80, within(get('y') - V.camera_y, view['height'] / 2 + 70),
     )
     live = [
+        [remember, params['positions']] if params['positions'] else [],
         # the light delta inline: no consumer here reads obj_distance, & everything that does (choose_target,
         # object_contacts) runs the full s3k_object_delta on its own row first
         *_row_delta(wrap, wdy),
@@ -1961,7 +4066,8 @@ def _object_row(params: _RowParams, *, sparkle=False):
             # same test w/ the same delta, so the list keeps obj_nearby's order of the paths)
             on_kind('path', [when(~nearby(), [
                 put('timer', ~(V.player_x < get('x'))),
-                when(get('state'), [put('timer', ~(V.player_y > get('y')))]),
+                when(get('state'), [put('timer', ~(V.obj_player_dy < 0) if params['sk'] and wrap
+                                        else ~(V.player_y > get('y')))]),
             ], else_=[L.obj_nearby_paths.append(V.obj_i)])]),
             projectile,
             near_sonic,
@@ -2015,7 +4121,8 @@ def _ring_row(dispatch, rows, object_row, procedures):
 
 # windows holds each act's window pass (engine/objects/runtime.py create_objects window_act), [] for an act the build lacks
 # sparkling tests a roaming row for a collected ring's sparkle (None in a build w/o ring rows)
-def _objects_motion(*, view, within, acts, windows, after_window, first_scattered_ring, sparkling):
+def _objects_motion(*, c, within, windows, after_window, first_scattered_ring, sparkling):
+    view, acts = c['view'], c['acts']
     ring_shown = all_(
         _ring_data('active') > 0, abs_(_ring_data('x') - V.camera_x) < view['halfWidth'] + 80,
         within(_ring_data('y') - V.camera_y, view['height'] / 2 + 70),
@@ -2040,7 +4147,8 @@ def _objects_motion(*, view, within, acts, windows, after_window, first_scattere
         V.obj_win_right.set(floor(V.obj_win_right / 128) * 128 + 1152),
         # * rows tick in row order (act 1 objects, rings, pools; act 2 pools, objects, rings, tail) so slots, standing
         # and first-wins arbitration keep their order; roaming rows tick last
-        for_act(acts, 1, *windows),
+        [V.obj_motion_camera_x.set(V.camera_x), V.obj_motion_camera_y.set(V.camera_y)] if c['cameraRelative'] else [],
+        dispatch_act(acts, windows.__getitem__),
         # a roaming row drops out once it ends or leaves the window, reloading at home unless retained; a ring a
         # lightning shield pulled in & sonic collected while it roamed stays on to finish its sparkle, which stays in
         # the window (it does not move, & the window keeps 1,024 px past the camera & sonic)
@@ -2107,7 +4215,9 @@ def _face_reach(read):
 
 # a characters build's stamp is this pass's (stage_ticks + s3k_contact_stamp, 0.5 in the sidekick's pass), & the
 # sidekick's first touch of a tick replaces sonic's, which sonic's contacts already read
-def _directional_face(*, wrap, wdy, kind_id, full_top_kinds, face_slopes, slope_kinds, chars):
+def _directional_face(*, wrap, wdy, kind_id, full_top_kinds, face_slopes, slope_kinds, c):
+    chars, inverts = c['chars'], c['inverts']
+    foot_face = 2 - V.s3k_gravity if inverts else 1
     kind = V.obj_face_kind
     result = V.obj_face_result
     radius = V.collision_radius
@@ -2160,16 +4270,20 @@ def _directional_face(*, wrap, wdy, kind_id, full_top_kinds, face_slopes, slope_
     # SolidObject_cont's addq.w #4 reaches a spring's top 4 px above its face, so a sonic standing on a floor up to that
     # far above a buried spring (one under a broken rock) lands on it and loc_1E154 rides him onto the top unless he is
     # rising; the sloped diagonal springs keep their profiles
+    above = V.player_y - V.obj_face_top
+    if inverts:
+        above = above + (V.s3k_gravity < 0) * (V.obj_face_bottom - V.player_y - above)
     buried_spring = all_(
         result.eq(0), kind.eq(kind_id('spring')), _face('state') < 3, over_top(_face('x'), V.obj_face_top_x),
-        ~(V.player_y < V.obj_face_top + 1), ~(V.player_y > V.obj_face_top + 4), ~(V.vy > 0),
+        ~(above < 1) if inverts else ~(V.player_y < V.obj_face_top + 1),
+        ~(above > 4) if inverts else ~(V.player_y > V.obj_face_top + 4), ~(_vertical(V.vy, inverts) > 0),
     )
     # SolidObjSloped2: a stander still grounded over the box rides its top wherever the map takes it, down the slope too
     slope_rider = when(all_(
         reduce(or_, (kind.eq(kind_id(k)) for k in slope_kinds)), V.obj_standing.eq(V.obj_face_row),
         V.s3k_step_was_grounded,
         abs_(V.obj_face_dx) < V.obj_face_half_x,
-    ), [result.set(1)]) if slope_kinds else []
+    ), [result.set(foot_face)]) if slope_kinds else []
     def pass_stamp():
         return V.stage_ticks + V.s3k_contact_stamp if chars else V.stage_ticks
 
@@ -2191,7 +4305,7 @@ def _directional_face(*, wrap, wdy, kind_id, full_top_kinds, face_slopes, slope_
         _cross_face(4, 'x', _face('x') - V.obj_face_half_x, True),
         _cross_face(2, 'x', _face('x') + V.obj_face_half_x, False),
         when(inside, push_out),
-        when(buried_spring, [result.set(1)]),
+        when(buried_spring, [result.set(foot_face)]),
         slope_rider,
         when((result > 0) & fresh, [
             put('contact_face', result, V.obj_face_row), put('contact_tick', pass_stamp(), V.obj_face_row),
@@ -2220,7 +4334,12 @@ def _homing_claims(row):
     return any_(V.homing_active & V.target_index.eq(row), V.hit_request.eq(row))
 
 
-def _directional_solid(kind_id, chars):
+# the sweep stamps world faces even when the player's feet meet the underside
+def _vertical(value, inverts):
+    return value * V.s3k_gravity if inverts else value
+
+
+def _directional_solid(kind_id, chars, inverts):
     result = V.obj_face_result
     # a horizontal spring sends sonic out along its facing, through the whole box after a rear approach; the sidekick
     # still meets it as a solid
@@ -2232,16 +4351,20 @@ def _directional_solid(kind_id, chars):
     # him inside it, and sub_22F98's launch sets only y_vel, so he keeps his arrival x w/o a snap to an edge
     spring_passes = all_(V.obj_face_kind.eq(kind_id('spring')), any_(
         all_(_face('cooldown').eq(0), _homing_claims(V.obj_face_row)),
-        all_(_face('timer').eq(1), _face('cooldown') > 0, any_(V.vy > 0, leaves_sideways)),
+        all_(_face('timer').eq(1), _face('cooldown') > 0, any_(_vertical(V.vy, inverts) > 0, leaves_sideways)),
     ))
+    support, head = V.obj_face_top, V.obj_face_bottom
+    if inverts:
+        support = V.obj_face_top - (V.s3k_gravity < 0) * (V.obj_face_top - V.obj_face_bottom)
+        head = V.obj_face_bottom + (V.s3k_gravity < 0) * (V.obj_face_top - V.obj_face_bottom)
     return procedure('s3k_directional_solid', [
         call('s3k_directional_face'),
         when(~spring_passes, [
-            when(result.eq(1), _land_on(V.obj_face_top, V.obj_face_row)),
+            when(result.eq(2 - V.s3k_gravity if inverts else 1), _land_on(support, V.obj_face_row)),
             # buttons are solid boxes like s3's SolidObjectFull: running into one stops sonic so the natural hop
             # presses it
-            when(result.eq(3), [
-                V.player_y.set(V.obj_face_bottom), when(V.vy > 0, [V.vy.set(0)]), V.grounded.set(0),
+            when(result.eq(2 + V.s3k_gravity if inverts else 3), [
+                V.player_y.set(head), when(_vertical(V.vy, inverts) > 0, [V.vy.set(0)]), V.grounded.set(0),
                 V.homing_active.set(0),
             ]),
             when(any_(result.eq(2), result.eq(4)), [
@@ -2275,11 +4398,15 @@ def carried_by_tails():
 
 # whether sonic's feet were over a top a substep ago. a carried sonic has no substeps, so there a deck takes them where
 # they are, up to 12 px under its top, as loc_1E45A takes anyone's; a solid box measures that itself (_solid_box)
-def reaches_top(row, top, chars):
+def reaches_top(row, top, chars, *, inverts=False):
     was_over = V.previous_y - V.collision_radius > top - 4
+    feet = V.player_y - V.collision_radius > top - 13
+    if inverts:
+        was_over = (V.previous_y - top) * V.s3k_gravity > V.collision_radius - 4
+        feet = (V.player_y - top) * V.s3k_gravity > V.collision_radius - 13
     if not chars:
         return was_over
-    return was_over | all_(carried_by_tails(), get('is_solid', row).eq(0), V.player_y - V.collision_radius > top - 13)
+    return was_over | all_(carried_by_tails(), get('is_solid', row).eq(0), feet)
 
 
 # SolidObject's side push (loc_1E042), which sets Status_Push (s3k_push_side): sonic goes to the edge at obj_ax & stops
@@ -2305,7 +4432,7 @@ def _solid_side(direction, face, row_is):
 # SolidObject_cont (loc_1DFFE) for a solid row sonic doesn't stand on: it measures his overlap from the positions, so a
 # box that moves into him or a fall past its top corner can't leave him inside, & pushes him out along the shallower
 # axis; the measures, the 16 px landing & the crush: engine/NOTES.md#_solid_box
-def _solid_box(*, platform_y, settles, land, row_is, chars, side_contact, bottom_contact=(), crush_contact=()):  # noqa: PLR0913
+def _solid_box(*, platform_y, settles, land, row_is, chars, inverts, side_contact, bottom_contact=(), crush_contact=()):  # noqa: PLR0913
     radius = V.collision_radius
     ox, oy, dy = V.obj_solid_ox, V.obj_solid_oy, V.obj_solid_dy
     half_x = _platform('width') + radius
@@ -2327,13 +4454,14 @@ def _solid_box(*, platform_y, settles, land, row_is, chars, side_contact, bottom
         call('physics_respawn'), when(V.s3k_p2_pass.eq(0), [cause]) if chars else cause, ox.set(0), crush_contact,
     ]
     bump = [
-        V.player_y.set(platform_y - half_y), V.vy.set(0), when(~V.grounded, [V.ground_speed.set(0)]),
+        V.player_y.set(platform_y - _vertical(half_y, inverts)), V.vy.set(0), when(~V.grounded, [V.ground_speed.set(0)]),
         V.homing_active.set(0), ox.set(0),
     ]
-    bottom = when(V.grounded & ~(V.vy > 0), [ox.set(ox * V.vy.eq(0)), when(~(ox < 16), crush)], else_=bump)
+    rise = _vertical(V.vy, inverts)
+    bottom = when(V.grounded & ~(rise > 0), [ox.set(ox * V.vy.eq(0)), when(~(ox < 16), crush)], else_=bump)
     if _some(bottom_contact):
         # loc_1E10E also returns an underside hit for a grounded player moving down, without the bump
-        sinking = V.grounded & (V.vy < 0)
+        sinking = V.grounded & (rise < 0)
         bottom = when(sinking, [ox.set(0), bottom_contact], else_=[
             when(V.grounded & V.vy.eq(0), [when(~(ox < 16), crush)], else_=[bump, bottom_contact]),
         ])
@@ -2342,7 +4470,7 @@ def _solid_box(*, platform_y, settles, land, row_is, chars, side_contact, bottom
     return when(live, [
         ox.set(half_x - abs_(V.player_x - _platform('x'))),
         when(ox > 0, [
-            dy.set(V.player_y - platform_y), oy.set(half_y + 4 - dy),
+            dy.set(_vertical(V.player_y - platform_y, inverts)), oy.set(half_y + 4 - dy),
             when(dy < 4, [oy.set(half_y + dy), when(V.rolling, [oy.change(5)])]),
             when(all_(abs_(dy) < half_y, oy > 4), [
                 when(ox > oy, [when(dy < 4, [bottom], else_=[top, ox.set(0)])]),
@@ -2355,17 +4483,19 @@ def _solid_box(*, platform_y, settles, land, row_is, chars, side_contact, bottom
 # the landing on the platform row's top (obj_platform_top), one copy for the contact's two landings: hydrocity's two-act
 # scratch project.json sits at the upload cap
 def _platform_land(zone, c):
-    land = _land_on(V.obj_platform_top + V.collision_radius, V.obj_platform_row)
+    land = _land_on(V.obj_platform_top + _vertical(V.collision_radius, c['inverts']), V.obj_platform_row)
     return procedure('s3k_platform_land', zone['platformLanding'](c, land) if 'platformLanding' in zone else land)
 
 
 def _platform_contact(*, wrap, wdy, row_is, zone, c, chars):
     radius = V.collision_radius
     top = V.obj_platform_top
+    inverts = c['inverts']
+    height = _vertical(_platform('top'), inverts)
 
     # the platform row's y in sonic's frame, once obj_platform_top holds its wrap-aware top
     def platform_y():
-        return top - _platform('top') if wrap else _platform('y')
+        return top - height if wrap else _platform('y')
 
     platform_y_now = V.player_y + wdy(_platform('y') - V.player_y) if wrap else _platform('y')
     # an attacking sonic passes through a monitor to break it, as does a gliding or sliding knuckles
@@ -2377,22 +4507,25 @@ def _platform_contact(*, wrap, wdy, row_is, zone, c, chars):
     if chars:
         breaks_monitor = breaks_monitor & V.s3k_p2_pass.eq(0)
     # a falling sonic lands even on a faster-descending platform; landing clears airborne state like tile landings
-    settles = ~(V.vy > _platform('dy')) | ~(V.vy > 0)
+    rise = _vertical(V.vy, inverts)
+    settles = ~(rise > _vertical(_platform('dy'), inverts)) | ~(rise > 0)
+    close = (V.player_y - top) * V.s3k_gravity < radius + 3 if inverts else V.player_y - radius < top + 3
     lands = all_(
         _platform('active') > 0, over_top(_platform('x'), _platform('width') + 8),
-        settles, reaches_top(V.obj_platform_row, top, chars), V.player_y - radius < top + 3,
+        settles, reaches_top(V.obj_platform_row, top, chars, inverts=inverts), close,
     )
     land = call('s3k_platform_land')
     top_contact = when(lands, land)
     if 'platformTopContact' in zone:
         top_contact = zone['platformTopContact'](c, top_contact, land)
     solid_box = _solid_box(platform_y=platform_y(), settles=settles, land=land, row_is=row_is, chars=chars,
+                           inverts=inverts,
                            side_contact=_fragment(zone, 'platformSideContact', c),
                            bottom_contact=_fragment(zone, 'platformBottomContact', c),
                            crush_contact=_fragment(zone, 'platformCrushContact', c))
     return procedure('s3k_platform_contact', [
         V.obj_platform_i.set(1), repeat(L.obj_platforms.length, [
-            V.obj_platform_row.set(L.obj_platforms[V.obj_platform_i]), top.set(platform_y_now + _platform('top')),
+            V.obj_platform_row.set(L.obj_platforms[V.obj_platform_i]), top.set(platform_y_now + height),
             _fragment(zone, 'platformContactHead', c),
             when(_platform('is_face').eq(1), [
                 V.obj_face_row.set(V.obj_platform_row), when(_face_reach(_platform), [call('s3k_directional_solid')]),
@@ -2406,7 +4539,7 @@ def _platform_contact(*, wrap, wdy, row_is, zone, c, chars):
 
 # a pixel-step ray from sonic to row obj_i that returns at its first solid point; ray_probe looks a cell up once per
 # empty cell it crosses, so a ray pays the lookup ~once per 16 px instead of every pixel
-def _target_los():
+def _target_los(layer):
     step = V.obj_ray_step
     return procedure('s3k_target_los', [
         V.obj_ray_blocked.set(0), V.obj_ray_count.set(math('ceiling', math('sqrt', V.obj_distance))), step.set(1),
@@ -2415,7 +4548,7 @@ def _target_los():
         repeat(V.obj_ray_count - 1, [
             V.s3k_probe_x.set(V.player_x + step * V.obj_ray_dx),
             V.s3k_probe_y.set(V.player_y + step * V.obj_ray_dy),
-            ray_probe('obj_ray_empty'),
+            ray_probe('obj_ray_empty', layer=layer),
             when(V.s3k_probe_solid, [V.obj_ray_blocked.set(1), stop('this script')]),
             step.change(1),
         ]),
@@ -2484,9 +4617,9 @@ def _choose_target(*, view, wrap, wdy, exclusions, recheck_exclusions=False):
 # Touch_EnemyNormal: each enemy in a landing's chain pays Enemy_Points' next step, holding its last, & 10,000 from the
 # 16th; monitors pay nothing & count no enemy defeat (obj_enemy_defeats feeds the voice streak). an enemy's
 # Obj_Explosion frees its animal (loc_1E5F6) off the chain before this defeat counts; monitors (loc_1E61A) free none
-def _object_defeat(animals):
+def _defeat_procedures(animals, birds):
     chain = V.s3k_chain
-    return procedure('s3k_object_defeat', [
+    rewards = [
         V.obj_effect_type.set(4), call('s3k_spawn_effect'),
         when(get('enemy').eq(1), [
             call('s3k_animal_spawn') if animals else [],
@@ -2495,22 +4628,248 @@ def _object_defeat(animals):
             ]),
             chain.change(1), V.obj_enemy_defeats.change(1),
         ]),
+    ]
+    procedures = []
+    if birds:
+        note = 'Direct and ranged hits use the same enemy chain. '
+        procedures.append(procedure('s3k_defeat_rewards', rewards, label='explode the object and award points',
+                                    comment=note + 'Only direct hits can bounce the player or refill boost.'))
+        rewards = [call('s3k_defeat_rewards')]
+    procedures.append(procedure('s3k_object_defeat', [
+        *rewards,
         when(V.homing_active | (V.hit_request > 0), [V.obj_homing_hits.change(1)]), put('active', 0),
         call('physics_enemy_hit'), V.hit_request.set(0), broadcast('sfx_hit'),
+    ]))
+    return procedures
+
+
+# ---- super tails' birds (Obj_SuperTailsBirds) ----
+
+_BIRD_FIELDS = ('x', 'y', 'vx', 'vy', 'target', 'delay')
+_BIRD_SLOTS = 4
+
+
+def _bird_declarations():
+    return [
+        *(list_('bird_' + field, [0] * _BIRD_SLOTS) for field in _BIRD_FIELDS),
+        list_('bird_candidates', []), list_('bird_hits', []),
+        *(scalar('bird_' + name) for name in ('active', 'slot', 'cursor', 'age', 'dx', 'dy', 'valid', 'owner',
+                                               'saved_row', 'direction', 'response')),
+    ]
+
+
+def _birds_live():
+    return all_(V.s3k_super_active.eq(1), V.s3k_character.eq(2), V.s3k_dead.eq(0), V.obj_boss_defeated.eq(0),
+                V.s3k_transition_state.eq(0), V.s3k_over.eq(0), V.s3k_time_over.eq(0))
+
+
+def _retire_birds():
+    return when(V.bird_active, [when(~_birds_live(), [call('s3k_birds_clear')])])
+
+
+def _bird_reset():
+    slot = V.bird_slot
+    return [
+        V.bird_active.set(0), V.bird_age.set(0), L.bird_candidates.clear(), L.bird_hits.clear(),
+        slot.set(1), repeat(_BIRD_SLOTS, [
+            *(L['bird_' + field].replace(slot, 0) for field in _BIRD_FIELDS), slot.change(1),
+        ]),
+    ]
+
+
+def bird_defeat():
+    """Retire the current ordinary enemy after its zone-specific child and slot cleanup."""
+    return [when(get('active').eq(1) & get('enemy').eq(1), [
+        call('s3k_defeat_rewards'), put('active', 0), broadcast('sfx_hit'),
+        when(V.s3k_char_state.eq(1), [V.tails_chain.change(1)]),
+    ])]
+
+
+def shift_birds(dx, dy):
+    """Move the flock with a looping arena's shift_frame before contacts run."""
+    return when(V.bird_active, [
+        column.replace(slot, column[slot] + delta)
+        for column, delta in ((L.bird_x, dx), (L.bird_y, dy))
+        if not isinstance(delta, (int, float)) or delta != 0
+        for slot in range(1, _BIRD_SLOTS + 1)
+    ])
+
+
+# bosses and multi-hit enemies own their vulnerability, shared hit timer and defeat transitions.
+# ordinary enemies use the live homing flag. nothing else is a default target.
+def _bird_responses(c, rules, exclusions):
+    custom = {kind: rule for kind, rule in rules.items() if c['live'](kind)}
+    default = all_(get('enemy').eq(1), get('visible').eq(1), get('is_target').eq(1), *exclusions)
+    response = V.bird_response
+    hit = [when(response.eq(0), bird_defeat())] if custom else bird_defeat()
+    check = [V.bird_valid.set(add(0, default)), response.set(0) if custom else []]
+    for number, (kind, rule) in enumerate(custom.items(), 1):
+        if not rule['hit'] or not _some(rule['hit']):
+            raise ValueError(f'No bird hit response for {kind}')
+        if any(node.get('procedureId') in ('s3k_object_defeat', 'physics_enemy_hit')
+               for node in statement_nodes(rule['hit'])):
+            raise ValueError(f'Bird hit on {kind} would rebound Tails')
+        matches = c['rowIs'](kind)
+        check.append(when(matches, [
+            response.set(number), V.bird_valid.set(add(0, rule['vulnerable'])),
+            V.bird_owner.set(rule.get('owner', V.obj_i)),
+        ]))
+        hit.append(when(response.eq(number), rule['hit']))
+    live = all_(get('active').eq(1), get('cooldown').eq(0), on_screen(c, get('width'), get('top')))
+    return [
+        procedure('s3k_bird_check', [
+            V.bird_valid.set(0), V.bird_owner.set(V.obj_i),
+            when(live, [
+                call('s3k_object_delta') if custom or exclusions else [], check,
+                when(L.bird_hits.index_of(V.bird_owner) > 0, [V.bird_valid.set(0)]),
+            ]),
+        ], label='check if a bird can hit this row'),
+        procedure('s3k_bird_hit', [L.bird_hits.append(V.bird_owner), hit], label='strike without bouncing Tails',
+                  comment='The first strike spends the shared hit for this tick. A boss owns its own hurt timer.'),
+    ]
+
+
+def _bird_search(c, rules):
+    cursor = V.bird_cursor
+    possible = get('enemy').eq(1)
+    if rules:
+        possible = possible | c['rowIs'](*rules)
+    return [
+        L.bird_candidates.clear(), L.bird_hits.clear(), cursor.set(1), repeat(L.obj_nearby.length, [
+            V.obj_i.set(L.obj_nearby[cursor]),
+            when(possible, [
+                call('s3k_bird_check'), when(V.bird_valid, [L.bird_candidates.append(V.obj_i)]),
+            ]),
+            cursor.change(1),
+        ]),
+    ]
+
+
+def _bird_aim(c):
+    slot, cursor = V.bird_slot, V.bird_cursor
+    target, delay = L.bird_target[slot], L.bird_delay[slot]
+    angle = (V.bird_age * 2 + (slot - 1) * 64) * (360 / 256)
+    dx, dy = V.bird_dx, V.bird_dy
+    release = [L.bird_target.replace(slot, 0), L.bird_delay.replace(slot, 120)]
+    orbit = [
+        dx.set(V.player_x + floor(32 * math('sin', angle)) - L.bird_x[slot]),
+        dy.set(c['wdy'](V.player_y + 32 * c['gravity'] - floor(16 * math('cos', angle)) - L.bird_y[slot])),
+    ]
+    claim = [
+        cursor.set(1), until((cursor > L.bird_candidates.length) | (target > 0), [
+            V.obj_i.set(L.bird_candidates[cursor]),
+            when(L.bird_target.index_of(V.obj_i).eq(0), [
+                call('s3k_bird_check'), when(V.bird_valid, [L.bird_target.replace(slot, V.obj_i)]),
+            ]),
+            cursor.change(1),
+        ]),
+    ]
+    pursue = [
+        V.obj_i.set(target), call('s3k_bird_check'),
+        when(V.bird_valid & (L.bird_candidates.index_of(target) > 0), [
+            dx.set(get('x') - L.bird_x[slot]), dy.set(c['wdy'](get('y') - L.bird_y[slot])),
+            when((abs_(dx) < 12) & (abs_(dy) < 12), [call('s3k_bird_hit'), release]),
+        ], else_=[release, orbit]),
+    ]
+    return [
+        when(delay > 0, [L.bird_delay.replace(slot, delay - 1)], else_=[when(target.eq(0), claim)]),
+        when(target > 0, pursue, else_=orbit),
+    ]
+
+
+def _bird_move(c):
+    slot = V.bird_slot
+
+    def steer(axis):
+        speeds = L['bird_v' + axis]
+        direction = V.bird_direction
+        return [
+            direction.set(1 - 2 * (V['bird_d' + axis] < 0)),
+            speeds.replace(slot, speeds[slot] + direction * (0.125 + 0.375 * (speeds[slot] * direction < 0))),
+        ]
+
+    y = L.bird_y[slot] + L.bird_vy[slot]
+    return [
+        steer('x'), steer('y'),
+        when(abs_(L.bird_vy[slot]) > 16, [L.bird_vy.replace(slot, 16 - 32 * (L.bird_vy[slot] < 0))]),
+        L.bird_x.replace(slot, L.bird_x[slot] + L.bird_vx[slot]),
+        L.bird_y.replace(slot, V.player_y + c['wdy'](y - V.player_y)),
+    ]
+
+
+def _bird_procedures(c, rules, exclusions):
+    slot = V.bird_slot
+    start = [
+        V.bird_active.set(1), slot.set(1), repeat(_BIRD_SLOTS, [
+            L.bird_x.replace(slot, V.player_x - 192), L.bird_y.replace(slot, V.player_y + 192), slot.change(1),
+        ]),
+    ]
+    fly = [
+        when(V.bird_active.eq(0), start), V.bird_saved_row.set(V.obj_i), call('s3k_bird_search'),
+        slot.set(1), repeat(_BIRD_SLOTS, [call('s3k_bird_aim'), call('s3k_bird_move'), slot.change(1)]),
+        V.bird_age.change(1), V.obj_i.set(V.bird_saved_row),
+        when(V.obj_i > 0, [call('s3k_object_delta')]) if rules or exclusions else [],
+    ]
+    return [
+        procedure('s3k_birds_clear', _bird_reset(), label='send the birds away'),
+        procedure('s3k_birds_tick', [
+            when(_birds_live(), [when(V.mode.eq('play') & V.s3k_ring_hold.eq(0), fly)],
+                 else_=[when(V.bird_active, [call('s3k_birds_clear')])]),
+        ], label='fly the four birds', comment='Only Super Tails calls the flock. Each bird owns its own target and '
+                                              'velocity. The flock leaves immediately when the form ends.'),
+        procedure('s3k_bird_search', _bird_search(c, rules), label='find targets for the flock'),
+        *_bird_responses(c, rules, exclusions),
+        procedure('s3k_bird_aim', _bird_aim(c), label='choose a free target or circle Tails',
+                  comment='Recheck the target before striking. A hit or lost target starts a two second rest.'),
+        procedure('s3k_bird_move', _bird_move(c), label='steer the bird',
+                  comment='Accelerate by one eighth of a pixel per tick. Turn four times faster when reversing.'),
+    ]
+
+
+def _draw_birds(c):
+    slot = V.bird_draw_slot
+    x, y = L.bird_x[slot] - V.camera_x, c['wdy'](L.bird_y[slot] - V.camera_y)
+    frame = 1 + (floor(V.bird_age / 2) % 2) * (1 - V.opt_detail)
+    if c['inverts']:
+        frame = frame + 2 * (V.s3k_gravity < 0)
+    shown = (abs_(x) < c['view']['halfWidth'] + 8) & (abs_(y) < c['view']['height'] / 2 + 8)
+    return when(all_(V.obj_draw_pass.eq(0), V.bird_active, _birds_live()), [
+        block('motion_setrotationstyle', {}, {'STYLE': 'left-right'}),
+        slot.set(1), repeat(_BIRD_SLOTS, [
+            when(shown, [
+                costume(L.bird_costumes[frame]),
+                block('motion_pointindirection', {'DIRECTION': 90 - 180 * (L.bird_vx[slot] < 0)}),
+                c['place'](x, y), stamp(),
+            ]), slot.change(1),
+        ]),
     ])
 
 
 # ---- the plane switchers (Obj_PathSwap) ----
 
+def _path_sides(rows, row_ranges, side):
+    if set(row_ranges) <= {'act1', 'act2'}:
+        return by_act(rows, row_ranges, side)
+    acts = [int(key[3:]) for key in row_ranges]
+
+    def sides(act):
+        first, last = row_ranges[f'act{act}']['objects']
+        return [side(rows[n - 1], n) for n in range(first, last + 1)]
+
+    return dispatch_act(acts, sides)
+
+
 # the parameter saves the caller's row without changing any simulated scratch variable
-def _path_procedures(rows, row_ranges, row_is, shared):
+def _path_procedures(rows, row_ranges, row_is, shared, wdy):
+    if not any(row['kind'] == 'path' for row in rows):
+        return [procedure('s3k_path_reset', [L.obj_nearby_paths.clear()])]
     if shared:
         def walk(saved):
             return [
                 V.obj_i.set(V.obj_row_start),
                 repeat(V.obj_row_count, [
                     when(row_is('path'), [
-                        when(get('state'), [put('timer', V.player_y < get('y'))],
+                        when(get('state'), [put('timer', V.player_y < _path_y(wdy, get('y')))],
                              else_=[put('timer', V.player_x > get('x'))]),
                     ]),
                     V.obj_i.change(1),
@@ -2524,39 +4883,41 @@ def _path_procedures(rows, row_ranges, row_is, shared):
     def side(row, n):
         if row['kind'] != 'path':
             return []
-        crossed = V.player_y < row['y'] if js_truthy(row.get('state')) else V.player_x > row['x']
+        crossed = V.player_y < _path_y(wdy, row['y']) if js_truthy(row.get('state')) else V.player_x > row['x']
         return [put('timer', crossed, n)]
 
-    return [procedure('s3k_path_reset', [by_act(rows, row_ranges, side)])]
+    return [procedure('s3k_path_reset', [_path_sides(rows, row_ranges, side)])]
 
 
 # a characters build's sidekick keeps his own side of each trigger in s3k_p2_path_side (Obj_PathSwap's per-player
 # bit), sized to the table & seeded from his stored position, outside the swap (engine/player/sidekick.py)
-def _path_reset_p2(rows, row_ranges):
+def _path_reset_p2(rows, row_ranges, wdy):
     def side(row, n):
         if row['kind'] != 'path':
             return []
-        crossed = V.s3k_p2_player_y < row['y'] if js_truthy(row.get('state')) else V.s3k_p2_player_x > row['x']
+        path_y = _path_y(wdy, row['y'], V.s3k_p2_player_y)
+        crossed = V.s3k_p2_player_y < path_y if js_truthy(row.get('state')) else V.s3k_p2_player_x > row['x']
         return [L.s3k_p2_path_side.replace(n, crossed)]
 
     return procedure('s3k_path_reset_p2', [
         L.s3k_p2_path_side.clear(), repeat(L.obj_x.length, [L.s3k_p2_path_side.append(0)]),
-        by_act(rows, row_ranges, side),
+        _path_sides(rows, row_ranges, side),
     ])
 
 
 # one trigger's crossing; read() & write(value) are the player's stored side (sonic's timer column, the sidekick's
 # s3k_p2_path_side)
-def _path_contact(id='s3k_path_contact', read=lambda: get('timer'), write=lambda value: put('timer', value)):
+def _path_contact(wdy, id='s3k_path_contact', read=lambda: get('timer'), write=lambda value: put('timer', value)):
     side = V.obj_path_side
+    y = _path_y(wdy, get('y'))
     # a vertical trigger (state 0) spans its range up & down, a horizontal one (state 1) across
     in_range = any_(
-        all_(get('state').eq(0), abs_(get('y') - V.player_y) < get('range'), abs_(get('x') - V.player_x) < 64),
-        all_(get('state').eq(1), abs_(get('x') - V.player_x) < get('range'), abs_(get('y') - V.player_y) < 64),
+        all_(get('state').eq(0), abs_(y - V.player_y) < get('range'), abs_(get('x') - V.player_x) < 64),
+        all_(get('state').eq(1), abs_(get('x') - V.player_x) < get('range'), abs_(y - V.player_y) < 64),
     )
     return procedure(id, [
         side.set(~(V.player_x < get('x'))),
-        when(get('state'), [side.set(~(V.player_y > get('y')))]),
+        when(get('state'), [side.set(~(V.player_y > y))]),
         when(~side.eq(read()), [
             write(side),
             when(((get('subtype') < 128) | V.grounded) & in_range, [
@@ -2576,22 +4937,24 @@ def _path_contact(id='s3k_path_contact', read=lambda: get('timer'), write=lambda
     ])
 
 
-def _path_contact_p2():
-    return _path_contact('s3k_path_contact_p2', lambda: L.s3k_p2_path_side[V.obj_i],
+def _path_contact_p2(wdy):
+    return _path_contact(wdy, 's3k_path_contact_p2', lambda: L.s3k_p2_path_side[V.obj_i],
                          lambda value: L.s3k_p2_path_side.replace(V.obj_i, value))
 
 
 # switches run before each collision resolution, the sidekick's (a characters build) w/ his own sides
 # * s3k_object_row lists the near paths in obj_nearby_paths in obj_nearby's order, so this walks only them, w/o a kind
 # test per nearby row
-def _path_tick(chars=False):
+def _path_tick(chars=False, *, deferred=False):
     cursor = V.obj_path_cursor
+    # sand switches run after movement. keep their pending change for the next probe of this rider only
+    changed = 0 + V.s3k_path_changed.eq(2) if deferred else 0
 
     def walk(contact):
         return repeat(L.obj_nearby_paths.length, [V.obj_i.set(L.obj_nearby_paths[cursor]), call(contact), cursor.change(1)])
 
     return procedure('s3k_path_tick', [
-        V.obj_path_saved_row.set(V.obj_i), cursor.set(1), V.s3k_path_changed.set(0),
+        V.obj_path_saved_row.set(V.obj_i), cursor.set(1), V.s3k_path_changed.set(changed),
         when(V.s3k_p2_pass, [walk('s3k_path_contact_p2')], else_=[walk('s3k_path_contact')]) if chars
         else walk('s3k_path_contact'),
         V.obj_i.set(V.obj_path_saved_row),
@@ -2602,6 +4965,8 @@ def _path_tick(chars=False):
 
 # the pieces _ObjectsBuilder._contact_procedures hands _object_contacts
 class _ContactParams(TypedDict):
+    inverts: bool
+    sk: bool
     # the zone's contactsHead fragment
     head: object
     live: Callable[..., object]
@@ -2627,6 +4992,8 @@ class _ContactParams(TypedDict):
     # the object ids that sparkle in an effect slot when collected
     stray_rings: object
     site: bool
+    # whether TouchResponse skips players who began this tick in a touchless ride
+    touchless: bool
 
 
 # a ring's pickup: a layout ring becomes its own sparkle (s3k_ring_row's _ring_sparkle) & leaves the draw list, a spill
@@ -2656,11 +5023,11 @@ def _scattered_ring_pickup(on_kind, same_life):
 
 
 # where a player stands in sub_2326C's second launch range: along it in x, & apart from the spring in y
-def _spring_range(chars):
+def _spring_range(chars, inverts):
     # the range starts at the spring, or $28 px left of it when X-flipped
     along = 40 * (get('flip') < 0) - V.obj_player_dx
     # for the same feet the source's centre is higher by the radii's difference
-    return along, V.obj_player_dy - (source_radius(chars) - V.collision_radius)
+    return along, V.obj_player_dy - _vertical(source_radius(chars) - V.collision_radius, inverts)
 
 
 # sub_2326C: a grounded player not moving back into a horizontal spring launches from up to $28 px out along its facing
@@ -2687,7 +5054,7 @@ def _recessed_spring(launch, chars, *, second):
 
 # the launch each way into a spring shares. homing() is a fresh test of sonic's homing arrival, None for the sidekick, &
 # spent what the launch leaves behind: sonic's the row's cooldown, the sidekick's his own, so neither spends the other's
-def _spring_launch(homing, spent):
+def _spring_launch(homing, spent, inverts):
     subtype = get('subtype')
     return [
         V.obj_ax.set(0), V.obj_ay.set(get('range')),
@@ -2701,7 +5068,8 @@ def _spring_launch(homing, spent):
         # * timer 1 marks the spring so its solid lets him out (s3k_directional_solid)
         when(all_(get('state').eq(1), _homing_claims(V.obj_i)), [V.vy.set(0), put('timer', 1)], else_=[
             when(homing(), [
-                V.obj_ax.set(0), V.obj_ay.set(get('range')), V.vx.set(0), V.ground_speed.set(0), put('timer', 1),
+                V.obj_ax.set(0), V.obj_ay.set(_vertical(get('range'), inverts)), V.vx.set(0),
+                V.ground_speed.set(0), put('timer', 1),
             ], else_=[put('timer', 0)]),
         ]) if homing else [],
         when((floor(subtype / 128) % 2).eq(1), [
@@ -2723,16 +5091,18 @@ def _spring_launch(homing, spent):
 
 # a spring launches from its stamped face or a homing arrival, else as a recessed one; ready is its cooldown & life test
 # * its two procedures join the pass's helpers
-def _spring_contact(helpers, *, ready, touched, homing, spent, chars, second=False):
+def _spring_contact(helpers, *, ready, touched, homing, spent, params, second=False):
+    chars = params['chars']
     launch = 's3k_spring_launch' + ('_p2' if second else '')
     recessed = _recessed_spring(launch, chars, second=second)
     helpers.extend([
-        procedure(launch, _spring_launch(homing, spent), label='launch player ' + ('2' if second else '1') + ' from spring'),
+        procedure(launch, _spring_launch(homing, spent, params['inverts']),
+                  label='launch player ' + ('2' if second else '1') + ' from spring'),
         recessed,
     ])
     return [V.obj_face_active.set(1), *_spring_face(get), when(ready, [
         when(any_(touched, *([homing()] if homing else [])), [call(launch)],
-             else_=[recessed.call(*_spring_range(chars))]),
+             else_=[recessed.call(*_spring_range(chars, params['inverts']))]),
     ])]
 
 
@@ -2773,14 +5143,15 @@ def _box_hazards(on_kind, damage_kinds, *, site=False):
 
 # the kind whose ride holds a player w/ object_control $81 (Obj_AutomaticTunnel); obj_tunnel then names its row
 # * hydrocity's water tunnels set obj_tunnel too but leave TouchResponse running, so the guard needs this kind's rows
+#   or a zone carrier's touchless opt-in (ObjectModule.touchless)
 _TOUCHLESS_TUNNEL = 'automatic-tunnel'
 
 
-# Sonic_Control & Tails_Control skip TouchResponse while object_control & $A0, read before the tunnel's own turn: the hold
+# Sonic_Control & Tails_Control skip TouchResponse while object_control & $A0, read before the ride's own turn: the hold
 # a tick began w/ decides, so capture touches & release doesn't. contacts that test the player themselves still run
-# * in a zone w/ the tunnels the touches become the helper procedure name, whose note tells of the skip
-def _touch_response(helpers, live, touches, *, name, label, note, dispatch=None):
-    if not live(_TOUCHLESS_TUNNEL):
+# * in a zone w/ touchless rides the touches become the helper procedure name, whose note tells of the skip
+def _touch_response(helpers, touchless, touches, *, name, label, note, dispatch=None):
+    if not touchless:
         return touches
     body = [when(V.obj_tunnel_previous.eq(0), dispatch.gate_runs(touches) if dispatch else touches)]
     # kept as chain keeps its bodies, so the pass's gates read the call as the kinds it acts on
@@ -2807,11 +5178,11 @@ def _ring_life_due():
 # a sonic tails carries still meets the solid rows (object_control 3: SolidObject_cont skips only bit 7), which his own
 # substeps no longer sweep: the solid pass where he hangs stamps the faces the touches below read, & a landing or a
 # push-out lets go as Tails_Carry_Sonic does (the assist's cooldown). detail: engine/NOTES.md#assist (Carrying)
-def _carried_solids():
+def _carried_solids(inverts):
     pushed = ~V.player_x.eq(V.previous_x)
     moved = any_(V.grounded, pushed, ~V.player_y.eq(V.previous_y))
     # loc_1445A: a changed x speed leaves him rising at $100; a landing is Player_TouchFloor's, a bump keeps its speeds
-    release = when(V.grounded, [call('s3k_air_landing')], else_=[when(pushed, [V.vy.set(1)])])
+    release = when(V.grounded, [call('s3k_air_landing')], else_=[when(pushed, [V.vy.set(_vertical(1, inverts))])])
     # * no substep ran, so the pass sets what s3k_platform_contact reads of one: no sweep, & begun in the air
     return when(carried_by_tails(), [
         V.previous_x.set(V.player_x), V.previous_y.set(V.player_y), V.s3k_step_was_grounded.set(0),
@@ -2829,6 +5200,11 @@ def _object_contacts(params: _ContactParams):
     subtype = get('subtype')
     same_life = V.deaths.eq(V.deaths_before)
     helpers = []
+    invincibility = subtype.eq(8)
+    shoes = [V.s3k_shoes_ticks.set(1200)]
+    if params['sk']:
+        invincibility = invincibility & V.s3k_super_active.eq(0)
+        shoes.extend(super_forms.pickup_shoes())
     break_monitor = on_kind('monitor', [when(near(22, 24) | V.hit_request.eq(V.obj_i), [
         when(attacking(), [
             monitor.release_icon(),
@@ -2836,7 +5212,7 @@ def _object_contacts(params: _ContactParams):
             # Monitor_Give_Rings ends in sfx_RingRight, or in the 1-up alone when the ten earn a ring life
             when(subtype.eq(3), [V.rings.change(10), when(~_ring_life_due(), [broadcast('sfx_ring')])]),
             # speed shoes: Monitor_Give_SpeedShoes' $4B0 ticks
-            when(subtype.eq(4), [V.s3k_shoes_ticks.set(1200)]),
+            when(subtype.eq(4), shoes),
             when(any_(subtype.eq(5), subtype.eq(6), subtype.eq(7)), [
                 V.obj_shield.set(subtype), V.s3k_shield_used.set(0), V.s3k_shield_action.set(0),
                 V.s3k_shield_ticks.set(0),
@@ -2844,7 +5220,10 @@ def _object_contacts(params: _ContactParams):
                 when(subtype.eq(6), [broadcast('sfx_lightning_shield')]),
                 when(subtype.eq(7), [broadcast('sfx_bubble_shield')]),
             ]),
-            when(subtype.eq(8), [V.obj_invincibility_ticks.set(1200), broadcast('sfx_checkpoint')]),
+            when(invincibility, [
+                V.obj_invincibility_ticks.set(1200), V.s3k_monitor_stars.set(1) if params['sk'] else [],
+                broadcast('sfx_checkpoint'),
+            ]),
             call('s3k_object_defeat'),
             # Monitor_Give_Eggman: the broken subtype 2 monitor hurts sonic through sub_228EC instead of rewarding him
             when(subtype.eq(2), row_damage(site)),
@@ -2857,7 +5236,7 @@ def _object_contacts(params: _ContactParams):
     touched_face = all_(get('contact_tick').eq(V.stage_ticks), get('contact_face').eq(V.obj_face_active))
     spring = on_kind('spring', _spring_contact(
         helpers, ready=get('cooldown').eq(0) & same_life, touched=touched_face, homing=homing_arrival,
-        spent=[put('cooldown', 24), V.hit_request.set(0)], chars=params['chars'],
+        spent=[put('cooldown', 24), V.hit_request.set(0)], params=params,
     ))
     # the touch tick stays in timer for the ball's orbit & the blink (engine/objects/kinds.py checkpoint, starpost_ball)
     # * sub_2D028 saves only at a post numbered above Last_star_post_hit (obj_checkpoint_number), so a lower one
@@ -2866,7 +5245,7 @@ def _object_contacts(params: _ContactParams):
     checkpoint = on_kind('checkpoint', [when(all_(get('active').eq(1), near(20, 42), unhit), [
         V.obj_checkpoint_number.set(subtype),
         put('active', 2), put('frame', 1), put('timer', V.stage_ticks), V.checkpoint_x.set(get('x')),
-        V.checkpoint_y.set(get('y') + 24), V.s3k_checkpoint_plane.set(V.s3k_collision_plane),
+        V.checkpoint_y.set(get('y') + _vertical(24, params['inverts'])), V.s3k_checkpoint_plane.set(V.s3k_collision_plane),
         V.obj_checkpoint_priority.set(V.s3k_player_priority), V.s3k_checkpoint_timer.set(V.s3k_timer_ticks),
         broadcast('sfx_checkpoint'),
     ])])
@@ -2888,22 +5267,24 @@ def _object_contacts(params: _ContactParams):
     touches = [
         call('s3k_object_delta'),
         *dispatch.gate_runs([
-            _touch_response(helpers, live, [
+            _touch_response(helpers, params['touchless'], [
                 _ring_pickup(on_kind, params['stray_rings']), _scattered_ring_pickup(on_kind, same_life), enemy_contact,
                 break_monitor,
             ], name='s3k_touch_rings_and_enemies', label='touch rings, monitors and enemies', note=_TOUCH_NOTE,
                 dispatch=dispatch),
             spring, on_kind('spikes', _spikes_contact(lambda: V.stage_ticks, same_life, site=site)),
             _hurt_blocks(live, is_, lambda: V.stage_ticks, same_life), contacts_drop, giant_contact, checkpoint,
-            _touch_response(helpers, live, [projectile, hurt, zone_hazards], name='s3k_touch_shots_and_hazards',
-                            label='touch shots and hurt boxes', note=_HAZARD_NOTE, dispatch=dispatch),
+            _touch_response(helpers, params['touchless'], [projectile, hurt, zone_hazards],
+                            name='s3k_touch_shots_and_hazards', label='touch shots and hurt boxes',
+                            note=_HAZARD_NOTE, dispatch=dispatch),
             call('s3k_machinery_contact') if machinery_contact else [],
         ]),
     ]
+    touching = V.s3k_dead.eq(0) & V.s3k_ring_hold.eq(0)
     return [*helpers, procedure('object_contacts', [
         head,
-        when(V.s3k_dead.eq(0) & V.s3k_ring_hold.eq(0), [
-            _carried_solids() if params['chars'] else [],
+        when(touching, [
+            _carried_solids(params['inverts']) if params['chars'] else [],
             V.obj_n.set(1), repeat(L.obj_nearby.length, [
                 V.obj_i.set(L.obj_nearby[V.obj_n]), when((get('active') > 0) & V.s3k_dead.eq(0), touches),
                 V.obj_n.change(1),
@@ -2928,19 +5309,19 @@ def _object_contacts_p2(params: _ContactParams, box, wdy, machinery_contact, aft
     touched_face = all_(get('contact_tick').eq(stamp()), get('contact_face').eq(V.obj_face_active))
     spring = on_kind('spring', _spring_contact(
         helpers, ready=~V.s3k_sidekick_spring_row.eq(V.obj_i), touched=touched_face, homing=None,
-        spent=[V.s3k_sidekick_spring_row.set(V.obj_i), V.s3k_sidekick_spring_ticks.set(24)], chars=params['chars'],
+        spent=[V.s3k_sidekick_spring_row.set(V.obj_i), V.s3k_sidekick_spring_ticks.set(24)], params=params,
         second=True,
     ))
     hurt, zone_hazards = _box_hazards(on_kind, params['damage_kinds'])
     touches = [
         call('s3k_object_delta'),
-        _touch_response(helpers, live, [
+        _touch_response(helpers, params['touchless'], [
             _ring_pickup(on_kind, params['stray_rings'], boost=False), _scattered_ring_pickup(on_kind, same_life),
             params['enemy_contact_p2'],
         ], name='s3k_touch_rings_and_enemies_p2', label='touch rings and enemies as player 2', note=_TOUCH_NOTE),
         spring, on_kind('spikes', _spikes_contact(stamp, same_life)),
         _hurt_blocks(live, is_, stamp, same_life),
-        _touch_response(helpers, live, [on_kind('projectile', [_shot_damage()]), hurt, zone_hazards],
+        _touch_response(helpers, params['touchless'], [on_kind('projectile', [_shot_damage()]), hurt, zone_hazards],
                         name='s3k_touch_shots_and_hazards_p2', label='touch shots and hurt boxes as player 2',
                         note=_HAZARD_NOTE),
         machinery_contact,
@@ -2980,10 +5361,16 @@ def _oneup_face(oneup, sheet_is, frame, under_water):
     def face(dry, wet):
         return costume(dry if dry == wet else dry + under_water * (wet - dry))
 
-    tails, knuckles = oneup['costumes']
-    return when(all_(V.s3k_char > 0, sheet_is(oneup['sheets']), frame.eq(2)), [
-        when(V.s3k_char.eq(CHAR['tails']), [face(*tails)], else_=[face(*knuckles)]),
-    ])
+    groups = oneup['groups']
+
+    def branch(index):
+        tails, knuckles = groups[index]['costumes']
+        pick = [when(V.s3k_char.eq(CHAR['tails']), [face(*tails)], else_=[face(*knuckles)])]
+        if index == len(groups) - 1:
+            return pick
+        return [when(sheet_is(groups[index]['sheets']), pick, else_=branch(index + 1))]
+
+    return when(all_(V.s3k_char > 0, sheet_is(oneup['sheets']), frame.eq(2)), branch(0))
 
 
 # the draw table's row: its costume, facing & turn, then the stamp
@@ -3011,6 +5398,8 @@ def _costume_row(*, draw_tables, draw, c, wdy, place, cut, oneup):  # noqa: PLR0
     # may add its own turn conditions (draw's turned) for rows whose art has no flipped frames, e.g. a y-flipped boss
     # only an upright spike frame (below 4) turns: a y-flipped sideways one keeps pointing its x-flip's way
     ball = starpost_ball(V.obj_row)
+    ball_x, ball_y = draw_position(c, row, ball['x'], ball['y'])
+    x, y = draw_position(c, row, get('x', row), get('y', row))
     turned = [
         *([all_(sheet_is(ids['spikes']), get('flip_y', row).eq(-1), get('frame', row) < 4)] if ids['spikes'] else []),
         *([all_(sheet_is(ids['spring']), any_(get('state', row).eq(2), get('state', row).eq(4)))]
@@ -3036,7 +5425,7 @@ def _costume_row(*, draw_tables, draw, c, wdy, place, cut, oneup):  # noqa: PLR0
         when(V.obj_boss_hit, [V.obj_costume_effect.set(1)]) if draw_tables['hit'] else [],
         when(flashing, [V.obj_costume_effect.set(4)]),
     ])] if draw_tables['flash'] else []
-    under_water = get('y', row) < V.s3k_water_visual_y
+    under_water = y < V.s3k_water_visual_y
     slot = L.obj_sheet_base[sheet()] + frame() * SLOTS_PER_FRAME + under_water + 2 * V.obj_costume_effect
     # a split sheet's row on the line (engine/objects/draw.py wet_cuts) stamps its rows on the line's other side again
     # from the other palette, as the source's h-int splits the sprite at the line: d is the pivot's whole rows over the
@@ -3047,7 +5436,7 @@ def _costume_row(*, draw_tables, draw, c, wdy, place, cut, oneup):  # noqa: PLR0
     wet_cut = [when(can_cut, [
         V.obj_cut_slot.set(L.obj_sheet_cut[sheet()] + frame() * SLOTS_PER_FRAME + under_water
                            + 2 * V.obj_costume_effect),
-        V.obj_cut_d.set(math('ceiling', get('y', row) - V.s3k_water_visual_y)),
+        V.obj_cut_d.set(math('ceiling', y - V.s3k_water_visual_y)),
         when(~(abs_(V.obj_cut_d) > L.obj_cut_reach[V.obj_cut_slot]), [
             costume(L.obj_cut_table[L.obj_cut_first[V.obj_cut_slot] + V.obj_cut_d]), stamp(),
         ]),
@@ -3057,7 +5446,7 @@ def _costume_row(*, draw_tables, draw, c, wdy, place, cut, oneup):  # noqa: PLR0
     # place
     ball_slot = L.obj_sheet_base[sheet()] + 2 * SLOTS_PER_FRAME + (V.obj_screen_y < V.s3k_water_visual_y)
     starpost_ball_stamp = when(sheet_is(ids['checkpoint']), [when(ball['shown'], [
-        V.obj_screen_x.set(ball['x'] - V.camera_x), V.obj_screen_y.set(ball['y']),
+        V.obj_screen_x.set(ball_x - V.camera_x), V.obj_screen_y.set(ball_y),
         costume(L.obj_draw_table[ball_slot]),
         place(V.obj_screen_x, wdy(V.obj_screen_y - V.camera_y)), stamp(),
     ])]) if ids['checkpoint'] else []
@@ -3086,7 +5475,7 @@ def _costume_row(*, draw_tables, draw, c, wdy, place, cut, oneup):  # noqa: PLR0
             block('motion_setrotationstyle', {}, {'STYLE': 'all around'}),
             block('motion_pointindirection', {'DIRECTION': -90}),
         ]) if turned else [],
-        V.obj_screen_x.set(get('x', row) - V.camera_x), V.obj_screen_y.set(wdy(get('y', row) - V.camera_y)),
+        V.obj_screen_x.set(x - V.camera_x), V.obj_screen_y.set(wdy(y - V.camera_y)),
         place(V.obj_screen_x, V.obj_screen_y), stamp(),
         wet_cut,
         starpost_ball_stamp,
